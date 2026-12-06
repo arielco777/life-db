@@ -154,7 +154,7 @@ occurrenceStatus(duties, checks, date, today):
 ```text
 Duties                                                        [+ New duties]
 
-narrow (< 720 px)                    medium (720–1079 px)
+narrow (< 720 px)                    medium (720–1279 px)
 ┌───────────┬──────────────────┐     ┌──────────┬─────────────┐ ┌──────────┬─────────────┐
 │ Saturday  │ [✓] Bathroom     │     │ Wednesday│ [ ] Bins    │ │ Saturday │ [✓] Bathroom│
 │ Today     │ [✓] Kitchen      │     │ Dec 9    │ [ ] Plants  │ │ Today    │ [ ] Mop  ⟲  │
@@ -162,7 +162,7 @@ narrow (< 720 px)                    medium (720–1079 px)
 │      ⋯    │ [ ] Laundry      │     └──────────┴─────────────┘ └──────────┴─────────────┘
 └───────────┴──────────────────┘
 
-wide (≥ 1080 px)
+wide (≥ 1280 px)
 ┌────────────┐ ┌────────────┐ ┌────────────┐
 │ Wednesday  │ │ Friday     │ │ Saturday   │
 │ Dec 9 · 0/2│ │ Yesterday… │ │ Today · 2/4│
@@ -172,7 +172,7 @@ wide (≥ 1080 px)
 └────────────┘ └────────────┘ └────────────┘
 ```
 
-- **Layout:** CSS grid on the page, with media queries at the window widths of DUTY-5: `1fr`, then `repeat(2, 1fr)` at 720 px, then `repeat(n, minmax(0, 1fr))` at 1080 px, where `n` is the number of cards (set as a CSS variable). Each card is itself a grid: `grid-template-columns: 8rem 1fr` below 1080 px, one column at 1080 px and above. Duty text uses `overflow-wrap: anywhere` (NFR-18).
+- **Layout:** CSS grid on the page, with media queries at the window widths of DUTY-5: `1fr`, then `repeat(2, 1fr)` at 720 px, then `repeat(n, minmax(0, 1fr))` at 1280 px, where `n` is the number of cards (set as a CSS variable). Each card is itself a grid: `grid-template-columns: 8rem 1fr` below 1280 px, one column at 1280 px and above. Duty text uses `overflow-wrap: anywhere` (NFR-18).
 - **Card:** a `<section>` with the weekday as its heading. The day part shows the weekday, "Today", "Yesterday · late until tonight" or the date, and `done / total`. The checklist is a list of native checkboxes, each labelled with the duty text. A late check shows a "late" tag. "⟲" is the *Missed last week* marker, with a tooltip and screen-reader text. A ⋯ menu holds *Edit* and *Delete*.
 - **States:** today's card gets the accent border. An open yesterday card gets a muted accent. Read-only cards (next occurrence) render disabled checkboxes with "Next: Wed, Dec 9".
 - **Editor** (dialog, used for *New duties* and *Edit*): a weekday select, then one text field per duty. Enter in the last field adds a row, × removes one, and a pasted multi-line text becomes one row per line. Picking a weekday that has duties loads them and shows the DUTY-1 note. *Save* calls `saveDay`. If any existing duties were removed, a `ConfirmDialog` lists them first (DUTY-4). When editing, changing the weekday is a move: *Save* calls `moveDay` and then `saveDay` on the new weekday, after the DUTY-3 confirmation if that weekday already has duties.
@@ -218,11 +218,10 @@ A *Duties* section below the habit cards, rendered only when `duties.list()` is 
 - **Rules (`duties.test.ts`):** occurrence shown for every weekday against every `today`; open window at the boundaries (the day before, the day, the day after, two days after); day-start hour at 1 a.m. still meaning yesterday; on time vs late; `countsFor` with a duty created mid-week and on the day itself; missed-last-week; stats over a period with on-time, late, missed, empty and today-not-done occurrences.
 - **Repository (Node driver):** `saveDay` insert, update, remove (with checks soft-deleted), and empty list; 50-duty limit; `moveDay` to an empty and to an existing weekday, with `countsFrom` reset; `setCheck` refuses early and closed dates; check → uncheck → check revives the same row.
 - **Components (jsdom + axe):** the editor (existing weekday switches to edit, paste multi-line, remove asks to confirm), card states, the daily view section, the badge label, the analytics section hidden with no duties.
-- **Layout:** a component test asserts the grid classes for each breakpoint, and a manual check at 360, 720 and 1080 px with 1, 3 and 7 cards.
+- **Layout:** a component test asserts the grid classes for each breakpoint, and a manual check at 360, 720 and 1280 px with 1, 3 and 7 cards.
 - **Transfer:** the NFR-14 round trip with duties; a format-1 file imports; merge rules for duties and checks.
 - **Upgrade:** a V1.5 database migrates to schema 4 with its data unchanged (`tests/upgrade.test.ts`).
 
 ## 7. Open questions
 
-1. **Window or content width for the breakpoints?** DUTY-5 states window widths, as asked. The navigation takes about 200 px, so at a 1080 px window the cards get about 850 px: seven cards would be about 115 px each. If that feels cramped, the wide layout could switch at a 1080 px *content* width instead (a container query), which needs a window of about 1280 px.
-2. **Reminder for habits too?** The "left today" line could also mention habits still due today. Not in V1.6.
+1. **Reminder for habits too?** The "left today" line could also mention habits still due today. Not in V1.6.

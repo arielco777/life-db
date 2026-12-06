@@ -70,8 +70,8 @@ V1.6 stays local-only, like V1 and V1.5.
 **DUTY-5 Card layout.** Each duty day is a card with two parts: the **day** (weekday name, the date of the occurrence shown, and `done / total`) and the **checklist** of its duties.
 - Cards are in weekday order, starting from the user's week start (SET-2).
 - **Narrow windows (under 720 px):** one card per row. Each card shows the day part beside the checklist.
-- **Medium windows (720 px to 1079 px):** a two-column grid, cards following each other. Each card shows the day part beside the checklist.
-- **Wide windows (1080 px and over):** all cards in one row, side by side. Each card shows the day part above the checklist.
+- **Medium windows (720 px to 1279 px):** a two-column grid, cards following each other. Each card shows the day part beside the checklist.
+- **Wide windows (1280 px and over):** all cards in one row, side by side. Each card shows the day part above the checklist.
 - Today's card is visually marked. So is a card still open for late checks (DUTY-7).
 
 **DUTY-6 Which occurrence a card shows.**
