@@ -173,6 +173,25 @@ export interface Goal {
   updatedAt: Timestamp;
 }
 
+/** One thing to do on a weekday, every week (DUTY-1). */
+export interface Duty {
+  id: UUID;
+  weekday: Weekday;
+  title: string;
+  sortOrder: number;
+  /** Logical date it was created or last moved; earlier dates don't count (DUTY-9). */
+  countsFrom: ISODate;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
+}
+
+/** A duty done for one occurrence (DUTY-7). `checkedOn` is `date` (on time) or the day after (late). */
+export interface DutyCheck {
+  dutyId: UUID;
+  date: ISODate;
+  checkedOn: ISODate;
+}
+
 export interface Settings {
   'profile.display_name': string;
   week_start: 'mon' | 'sun';

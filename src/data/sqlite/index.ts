@@ -1,6 +1,7 @@
 import type { SqlDriver } from '../driver';
 import { createContext } from './context';
 import { createCategoryRepository } from './repositories/categories';
+import { createDutyRepository } from './repositories/duties';
 import { createGoalRepository } from './repositories/goals';
 import { createHabitEntryRepository } from './repositories/entries';
 import { createHabitRepository } from './repositories/habits';
@@ -36,5 +37,6 @@ export function createRepositories(driver: SqlDriver, clock: Clock = systemClock
       plan: (file, mode) => planImport(ctx, file, mode),
       apply: (plan) => applyImport(ctx, plan),
     },
+    duties: createDutyRepository(ctx),
   };
 }
