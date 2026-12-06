@@ -5,6 +5,7 @@ import { SHOW_DEBUG } from './features';
 import { AnalyticsPage } from '@/features/analytics/AnalyticsPage';
 import { DebugPage } from '@/features/debug/DebugPage';
 import { DayRoute } from '@/features/day/DayPage';
+import { DutiesPage } from '@/features/duties/DutiesPage';
 import { EventRoutes } from '@/features/events/EventPages';
 import { GoalRoutes } from '@/features/goals/GoalPages';
 import { HabitRoutes } from '@/features/habits/HabitPages';
@@ -29,6 +30,7 @@ interface NavItem {
 const NAV: NavItem[] = [
   { to: '/day', label: 'Today', icon: '◉' },
   { to: '/month', label: 'Month', icon: '▦' },
+  { to: '/duties', label: 'Duties', icon: '☑' },
   { to: '/habits', label: 'Habits', icon: '✓' },
   { to: '/journal', label: 'Journal', icon: '✎' },
   { to: '/goals', label: 'Goals', icon: '◎' },
@@ -115,6 +117,7 @@ function Shell() {
             <Route path="/" element={<Navigate to="/day" replace />} />
             <Route path="/day/:date?" element={<DayRoute />} />
             <Route path="/month/:ym?" element={<MonthRoute />} />
+            <Route path="/duties" element={<DutiesPage />} />
             <Route path="/habits/*" element={<HabitRoutes />} />
             <Route path="/journal/*" element={<JournalRoutes />} />
             <Route path="/settings/*" element={<SettingsPage />} />
