@@ -9,6 +9,7 @@ import { addDays, diffDays } from '@/domain/services/dates';
 import type { ValuesByDate } from '@/domain/services/targets';
 import type { Habit, ISODate } from '@/domain/types';
 import { useCategories } from '@/features/categories/hooks';
+import { DayDuties } from '@/features/duties/DayDuties';
 import { DayEvents } from '@/features/events/DayEvents';
 import { DayGoals } from '@/features/goals/DayGoals';
 import { HabitEntryField } from '@/features/habits/HabitEntryField';
@@ -116,6 +117,8 @@ function DayPage({ date }: { date: ISODate }) {
       </header>
 
       <DayEvents date={date} />
+
+      <DayDuties date={date} />
 
       <HabitsSection date={date} day={day} />
 

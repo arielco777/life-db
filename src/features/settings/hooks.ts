@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { useRepositories } from '@/app/RepositoryProvider';
-import { logicalToday } from '@/domain/services/clock';
+import { logicalToday, subscribeToDayChange } from '@/domain/services/clock';
 import { formatDate } from '@/domain/services/dateFormat';
 import { DEFAULT_SETTINGS, type ISODate, type Settings } from '@/domain/types';
 import { useToast } from '@/ui/Toast';
@@ -20,9 +20,15 @@ export function useSettingsState(): { settings: Settings; loaded: boolean } {
   return { settings: data ?? DEFAULT_SETTINGS, loaded: data !== undefined };
 }
 
-/** The logical today (SET-4), computed at render time. */
+/**
+ * The logical today (SET-4). Components using it re-render when a new day starts (at the
+ * day-start hour, or when the window comes back after sleep), so screens and the
+ * navigation move to the new day by themselves (task 20.4).
+ */
 export function useToday(): ISODate {
-  return logicalToday(useSettings().day_start_hour);
+  const hour = useSettings().day_start_hour;
+  const subscribe = useCallback((onChange: () => void) => subscribeToDayChange(hour, onChange), [hour]);
+  return useSyncExternalStore(subscribe, () => logicalToday(hour));
 }
 
 /** Formats calendar dates in the user's chosen date format (SET-2). */

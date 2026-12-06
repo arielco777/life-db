@@ -102,7 +102,7 @@ V1.5 ships as **app version 1.1.5** through the updater: spec versions that add 
   - the recovery key;
   - CSV in Excel/LibreOffice.
   [EXP-1..3, IMP, LOCK]
-- [ ] 19.3 Version 1.1.5 and `RELEASE_NOTES.md` in the dev PR; the merge to `main` releases it (`docs/RELEASING.md`). [DIST-2]
+- [x] 19.3 Version 1.1.5 and `RELEASE_NOTES.md` in the dev PR; the merge to `main` releases it (`docs/RELEASING.md`). [DIST-2] *(Published 2026-12-06 as v1.1.5 by the automatic release workflow on the merge of #70. All 11 platform entries in `latest.json` are signed. A first release as v1.5.0 was deleted in favour of the 1.1.x numbering.)*
 
 **✅ Done when:** 1.1.5 is published, and updating from 1.1.0 keeps all data with the lock off.
 

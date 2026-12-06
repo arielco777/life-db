@@ -112,6 +112,15 @@ export const newLifeEventSchema = z
     path: ['endDate'],
   });
 
+/** DUTY-1: a duty's text, trimmed. */
+export const dutyTitleSchema = z
+  .string()
+  .trim()
+  .min(1, 'A duty needs some text')
+  .max(200, 'Keep a duty under 200 characters');
+/** DUTY-1: at most this many duties in one weekday. */
+export const MAX_DUTIES_PER_DAY = 50;
+
 /** Parses with a zod schema and converts failures into a DomainError('validation'). */
 export function parseOrThrow<S extends z.ZodType>(schema: S, input: unknown): z.output<S> {
   const r = schema.safeParse(input);

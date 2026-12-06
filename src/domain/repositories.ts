@@ -1,5 +1,7 @@
 import type {
   Category,
+  Duty,
+  DutyCheck,
   Goal,
   GoalStatus,
   Habit,
@@ -19,6 +21,7 @@ import type {
   Tag,
   TaggableType,
   UUID,
+  Weekday,
 } from './types';
 import type { ImportMode, ImportPlan } from './importFile';
 import type { ExportFile } from './transfer';
@@ -338,6 +341,34 @@ export interface SettingsRepository {
 
 // ───────── Aggregate ─────────
 
+// ───────── Duties (V1.6) ─────────
+
+export interface DutyRepository {
+  /** Live duties, ordered by weekday (Monday first) then their order in the day. */
+  list(): Promise<Duty[]>;
+  /**
+   * Replaces a weekday's list in one transaction (DUTY-1, DUTY-3, DUTY-4): items with an id
+   * are updated (text, order), items without one are added (counting from `today`), live
+   * duties not in the list are deleted with their checks. Empty texts are skipped; an empty
+   * list deletes the day. Returns the day's duties.
+   */
+  saveDay(weekday: Weekday, items: { id?: UUID; title: string }[], today: ISODate): Promise<Duty[]>;
+  /**
+   * Moves a day to another weekday (DUTY-3): its duties go after the target day's own and
+   * count from `today`.
+   */
+  moveDay(from: Weekday, to: Weekday, today: ISODate): Promise<void>;
+  /** Deletes a weekday's duties and their history (DUTY-4). */
+  deleteDay(weekday: Weekday): Promise<void>;
+  /** Live checks of live duties with date in [from, to]. */
+  checks(from: ISODate, to: ISODate): Promise<DutyCheck[]>;
+  /**
+   * Checks or unchecks a duty for the occurrence on `date` (DUTY-7). Refuses with a
+   * DomainError when `date` isn't the duty's weekday or isn't open on `today`.
+   */
+  setCheck(dutyId: UUID, date: ISODate, checked: boolean, today: ISODate): Promise<void>;
+}
+
 // ───────── Export & import (V1.5) ─────────
 
 export interface TransferRepository {
@@ -364,4 +395,5 @@ export interface Repositories {
   search: SearchRepository;
   settings: SettingsRepository;
   transfer: TransferRepository;
+  duties: DutyRepository;
 }

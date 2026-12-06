@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { GoalSummary } from './GoalSummary';
+import { DutyStats } from '@/features/duties/DutyStats';
 import { HabitStatsCard } from './HabitStatsCard';
 import { comparisonPeriod, periodFromParams, periodLabel, periodParams, type Period } from './period';
 import { PeriodPicker } from './PeriodPicker';
@@ -63,6 +64,14 @@ export function AnalyticsPage() {
           </div>
         )}
       </section>
+
+      <DutyStats
+        period={period}
+        periodName={name}
+        previous={previous}
+        previousName={previousName}
+        today={today}
+      />
 
       <GoalSummary />
     </section>

@@ -127,7 +127,7 @@ describe('Settings → Data → Import (task 17.7)', () => {
   });
 
   it('explains files it can’t import, without opening the dialog (IMP-1, IMP-2)', async () => {
-    await open({ text: JSON.stringify({ app: 'life-db', format: 2 }) });
+    await open({ text: JSON.stringify({ app: 'life-db', format: 3 }) });
     expect(await screen.findByRole('alert')).toHaveTextContent('made by a newer version of Life DB');
     expect(screen.queryByRole('dialog')).toBeNull();
   });

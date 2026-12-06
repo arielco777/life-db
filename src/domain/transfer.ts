@@ -3,14 +3,14 @@ import { isoDate, isoMonth } from './schemas';
 import type { Settings } from './types';
 
 /**
- * The Life DB export file, format 1 (V1.5 design §2.1, EXP-1). It mirrors the tables, one
+ * The Life DB export file, format 2 (V1.5 design §2.1, EXP-1; duties added in V1.6, DUTY-14). It mirrors the tables, one
  * array per table with columns in camelCase, so it is lossless and import is plain inserts.
  * Defined once here: export output is typed by it and import parses with it.
  *
  * Deleted rows are **tombstones**: id, timestamps and their reference columns (required
  * foreign keys and natural-ID parts), never names, text, values or notes.
  */
-export const EXPORT_FORMAT = 1;
+export const EXPORT_FORMAT = 2;
 export const EXPORT_APP = 'life-db';
 
 const timestamp = z
@@ -86,6 +86,23 @@ export const EXPORT_TABLES = {
     sql: 'habit_entries',
     columns: { habitId: id, date: isoDate, value: num, note: nullable(text) },
     refs: ['habitId', 'date'],
+    booleans: [],
+  }),
+  duties: spec({
+    sql: 'duties',
+    columns: {
+      weekday: z.enum(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']),
+      title: z.string().min(1).max(200),
+      sortOrder: int,
+      countsFrom: isoDate,
+    },
+    refs: [],
+    booleans: [],
+  }),
+  dutyChecks: spec({
+    sql: 'duty_checks',
+    columns: { dutyId: id, date: isoDate, checkedOn: isoDate },
+    refs: ['dutyId', 'date'],
     booleans: [],
   }),
   goals: spec({
@@ -180,6 +197,8 @@ const S = {
   tags: rowSchemas(EXPORT_TABLES.tags),
   habits: rowSchemas(EXPORT_TABLES.habits),
   habitEntries: rowSchemas(EXPORT_TABLES.habitEntries),
+  duties: rowSchemas(EXPORT_TABLES.duties),
+  dutyChecks: rowSchemas(EXPORT_TABLES.dutyChecks),
   goals: rowSchemas(EXPORT_TABLES.goals),
   goalMilestones: rowSchemas(EXPORT_TABLES.goalMilestones),
   goalHabits: rowSchemas(EXPORT_TABLES.goalHabits),
@@ -226,6 +245,8 @@ export const exportFileSchema = z.object({
   tags: z.array(S.tags.row),
   habits: z.array(S.habits.row),
   habitEntries: z.array(S.habitEntries.row),
+  duties: z.array(S.duties.row),
+  dutyChecks: z.array(S.dutyChecks.row),
   goals: z.array(S.goals.row),
   goalMilestones: z.array(S.goalMilestones.row),
   goalHabits: z.array(S.goalHabits.row),
@@ -236,6 +257,15 @@ export const exportFileSchema = z.object({
 });
 
 export type ExportFile = z.infer<typeof exportFileSchema>;
+
+/**
+ * Format 1 (V1.5) → 2 (V1.6): the same file with empty `duties` and `dutyChecks` (task
+ * 23.2, V1.6 design §5). The first link in the chain V1.5 §2.1 planned: each later format
+ * adds `upgradeFormatNToN1`, applied in turn before the file is checked.
+ */
+export function upgradeFormat1To2(raw: Record<string, unknown>): Record<string, unknown> {
+  return { ...raw, format: 2, duties: raw.duties ?? [], dutyChecks: raw.dutyChecks ?? [] };
+}
 export type ExportRow<T extends ExportTable> = ExportFile[T][number];
 
 /** `frequency_rest` → `frequencyRest`. */

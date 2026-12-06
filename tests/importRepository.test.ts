@@ -236,7 +236,7 @@ describe('import: checks (IMP-1, IMP-2)', () => {
     const { file } = await valid();
     expect(() => parseExport('not json')).toThrow('isn’t a Life DB export');
     expect(() => parseExport(text({ app: 'other' }))).toThrow('isn’t a Life DB export');
-    expect(() => parseExport(text({ ...file, format: 2 }))).toThrow('made by a newer version of Life DB');
+    expect(() => parseExport(text({ ...file, format: 3 }))).toThrow('made by a newer version of Life DB');
   });
 
   it('names the record that is invalid', async () => {

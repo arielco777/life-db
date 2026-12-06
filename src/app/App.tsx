@@ -5,6 +5,8 @@ import { SHOW_DEBUG } from './features';
 import { AnalyticsPage } from '@/features/analytics/AnalyticsPage';
 import { DebugPage } from '@/features/debug/DebugPage';
 import { DayRoute } from '@/features/day/DayPage';
+import { DutiesPage } from '@/features/duties/DutiesPage';
+import { useDutiesLeft } from '@/features/duties/hooks';
 import { EventRoutes } from '@/features/events/EventPages';
 import { GoalRoutes } from '@/features/goals/GoalPages';
 import { HabitRoutes } from '@/features/habits/HabitPages';
@@ -29,6 +31,7 @@ interface NavItem {
 const NAV: NavItem[] = [
   { to: '/day', label: 'Today', icon: '◉' },
   { to: '/month', label: 'Month', icon: '▦' },
+  { to: '/duties', label: 'Duties', icon: '☑' },
   { to: '/habits', label: 'Habits', icon: '✓' },
   { to: '/journal', label: 'Journal', icon: '✎' },
   { to: '/goals', label: 'Goals', icon: '◎' },
@@ -44,6 +47,18 @@ export function App() {
     <FirstRunGate>
       <Shell />
     </FirstRunGate>
+  );
+}
+
+/** DUTY-12: how many duties are left today (and in yesterday's open day), on the Duties link. */
+function DutiesBadge() {
+  const { count } = useDutiesLeft();
+  if (count === 0) return null;
+  return (
+    <span className="nav-badge">
+      <span aria-hidden>{count}</span>
+      <span className="sr-only">, {count === 1 ? '1 duty left' : `${count} duties left`}</span>
+    </span>
   );
 }
 
@@ -96,6 +111,7 @@ function Shell() {
               {n.icon}
             </span>
             <span className="nav-label">{n.label}</span>
+            {n.to === '/duties' && <DutiesBadge />}
           </NavLink>
         ))}
         {SHOW_DEBUG && (
@@ -115,6 +131,7 @@ function Shell() {
             <Route path="/" element={<Navigate to="/day" replace />} />
             <Route path="/day/:date?" element={<DayRoute />} />
             <Route path="/month/:ym?" element={<MonthRoute />} />
+            <Route path="/duties" element={<DutiesPage />} />
             <Route path="/habits/*" element={<HabitRoutes />} />
             <Route path="/journal/*" element={<JournalRoutes />} />
             <Route path="/settings/*" element={<SettingsPage />} />
