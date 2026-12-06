@@ -22,7 +22,7 @@ V1.6 ships as **app version 1.6.0** through the updater, with one migration (sch
 
 - [ ] 20.1 Migration `0004_duties.sql`: `duties` and `duty_checks` with their checks and indexes (design §2.1). `Duty` and `DutyCheck` types and Zod schemas; `'duty_check'` added to `NaturalIdKind`. [DUTY-1, DUTY-10]
 - [ ] 20.2 `src/domain/services/duties.ts`: `occurrenceShown`, `isOpen`, `isLate`, `countsFor`, `occurrenceStatus`, missed last week, duties left (today plus open yesterday), `dutyStats`. Unit tests for every case in design §6. [DUTY-6..10, DUTY-13]
-- [ ] 20.3 `DutyRepository` in `src/data/sqlite/repositories/duties.ts`: `list`, `saveDay` (insert, update, remove with checks, empty deletes the day, 50-duty limit, `created_on` from the logical today), `deleteDay`, `checks`, `setCheck` (refuses closed and early dates, revives a soft-deleted check). Added to `createRepositories`. Repository tests on the Node driver. [DUTY-1, DUTY-3, DUTY-4, DUTY-7]
+- [ ] 20.3 `DutyRepository` in `src/data/sqlite/repositories/duties.ts`: `list`, `saveDay` (insert, update, remove with checks, empty deletes the day, 50-duty limit, `counts_from` from the logical today), `moveDay` (sets the new weekday and `counts_from`, appends to an existing day), `deleteDay`, `checks`, `setCheck` (refuses closed and early dates, revives a soft-deleted check). Added to `createRepositories`. Repository tests on the Node driver. [DUTY-1, DUTY-3, DUTY-4, DUTY-7]
 - [ ] 20.4 `useToday()` re-renders at the next day-start hour and on window focus. Test with a fake clock. [DUTY-6, DUTY-12, NFR-11]
 
 **✅ Done when:** the rules and repository tests pass, and a V1.5 database migrates to schema 4 with its data unchanged.
@@ -34,7 +34,7 @@ V1.6 ships as **app version 1.6.0** through the updater, with one migration (sch
 - [ ] 21.1 Route `/duties`, *Duties* in the navigation, empty state with *New duties*. [DUTY-2]
 - [ ] 21.2 Duty card: day part (weekday, Today / Yesterday · late / next date, `done / total`), checklist of native checkboxes, late tag, missed-last-week marker, read-only next occurrence, ⋯ menu. Optimistic `setCheck` shared with the rest of the app through one set of query keys. [DUTY-5..8, NFR-17]
 - [ ] 21.3 Card grid: one column, two columns at 720 px, one row at 1080 px with the card switching to day-above-checklist; cards in week-start order; long text wraps. [DUTY-5, NFR-18]
-- [ ] 21.4 Editor dialog for *New duties* and *Edit*: weekday select (an existing weekday loads that day with the DUTY-1 note), one field per duty, Enter adds a row, multi-line paste splits into rows, × removes. Save confirms removals by name. [DUTY-1, DUTY-3, DUTY-4]
+- [ ] 21.4 Editor dialog for *New duties* and *Edit*: weekday select (an existing weekday loads that day with the DUTY-1 note), one field per duty, Enter adds a row, multi-line paste splits into rows, × removes. Changing the weekday while editing moves the day, confirming first when the new weekday has duties. Save confirms removals by name. [DUTY-1, DUTY-3, DUTY-4]
 - [ ] 21.5 *Delete* from the ⋯ menu with `ConfirmDialog` and the DUTY-4 wording. [DUTY-4]
 - [ ] 21.6 Component tests and axe for the page, card states, editor and delete. Manual check at 360, 720 and 1080 px with 1, 3 and 7 cards. [DUTY-1..8, NFR-7, NFR-18]
 

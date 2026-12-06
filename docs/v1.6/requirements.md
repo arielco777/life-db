@@ -57,7 +57,9 @@ V1.6 stays local-only, like V1 and V1.5.
 
 **DUTY-2 Read.** The Duties page (`/duties`) SHALL show one card per duty day (DUTY-5). Weekdays without duties SHALL NOT be shown. With no duties at all, the page shows a short explanation and *New duties*.
 
-**DUTY-3 Update.** The user can edit a duty day: change the text of a duty, add duties, and remove duties. The weekday of an existing duty day can't be changed. To move duties to another day, the user removes them and adds them there.
+**DUTY-3 Update.** The user can edit a duty day: change the text of a duty, add duties, and remove duties. The user can also move a duty day to another weekday.
+- WHEN the new weekday already has duties THEN the moved duties SHALL join that day's list (after its own), and the system SHALL ask first ("Sunday already has 3 duties. Add these 5 to it?"). There is still one card per weekday (DUTY-1).
+- Moved duties start fresh on their new day: they count from the date of the move (DUTY-9), so they carry no "Missed last week" marker (DUTY-8) and their earlier checks no longer count in analytics. Every week can be a new week.
 
 **DUTY-4 Delete.** The user can delete a duty day, or remove duties from it while editing.
 - Deleting is permanent from the user's point of view: there is no archive and no undo. The duty's check history is deleted with it.
@@ -86,7 +88,7 @@ V1.6 stays local-only, like V1 and V1.5.
 
 **DUTY-8 Missed last time.** WHEN a card shows an occurrence (today, or its next one) THEN each duty that was not checked in the **previous** occurrence of that weekday SHALL carry a small "Missed last week" marker. Nothing is carried over: the duty is already on the list again.
 
-**DUTY-9 Which duties count.** A duty counts for an occurrence when it existed on that date: its creation date (logical, SET-4) is on or before the occurrence. A duty added on Saturday counts for that Saturday. A deleted duty no longer counts for any occurrence, past or future.
+**DUTY-9 Which duties count.** A duty counts for an occurrence when the occurrence is on its weekday and on or after the date it was created or last moved (logical, SET-4). A duty added on Saturday counts for that Saturday. A deleted duty no longer counts for any occurrence, past or future.
 
 **DUTY-10 Weekly reset.** Each occurrence starts with nothing checked. Checks belong to their occurrence's date and stay in the history (DUTY-13).
 

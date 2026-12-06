@@ -31,7 +31,7 @@ CREATE TABLE duties (
   weekday     TEXT NOT NULL CHECK (weekday IN ('mon','tue','wed','thu','fri','sat','sun')),
   title       TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 200),
   sort_order  INTEGER NOT NULL DEFAULT 0,
-  created_on  TEXT NOT NULL,                   -- logical date it was created (DUTY-9)
+  counts_from TEXT NOT NULL,                   -- logical date it was created or last moved (DUTY-9)
   created_at  TEXT NOT NULL,
   updated_at  TEXT NOT NULL,
   deleted_at  TEXT
@@ -52,7 +52,7 @@ CREATE INDEX ix_duty_checks_date ON duty_checks(date, duty_id);
 ```
 
 - **No `duty_days` table.** A duty day is "the weekday's live duties". This makes DUTY-1 hold by construction: there is nothing to duplicate, and two devices that both add Saturday duties merge into one card once sync exists.
-- **`created_on`** is stored rather than derived from `created_at`, because DUTY-9 needs the logical date (SET-4) at the time of creation, and the user may later change their day-start hour.
+- **`counts_from`** is the logical date (SET-4) the duty was created, reset to the logical today when its day is moved (DUTY-3). It is stored rather than derived from `created_at` because a move resets it, and because the user may later change their day-start hour. One column covers both cases: counting (DUTY-9), the missed marker (DUTY-8) and analytics all ignore dates before it, so a moved duty starts fresh. Its old checks stay in the table (and in exports) but no longer count, because their dates fall on the old weekday.
 - **Checks use a natural ID** (V1 §4.1), like habit entries. Uncheck soft-deletes the row and checking again revives it (`ON CONFLICT(id) DO UPDATE SET deleted_at = NULL, checked_on = ?, updated_at = ?`).
 - **Delete is soft underneath** (decided with the product owner). The user sees a permanent delete with no archive (DUTY-4), but the row keeps `deleted_at` so a merge import (and later sync) can carry the deletion. Deleting a duty soft-deletes its checks in the same transaction, like HAB-9. Soft-deleted duties are never read and can't be restored from the UI.
 - **No search triggers.** Duties are not in search for V1.6.
@@ -65,7 +65,7 @@ export interface Duty {
   weekday: Weekday;
   title: string;
   sortOrder: number;
-  createdOn: ISODate;
+  countsFrom: ISODate;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }
@@ -91,6 +91,11 @@ interface DutyRepository {
    * An empty list deletes the day.
    */
   saveDay(weekday: Weekday, items: { id?: UUID; title: string }[], today: ISODate): Promise<Duty[]>;
+  /**
+   * Moves a day to another weekday in one transaction: sets weekday and countsFrom = today,
+   * appending after the target day's duties when it has some (DUTY-3).
+   */
+  moveDay(from: Weekday, to: Weekday, today: ISODate): Promise<void>;
   deleteDay(weekday: Weekday): Promise<void>;
   /** Live checks of live duties with date in [from, to]. */
   checks(from: ISODate, to: ISODate): Promise<DutyCheck[]>;
@@ -99,7 +104,7 @@ interface DutyRepository {
 }
 ```
 
-`saveDay` is the only write path for create and edit, so "create Saturday when Saturday exists" (DUTY-1) is the same call as an edit. `setCheck` re-checks the window in the repository as well as in the UI, so a stale page left open past midnight can't write a closed occurrence.
+`saveDay` is the only write path for creating and editing duties (`moveDay` only changes their weekday), so "create Saturday when Saturday exists" (DUTY-1) is the same call as an edit. `setCheck` re-checks the window in the repository as well as in the UI, so a stale page left open past midnight can't write a closed occurrence.
 
 ## 3. Rules (`src/domain/services/duties.ts`)
 
@@ -126,7 +131,7 @@ Checking writes `checkedOn = today`. Before `date` → not open (DUTY-7: never e
 ### 3.3 Counting and completion
 
 ```ts
-countsFor(duty, date) = duty.createdOn <= date && weekdayOf(date) === duty.weekday
+countsFor(duty, date) = duty.countsFrom <= date && weekdayOf(date) === duty.weekday
 occurrenceStatus(duties, checks, date, today):
   'empty'                       // no duty counts for the date
   | 'open'                      // isOpen and not all checked
@@ -170,7 +175,7 @@ wide (≥ 1080 px)
 - **Layout:** CSS grid on the page, with media queries at the window widths of DUTY-5: `1fr`, then `repeat(2, 1fr)` at 720 px, then `repeat(n, minmax(0, 1fr))` at 1080 px, where `n` is the number of cards (set as a CSS variable). Each card is itself a grid: `grid-template-columns: 8rem 1fr` below 1080 px, one column at 1080 px and above. Duty text uses `overflow-wrap: anywhere` (NFR-18).
 - **Card:** a `<section>` with the weekday as its heading. The day part shows the weekday, "Today", "Yesterday · late until tonight" or the date, and `done / total`. The checklist is a list of native checkboxes, each labelled with the duty text. A late check shows a "late" tag. "⟲" is the *Missed last week* marker, with a tooltip and screen-reader text. A ⋯ menu holds *Edit* and *Delete*.
 - **States:** today's card gets the accent border. An open yesterday card gets a muted accent. Read-only cards (next occurrence) render disabled checkboxes with "Next: Wed, Dec 9".
-- **Editor** (dialog, used for *New duties* and *Edit*): a weekday select, then one text field per duty. Enter in the last field adds a row, × removes one, and a pasted multi-line text becomes one row per line. Picking a weekday that has duties loads them and shows the DUTY-1 note. *Save* calls `saveDay`. If any existing duties were removed, a `ConfirmDialog` lists them first (DUTY-4). The weekday select is disabled when editing an existing day (DUTY-3).
+- **Editor** (dialog, used for *New duties* and *Edit*): a weekday select, then one text field per duty. Enter in the last field adds a row, × removes one, and a pasted multi-line text becomes one row per line. Picking a weekday that has duties loads them and shows the DUTY-1 note. *Save* calls `saveDay`. If any existing duties were removed, a `ConfirmDialog` lists them first (DUTY-4). When editing, changing the weekday is a move: *Save* calls `moveDay` and then `saveDay` on the new weekday, after the DUTY-3 confirmation if that weekday already has duties.
 - **Delete:** `ConfirmDialog` from the ⋯ menu, with the DUTY-4 wording, then `saveDay(weekday, [])`.
 
 ### 4.2 Daily view section (DUTY-11)
@@ -201,7 +206,7 @@ A *Duties* section below the habit cards, rendered only when `duties.list()` is 
 
 **Export format 2.** The file gains two arrays, `duties` and `dutyChecks`, with the usual column mapping (V1.5 §2.1). `schemaVersion` becomes 4.
 
-- **Tombstones:** a duty tombstone carries only `id` and timestamps. On a replace, its other required columns get placeholders that pass the table's checks: `weekday 'mon'`, `title '-'`, `created_on` = the date of `createdAt`. A check tombstone carries `dutyId` and `date` (its natural ID parts), and `checkedOn = date` as a placeholder.
+- **Tombstones:** a duty tombstone carries only `id` and timestamps. On a replace, its other required columns get placeholders that pass the table's checks: `weekday 'mon'`, `title '-'`, `counts_from` = the date of `createdAt`. A check tombstone carries `dutyId` and `date` (its natural ID parts), and `checkedOn = date` as a placeholder.
 - **Upgrade:** `upgradeFormat1To2(file)` adds empty `duties` and `dutyChecks` arrays, the first link in the chain V1.5 §2.1 planned for. A format-1 file from V1.5 imports unchanged otherwise.
 - **Validation:** `dutyChecks.id` must equal `naturalId('duty_check', dutyId, date)`, and every `dutyId` must resolve (IMP-2). Checks are not re-validated against the open window: imported history is accepted as it was recorded.
 - **Replace:** `duty_checks` then `duties` join the children-first delete order, and are inserted after `habits`.
@@ -211,7 +216,7 @@ A *Duties* section below the habit cards, rendered only when `duties.list()` is 
 ## 6. Testing
 
 - **Rules (`duties.test.ts`):** occurrence shown for every weekday against every `today`; open window at the boundaries (the day before, the day, the day after, two days after); day-start hour at 1 a.m. still meaning yesterday; on time vs late; `countsFor` with a duty created mid-week and on the day itself; missed-last-week; stats over a period with on-time, late, missed, empty and today-not-done occurrences.
-- **Repository (Node driver):** `saveDay` insert, update, remove (with checks soft-deleted), and empty list; 50-duty limit; `setCheck` refuses early and closed dates; check → uncheck → check revives the same row.
+- **Repository (Node driver):** `saveDay` insert, update, remove (with checks soft-deleted), and empty list; 50-duty limit; `moveDay` to an empty and to an existing weekday, with `countsFrom` reset; `setCheck` refuses early and closed dates; check → uncheck → check revives the same row.
 - **Components (jsdom + axe):** the editor (existing weekday switches to edit, paste multi-line, remove asks to confirm), card states, the daily view section, the badge label, the analytics section hidden with no duties.
 - **Layout:** a component test asserts the grid classes for each breakpoint, and a manual check at 360, 720 and 1080 px with 1, 3 and 7 cards.
 - **Transfer:** the NFR-14 round trip with duties; a format-1 file imports; merge rules for duties and checks.
