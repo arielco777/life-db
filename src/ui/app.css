@@ -123,6 +123,10 @@ button:disabled {
 }
 
 .page {
+  /* The containing block for absolutely positioned content (e.g. .sr-only labels).
+     Without it they're placed against the window, at their spot far down a long page,
+     which makes the whole app scroll, sidebar included, instead of just this area. */
+  position: relative;
   overflow: auto;
   padding: var(--space-6);
 }
