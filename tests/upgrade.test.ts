@@ -3,11 +3,12 @@ import { createNodeDriver } from './nodeDriver';
 import { setup } from './helpers';
 import { LATEST_SCHEMA_VERSION, migrate, MIGRATIONS } from '@/data/sqlite';
 import { DEFAULT_CATEGORY_IDS } from '@/domain/ids';
+import { parseExport } from '@/domain/importFile';
 
 /**
- * The V1.0 → V1.1 upgrade (task 15.2, DIST-3): V1.1 is a plain app update. It ships no
- * migration, never rewrites a migration 1.0 shipped, and reading a 1.0 database with the
- * V1.1 screens changes nothing in it.
+ * Upgrades from V1.0 (task 15.2) and V1.1 (task 19.1), DIST-3: V1.1 and V1.5 are plain app
+ * updates. They ship no migration, never rewrite a migration 1.0 shipped, and reading an
+ * older database with the newer screens changes nothing in it.
  */
 
 /** SHA-256 of each migration as released in v1.0.0 (`git show v1.0.0:<file> | sha256sum`). */
@@ -128,5 +129,31 @@ describe('upgrading a V1.0 database to V1.1 (task 15.2, DIST-3)', () => {
     expect(schema()).toEqual(before);
     // V1.0's runner (same migrations) sees nothing pending, so a downgrade opens it too.
     expect(await migrate(driver, { migrations: MIGRATIONS.slice(0, 3) })).toEqual({ from: 3, to: 3 });
+  });
+});
+
+describe('upgrading a V1.1 database to V1.5 (task 19.1, DIST-3)', () => {
+  it('opens a V1.1 database with goals and events, and V1.5’s reads change nothing', async () => {
+    const { driver, db, repos, clock } = await setup('2026-11-22T12:00:00');
+    const run = await repos.habits.create({ name: 'Run', type: 'duration', startDate: '2026-01-01' });
+    await repos.entries.set(run.id, '2026-11-20', 30);
+    const goal = await repos.goals.create({ title: 'Run a 10k', habitIds: [run.id], months: ['2026-11'] });
+    await repos.goals.addMilestone(goal.id, { title: 'First 5k' });
+    await repos.events.create({ name: 'Trip to Lyon', startDate: '2026-07-01', endDate: '2026-07-05' });
+    await repos.journal.create({ entryDate: '2026-11-21', body: 'Felt good' });
+    await repos.settings.set('onboarding.completed', true);
+
+    const before = snapshot(db);
+    clock.advance(86_400_000);
+    expect(await migrate(driver)).toEqual({ from: 3, to: 3 });
+
+    // What V1.5 adds that reads the data: an export, and the preview of importing it.
+    const file = parseExport(JSON.stringify(await repos.transfer.exportAll({ appVersion: '1.5.0' })));
+    expect(file.goals.map((g) => 'title' in g && g.title)).toEqual(['Run a 10k']);
+    const plan = await repos.transfer.plan(file, 'merge');
+    for (const c of Object.values(plan.counts)) expect(c).toMatchObject({ add: 0, update: 0, remove: 0 });
+    await repos.transfer.plan(file, 'replace');
+
+    expect(snapshot(db)).toEqual(before);
   });
 });

@@ -95,7 +95,7 @@ V1.5 ships as **app version 1.5.0** through the updater. It has no data migratio
 
 ## Phase 19 — V1.5 release
 
-- [ ] 19.1 Upgrade test: V1.5 ships no migration, and a V1.1 database opens and reads unchanged (extend `tests/upgrade.test.ts`). [NFR-3, DIST-3]
+- [x] 19.1 Upgrade test: V1.5 ships no migration, and a V1.1 database opens and reads unchanged (extend `tests/upgrade.test.ts`). [NFR-3, DIST-3]
 - [ ] 19.2 Manual check on Windows, macOS and Linux:
   - export, then import on another computer;
   - the lock with the OS keychain (and with the Linux key-file fallback);
