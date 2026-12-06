@@ -6,7 +6,7 @@
 
 ## Release plan
 
-V1.6 ships as **app version 1.6.0** through the updater, with one migration (schema version 4) and export format 2.
+V1.6 ships as **app version 1.1.6** through the updater (spec versions that add to V1 keep the app on 1.1.x), with one migration (schema version 4) and export format 2.
 
 | Phases | Contents |
 | --- | --- |
@@ -68,9 +68,9 @@ V1.6 ships as **app version 1.6.0** through the updater, with one migration (sch
 
 - [ ] 24.1 Upgrade test: a V1.5 database migrates to schema 4 and reads unchanged (extend `tests/upgrade.test.ts`). [NFR-3, DIST-3]
 - [ ] 24.2 Manual check on Windows, macOS and Linux: the three layouts, a late check across the day-start hour, export and import with duties. [DUTY-5, DUTY-7, DUTY-14]
-- [ ] 24.3 Version 1.6.0 and `RELEASE_NOTES.md` in the dev PR; the merge to `main` releases it (`docs/RELEASING.md`). [DIST-2]
+- [ ] 24.3 Version 1.1.6 and `RELEASE_NOTES.md` in the dev PR; the merge to `main` releases it (`docs/RELEASING.md`). [DIST-2]
 
-**✅ Done when:** 1.6.0 is published, and updating from 1.5.0 keeps all data.
+**✅ Done when:** 1.1.6 is published, and updating from 1.1.5 keeps all data.
 
 ---
 
