@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSearch } from './hooks';
+import { useCloseDrawer } from '@/ui/drawer';
 import { GROUPS, hitPath, Snippet, tagPath, useHitTitle } from './SearchResults';
 
 /** Results shown in the palette; the search page has the rest. */
@@ -167,7 +168,11 @@ export function SearchPalette({ onClose }: { onClose(): void }) {
 /** Mounted once in the app shell: listens for the shortcut and shows the palette. */
 export function SearchPaletteHost() {
   const [open, setOpen] = useState(false);
-  const show = useCallback(() => setOpen(true), []);
+  const closeDrawer = useCloseDrawer();
+  const show = useCallback(() => {
+    closeDrawer(); // NAV-8: the drawer closes first
+    setOpen(true);
+  }, [closeDrawer]);
   useSearchShortcut(show);
   return open ? <SearchPalette onClose={() => setOpen(false)} /> : null;
 }

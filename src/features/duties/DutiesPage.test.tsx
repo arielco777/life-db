@@ -220,4 +220,41 @@ describe('Duties page (tasks 21.1–21.5)', () => {
     await user.click(screen.getByRole('button', { name: '+ New duties' }));
     await check();
   });
+
+  // Hotfix: a Saturday duty created on Sunday has nothing to check yesterday.
+  describe('created today for yesterday’s weekday', () => {
+    beforeEach(() => vi.setSystemTime(new Date(2026, 11, 13, 10, 0))); // Sunday
+
+    it('the card shows next Saturday, read-only, not “late until tonight”', async () => {
+      await open(async (r) => {
+        await r.duties.saveDay('sat', [{ title: 'Mop' }], '2026-12-13');
+      });
+      const sat = await screen.findByRole('region', { name: 'Saturday' });
+      expect(within(sat).queryByText(/late until tonight/)).toBeNull();
+      expect(within(sat).getByText(/^Next: /)).toBeInTheDocument();
+      expect(within(sat).getByRole('checkbox', { name: 'Mop' })).toBeDisabled();
+      expect(within(sat).queryByText(/starts next week/)).toBeNull();
+    });
+
+    it('next to older duties, yesterday stays open for them and the new one starts next week', async () => {
+      const { user } = await open(async (r) => {
+        await r.duties.saveDay('sat', [{ title: 'Laundry' }], '2026-11-01');
+        const [laundry] = await r.duties.list();
+        await r.duties.saveDay(
+          'sat',
+          [{ id: laundry!.id, title: 'Laundry' }, { title: 'Mop' }],
+          '2026-12-13',
+        );
+      });
+      const sat = await screen.findByRole('region', { name: 'Saturday' });
+      expect(within(sat).getByText('Yesterday · late until tonight')).toBeInTheDocument();
+      expect(within(sat).getByLabelText('0 of 1 done')).toBeInTheDocument();
+      expect(within(sat).getByRole('checkbox', { name: 'Mop' })).toBeDisabled();
+      expect(within(sat).getByRole('checkbox', { name: 'Mop' }).closest('li')).toHaveTextContent(
+        'starts next week',
+      );
+      await user.click(within(sat).getByRole('checkbox', { name: 'Laundry' }));
+      expect(await within(sat).findByText('late')).toBeInTheDocument();
+    });
+  });
 });

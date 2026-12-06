@@ -154,13 +154,16 @@ occurrenceStatus(duties, checks, date, today):
 ```text
 Duties                                                        [+ New duties]
 
-narrow (< 720 px)                    medium (720–1279 px)
-┌───────────┬──────────────────┐     ┌──────────┬─────────────┐ ┌──────────┬─────────────┐
-│ Saturday  │ [✓] Bathroom     │     │ Wednesday│ [ ] Bins    │ │ Saturday │ [✓] Bathroom│
-│ Today     │ [✓] Kitchen      │     │ Dec 9    │ [ ] Plants  │ │ Today    │ [ ] Mop  ⟲  │
-│ 2 / 4     │ [ ] Mop       ⟲  │     │ 0 / 2    │             │ │ 2 / 4    │ …           │
-│      ⋯    │ [ ] Laundry      │     └──────────┴─────────────┘ └──────────┴─────────────┘
-└───────────┴──────────────────┘
+narrow (< 720 px)              medium (720–1279 px)
+┌──────────────────────┐       ┌──────────────────┐ ┌──────────────────┐
+│ Saturday             │       │ Wednesday        │ │ Saturday         │
+│ Today · 2 / 4      ⋯ │       │ Dec 9 · 0 / 2  ⋯ │ │ Today · 2 / 4  ⋯ │
+├──────────────────────┤       ├──────────────────┤ ├──────────────────┤
+│ [✓] Bathroom         │       │ [ ] Bins         │ │ [✓] Bathroom     │
+│ [✓] Kitchen          │       │ [ ] Plants       │ │ [ ] Mop  ⟲       │
+│ [ ] Mop  ⟲           │       └──────────────────┘ │ …                │
+│ [ ] Laundry          │                            └──────────────────┘
+└──────────────────────┘
 
 wide (≥ 1280 px)
 ┌────────────┐ ┌────────────┐ ┌────────────┐
@@ -172,7 +175,7 @@ wide (≥ 1280 px)
 └────────────┘ └────────────┘ └────────────┘
 ```
 
-- **Layout:** CSS grid on the page, with media queries at the window widths of DUTY-5: `1fr`, then `repeat(2, 1fr)` at 720 px, then `repeat(n, minmax(0, 1fr))` at 1280 px, where `n` is the number of cards (set as a CSS variable). Each card is itself a grid: `grid-template-columns: 8rem 1fr` below 1280 px, one column at 1280 px and above. Duty text uses `overflow-wrap: anywhere` (NFR-18).
+- **Layout:** CSS grid on the page, with media queries at the window widths of DUTY-5: `1fr`, then `repeat(2, 1fr)` at 720 px, then `repeat(n, minmax(0, 1fr))` at 1280 px, where `n` is the number of cards (set as a CSS variable). Each card is a single column, the day part above the checklist, at every width (changed in V1.7: an `8rem 1fr` card below 1280 px left the list too narrow to read). Duty text uses `overflow-wrap: anywhere` (NFR-18).
 - **Card:** a `<section>` with the weekday as its heading. The day part shows the weekday, "Today", "Yesterday · late until tonight" or the date, and `done / total`. The checklist is a list of native checkboxes, each labelled with the duty text. A late check shows a "late" tag. "⟲" is the *Missed last week* marker, with a tooltip and screen-reader text. A ⋯ menu holds *Edit* and *Delete*.
 - **States:** today's card gets the accent border. An open yesterday card gets a muted accent. Read-only cards (next occurrence) render disabled checkboxes with "Next: Wed, Dec 9".
 - **Editor** (dialog, used for *New duties* and *Edit*): a weekday select, then one text field per duty. Enter in the last field adds a row, × removes one, and a pasted multi-line text becomes one row per line. Picking a weekday that has duties loads them and shows the DUTY-1 note. *Save* calls `saveDay`. If any existing duties were removed, a `ConfirmDialog` lists them first (DUTY-4). When editing, changing the weekday is a move: *Save* calls `moveDay` and then `saveDay` on the new weekday, after the DUTY-3 confirmation if that weekday already has duties.
