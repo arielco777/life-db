@@ -135,47 +135,86 @@ button:disabled {
   font-size: 28px;
 }
 
+/* ───────── narrow windows: top bar + navigation drawer (V1.7, NAV-1..8) ───────── */
+.shell-narrow {
+  grid-template-columns: 1fr;
+  grid-template-rows: auto 1fr;
+}
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-2);
+  min-height: 52px;
+  border-bottom: 1px solid var(--border);
+  background: var(--paper-raised);
+}
+.topbar-title {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 600;
+}
+/* NFR-20: 44 × 44 px touch targets. */
+.menu-button {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  font-size: 22px;
+}
+.menu-button .nav-badge {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  margin: 0;
+  font-size: 10px;
+}
+.drawer {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: min(75vw, 360px);
+  overflow-y: auto;
+  z-index: var(--z-drawer);
+  transform: translateX(-100%);
+  visibility: hidden;
+  /* Hidden once the slide-out has finished. */
+  transition:
+    transform 200ms ease-out,
+    visibility 0s linear 200ms;
+}
+.drawer[data-state='open'] {
+  transform: none;
+  visibility: visible;
+  transition: transform 200ms ease-out;
+}
+.drawer .nav-link {
+  min-height: 44px;
+}
+.drawer-close {
+  align-self: flex-end;
+  width: 44px;
+  height: 44px;
+}
+.drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-drawer) - 1);
+  background: var(--scrim);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms ease-out;
+}
+.drawer-backdrop[data-state='open'] {
+  opacity: 1;
+  pointer-events: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  .drawer,
+  .drawer[data-state='open'],
+  .drawer-backdrop {
+    transition: none;
+  }
+}
 @media (max-width: 767px) {
-  .shell {
-    grid-template-columns: 1fr;
-    grid-template-rows: 1fr auto;
-  }
-  .nav {
-    grid-row: 2;
-    flex-direction: row;
-    justify-content: space-around;
-    padding: var(--space-1);
-    border-right: 0;
-    border-top: 1px solid var(--border);
-    overflow-x: auto;
-  }
-  .nav-brand,
-  .nav-debug {
-    display: none;
-  }
-  .nav-link {
-    flex-direction: column;
-    gap: 0;
-    font-size: 11px;
-    padding: var(--space-1) var(--space-2);
-  }
-  .nav-icon {
-    font-size: 18px;
-  }
-  .nav-lock {
-    width: auto;
-    margin-top: 0;
-  }
-  .nav-link {
-    position: relative;
-  }
-  .nav-badge {
-    position: absolute;
-    top: 0;
-    right: 0;
-    margin: 0;
-    font-size: 10px;
-  }
   .page {
     padding: var(--space-4);
   }
@@ -420,12 +459,6 @@ button.danger {
 }
 .toast button.ghost {
   color: inherit;
-}
-
-@media (max-width: 767px) {
-  .toasts {
-    bottom: 72px; /* above the bottom tab bar */
-  }
 }
 
 /* ───────── tag input ───────── */

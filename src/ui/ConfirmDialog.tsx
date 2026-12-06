@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { trapFocus } from './trapFocus';
 
 interface ConfirmDialogProps {
   title: string;
@@ -49,21 +50,7 @@ export function ConfirmDialog({
           if (e.key === 'Escape') {
             e.stopPropagation();
             onCancel();
-          } else if (e.key === 'Tab') {
-            // Keep focus inside the modal.
-            const focusable = [
-              ...e.currentTarget.querySelectorAll<HTMLElement>('button, select, input, textarea, a[href]'),
-            ].filter((el) => !(el as HTMLButtonElement).disabled);
-            const first = focusable[0];
-            const last = focusable.at(-1);
-            if (e.shiftKey && document.activeElement === first) {
-              e.preventDefault();
-              last?.focus();
-            } else if (!e.shiftKey && document.activeElement === last) {
-              e.preventDefault();
-              first?.focus();
-            }
-          }
+          } else trapFocus(e);
         }}
       >
         <h2 id={titleId}>{title}</h2>
