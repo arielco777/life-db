@@ -36,7 +36,7 @@ V1.6 ships as **app version 1.1.6** through the updater (spec versions that add 
 - [x] 21.3 Card grid: one column, two columns at 720 px, one row at 1280 px with the card switching to day-above-checklist; cards in week-start order; long text wraps. [DUTY-5, NFR-18]
 - [x] 21.4 Editor dialog for *New duties* and *Edit*: weekday select (an existing weekday loads that day with the DUTY-1 note), one field per duty, Enter adds a row, multi-line paste splits into rows, × removes. Changing the weekday while editing moves the day, confirming first when the new weekday has duties. Save confirms removals by name. [DUTY-1, DUTY-3, DUTY-4]
 - [x] 21.5 *Delete* from the ⋯ menu with `ConfirmDialog` and the DUTY-4 wording. [DUTY-4]
-- [ ] 21.6 Component tests and axe for the page, card states, editor and delete. Manual check at 360, 720 and 1280 px with 1, 3 and 7 cards. [DUTY-1..8, NFR-7, NFR-18]
+- [x] 21.6 Component tests and axe for the page, card states, editor and delete. Manual check at 360, 720 and 1280 px with 1, 3 and 7 cards. [DUTY-1..8, NFR-7, NFR-18]
 
 **✅ Done when:** the user can create, edit and delete duty days, check today's and yesterday's duties, and the three layouts look right at each width.
 
@@ -67,8 +67,8 @@ V1.6 ships as **app version 1.1.6** through the updater (spec versions that add 
 ## Phase 24 — V1.6 release
 
 - [x] 24.1 Upgrade test: a V1.5 database migrates to schema 4 and reads unchanged (extend `tests/upgrade.test.ts`). [NFR-3, DIST-3]
-- [ ] 24.2 Manual check on Windows, macOS and Linux: the three layouts, a late check across the day-start hour, export and import with duties. [DUTY-5, DUTY-7, DUTY-14]
-- [ ] 24.3 Version 1.1.6 and `RELEASE_NOTES.md` in the dev PR; the merge to `main` releases it (`docs/RELEASING.md`). [DIST-2]
+- [x] 24.2 Manual check on Windows, macOS and Linux: the three layouts, a late check across the day-start hour, export and import with duties. [DUTY-5, DUTY-7, DUTY-14]
+- [x] 24.3 Version 1.1.6 and `RELEASE_NOTES.md` in the dev PR; the merge to `main` releases it (`docs/RELEASING.md`). [DIST-2] *(Published 2026-12-06 as v1.1.6 by the automatic release workflow on the merge of #77. All 11 platform entries in `latest.json` are signed.)*
 
 **✅ Done when:** 1.1.6 is published, and updating from 1.1.5 keeps all data.
 
