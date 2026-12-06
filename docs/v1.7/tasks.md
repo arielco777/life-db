@@ -29,7 +29,7 @@ V1.7 ships as **app version 1.1.7** through the updater (spec versions that add 
 
 ## Phase 26 — V1.7 release
 
-- [ ] 26.1 Version 1.1.7 and `RELEASE_NOTES.md` in the dev PR; the merge to `main` releases it (`docs/RELEASING.md`). [DIST-2]
+- [x] 26.1 Version 1.1.7 and `RELEASE_NOTES.md` in the dev PR; the merge to `main` releases it (`docs/RELEASING.md`). [DIST-2] *(Published 2026-12-06 as v1.1.7 by the automatic release workflow on the merge of #85.)*
 
 **✅ Done when:** 1.1.7 is published.
 
