@@ -654,8 +654,10 @@ The user is paying for cloud infrastructure and additional services rather than 
 
 # 19. Roadmap
 
+Released versions are marked `· released <app version> (<date>)`. The `next-version` skill (`.claude/skills/next-version/`) adds the mark after each release.
+
 ```text
-V1
+V1 · released 1.0.0 (2026-11-12), 1.1.0 (2026-11-22)
 Local Life DB
 │
 ├── Habits
@@ -672,7 +674,7 @@ Local Life DB
 └── Export / Backup
         │
         ▼
-V1.5
+V1.5 · released 1.1.5 (2026-12-06)
 Local extras (no server)
 │
 ├── Export: JSON / CSV / Markdown
@@ -680,7 +682,7 @@ Local extras (no server)
 └── App lock (PIN / password / biometrics)
         │
         ▼
-V1.6
+V1.6 · released 1.1.6 (2026-12-06)
 Duties
 │
 └── Weekly duty lists per weekday (docs/v1.6)
