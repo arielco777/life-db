@@ -13,12 +13,12 @@ export function HabitStatsSection({ habit }: { habit: Habit }) {
   const { week_start, date_format } = useSettings();
   const [period, setPeriod] = useState<Period>(() => periodAround('month', today, week_start));
   const previous = comparisonPeriod(period);
-  const entries = useEntries({ from: previous.range.from, to: period.range.to }, [habit.id]);
+  const entries = useEntries({ from: (previous ?? period).range.from, to: period.range.to }, [habit.id]);
   const values = useMemo(() => valuesByDate(entries.data ?? []), [entries.data]);
   return (
     <section className="stack-sm" aria-labelledby="habit-stats">
       <h2 id="habit-stats">Stats</h2>
-      <PeriodPicker period={period} onChange={setPeriod} today={today} />
+      <PeriodPicker period={period} onChange={setPeriod} today={today} earliest={habit.startDate} />
       {entries.isPending ? (
         <p className="muted">Loading…</p>
       ) : (
@@ -27,7 +27,7 @@ export function HabitStatsSection({ habit }: { habit: Habit }) {
           period={period}
           periodName={periodLabel(period, date_format)}
           previous={previous}
-          previousName={periodLabel(previous, date_format)}
+          previousName={previous ? periodLabel(previous, date_format) : ''}
           values={values}
           today={today}
           linkName={false}

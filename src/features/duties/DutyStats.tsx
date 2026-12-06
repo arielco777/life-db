@@ -26,20 +26,21 @@ export function DutyStats({
 }: {
   period: Period;
   periodName: string;
-  previous: Period;
+  /** Null for All time, which has no previous period (ANL-6). */
+  previous: Period | null;
   previousName: string;
   today: ISODate;
 }) {
   const ids = useId();
   const weekStart = useSettings().week_start;
   const { data: duties = [] } = useDuties();
-  const { data: checks = [] } = useDutyChecks(previous.range.from, period.range.to);
+  const { data: checks = [] } = useDutyChecks((previous ?? period).range.from, period.range.to);
   const now = dutyStats(duties, checks, period.range, today);
-  const before = dutyStats(duties, checks, previous.range, today);
+  const before = previous ? dutyStats(duties, checks, previous.range, today) : null;
   if (duties.length === 0 && now.total.occurrences === 0) return null;
 
   const weekdays = orderedWeekdays(weekStart).filter(
-    (w: Weekday) => now.byWeekday.has(w) || before.byWeekday.has(w) || duties.some((d) => d.weekday === w),
+    (w: Weekday) => now.byWeekday.has(w) || !!before?.byWeekday.has(w) || duties.some((d) => d.weekday === w),
   );
   return (
     <section className="stack-sm" aria-labelledby={`${ids}-h`}>
@@ -53,7 +54,7 @@ export function DutyStats({
               </th>
               <th scope="col">{periodName}</th>
               <th scope="col" className="muted">
-                {previousName}
+                {previous ? previousName : <span aria-label="No earlier period">—</span>}
               </th>
             </tr>
           </thead>
@@ -61,13 +62,13 @@ export function DutyStats({
             <tr>
               <th scope="row">All duty days</th>
               <td>{describe(now.total)}</td>
-              <td className="muted">{describe(before.total)}</td>
+              <td className="muted">{before ? describe(before.total) : '—'}</td>
             </tr>
             {weekdays.map((w) => (
               <tr key={w}>
                 <th scope="row">{WEEKDAY_NAMES[w]}</th>
                 <td>{describe(now.byWeekday.get(w))}</td>
-                <td className="muted">{describe(before.byWeekday.get(w))}</td>
+                <td className="muted">{before ? describe(before.byWeekday.get(w)) : '—'}</td>
               </tr>
             ))}
           </tbody>

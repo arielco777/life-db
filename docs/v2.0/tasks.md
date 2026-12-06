@@ -30,11 +30,11 @@ V2.0 ships as **app version 1.2.0** through the updater (V2 is split into V2.0�
 
 ## Phase 28 — Analytics page
 
-- [ ] 28.1 *All time* period: `PeriodKind 'all'`, `period=all` in the URL, range from the earliest habit start date, no comparison ("—"), no ‹ › arrows. [ANL-6, ANL-1, ANL-2]
-- [ ] 28.2 `BarChart`: month labels, the rolling average line (broken at gaps), the line in the keyboard readout and table view. Cards pass the line except for daily yes/no charts. [ANL-7, TRND-1, ANL-3, NFR-24]
-- [ ] 28.3 Trend chip on each card, with words and arrow, "toward/away from your target" with a target, and the *History →* link. The entry query covers the last 120 days too. [TRND-2, TRND-3, HIST]
-- [ ] 28.4 *What changed* block above the period picker: up to 5 sentences with both numbers and the unit, names linking to history, the empty state. [TRND-4]
-- [ ] 28.5 Component tests and axe. Perf test: Analytics with *All time* under 500 ms, other periods under 300 ms, on the seeded dataset. [NFR-7, NFR-21, NFR-24]
+- [x] 28.1 *All time* period: `PeriodKind 'all'`, `period=all` in the URL, range from the earliest habit start date, no comparison ("—"), no ‹ › arrows. [ANL-6, ANL-1, ANL-2]
+- [x] 28.2 `BarChart`: month labels, the rolling average line (broken at gaps), the line in the keyboard readout and table view. Cards pass the line except for daily yes/no charts. [ANL-7, TRND-1, ANL-3, NFR-24]
+- [x] 28.3 Trend chip on each card, with words and arrow, "toward/away from your target" with a target, and the *History →* link. The entry query covers the last 120 days too. [TRND-2, TRND-3, HIST]
+- [x] 28.4 *What changed* block above the period picker: up to 5 sentences with both numbers and the unit, names linking to history, the empty state. [TRND-4]
+- [x] 28.5 Component tests and axe. Perf test: Analytics with *All time* under 500 ms, other periods under 300 ms, on the seeded dataset. [NFR-7, NFR-21, NFR-24]
 
 **✅ Done when:** with the seeded dataset, *What changed* names the habits that changed most, every card shows its trend, and *All time* charts by month.
 
