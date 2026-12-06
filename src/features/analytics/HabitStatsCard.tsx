@@ -4,7 +4,7 @@ import type { Period } from './period';
 import { statRows } from './statRows';
 import { formatDate } from '@/domain/services/dateFormat';
 import { formatDuration, formatNumber } from '@/domain/services/format';
-import { chartSeries, type Bucket } from '@/domain/services/series';
+import { chartSeries, type Bucket, type BucketUnit } from '@/domain/services/series';
 import { computeStats } from '@/domain/services/stats';
 import type { ValuesByDate } from '@/domain/services/targets';
 import type { Habit, ISODate } from '@/domain/types';
@@ -24,7 +24,7 @@ interface HabitStatsCardProps {
 }
 
 /** How a chart value reads, by habit type. */
-function valueFormat(habit: Habit, unit: 'day' | 'week') {
+function valueFormat(habit: Habit, unit: BucketUnit) {
   switch (habit.type) {
     case 'boolean':
       return unit === 'day'

@@ -204,6 +204,25 @@ export function streaks(flags: boolean[], graceLast = false): { current: number;
 }
 
 /**
+ * The longest run of `true` with its first and last index (HIST-4); `null` without any.
+ * Ties go to the most recent run, so the answer stays put as old data doesn't change.
+ */
+export function longestRun(flags: readonly boolean[]): { length: number; start: number; end: number } | null {
+  let best: { length: number; start: number; end: number } | null = null;
+  let start = -1;
+  flags.forEach((f, i) => {
+    if (!f) {
+      start = -1;
+      return;
+    }
+    if (start < 0) start = i;
+    const length = i - start + 1;
+    if (!best || length >= best.length) best = { length, start, end: i };
+  });
+  return best;
+}
+
+/**
  * The period before `range`, for comparisons (ANL-2): whole calendar months map to the
  * same number of previous months (August → July); anything else shifts back by its length.
  */
