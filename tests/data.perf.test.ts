@@ -65,7 +65,7 @@ describe('performance on a multi-year dataset (NFR-1)', () => {
       const out = await fn();
       return [performance.now() - t0, out] as const;
     };
-    const [json, text] = await timed(() => buildJsonExport(repos, '1.5.0'));
+    const [json, text] = await timed(() => buildJsonExport(repos, '1.1.5'));
     const [csv, sheet] = await timed(() =>
       buildHabitCsv(repos, { layout: 'long', includeArchived: true, dates: {} }),
     );
@@ -88,7 +88,7 @@ describe('performance on a multi-year dataset (NFR-1)', () => {
   it('imports the whole dataset within NFR-13', async () => {
     const a = await setup('2026-08-31T12:00:00');
     await seedLargeDataset(a.driver);
-    const text = await buildJsonExport(a.repos, '1.5.0');
+    const text = await buildJsonExport(a.repos, '1.1.5');
     const timed = async <T>(fn: () => Promise<T> | T) => {
       const t0 = performance.now();
       const out = await fn();

@@ -148,7 +148,7 @@ describe('upgrading a V1.1 database to V1.5 (task 19.1, DIST-3)', () => {
     expect(await migrate(driver)).toEqual({ from: 3, to: 3 });
 
     // What V1.5 adds that reads the data: an export, and the preview of importing it.
-    const file = parseExport(JSON.stringify(await repos.transfer.exportAll({ appVersion: '1.5.0' })));
+    const file = parseExport(JSON.stringify(await repos.transfer.exportAll({ appVersion: '1.1.5' })));
     expect(file.goals.map((g) => 'title' in g && g.title)).toEqual(['Run a 10k']);
     const plan = await repos.transfer.plan(file, 'merge');
     for (const c of Object.values(plan.counts)) expect(c).toMatchObject({ add: 0, update: 0, remove: 0 });

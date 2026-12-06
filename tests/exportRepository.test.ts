@@ -62,9 +62,9 @@ describe('JSON export (EXP-1, V1.5 design §2.1)', () => {
 
   it('exports every record in a file that parses with the schema', async () => {
     const { repos, run, goal, travel, music } = await seeded();
-    const file = await repos.transfer.exportAll({ appVersion: '1.5.0' });
+    const file = await repos.transfer.exportAll({ appVersion: '1.1.5' });
     expect(exportFileSchema.safeParse(file).error).toBeUndefined();
-    expect(file).toMatchObject({ app: 'life-db', format: 1, schemaVersion: 3, appVersion: '1.5.0' });
+    expect(file).toMatchObject({ app: 'life-db', format: 1, schemaVersion: 3, appVersion: '1.1.5' });
     expect(file.exportedAt).toMatch(/^2026-08-1[45]T\d\d:00:01.000Z$/);
 
     expect(file.categories).toHaveLength(9);
@@ -101,7 +101,7 @@ describe('JSON export (EXP-1, V1.5 design §2.1)', () => {
 
   it('writes deleted records as tombstones with no content', async () => {
     const { repos, run, secret } = await seeded();
-    const file = await repos.transfer.exportAll({ appVersion: '1.5.0' });
+    const file = await repos.transfer.exportAll({ appVersion: '1.1.5' });
     const cleared = file.habitEntries.find((e) => e.date === '2026-08-12')!;
     expect(Object.keys(cleared).sort()).toEqual([
       'createdAt',
@@ -119,7 +119,7 @@ describe('JSON export (EXP-1, V1.5 design §2.1)', () => {
 
   it('carries preferences but not device settings', async () => {
     const { repos } = await seeded();
-    const file = await repos.transfer.exportAll({ appVersion: '1.5.0' });
+    const file = await repos.transfer.exportAll({ appVersion: '1.1.5' });
     expect(Object.keys(file.settings).sort()).toEqual([...PORTABLE_SETTINGS].sort());
     expect(file.settings.week_start).toBe('sun');
     expect(JSON.stringify(file.settings)).not.toContain('backup');
@@ -127,8 +127,8 @@ describe('JSON export (EXP-1, V1.5 design §2.1)', () => {
 
   it('sorts rows by id, so the same data always gives the same file', async () => {
     const { repos } = await seeded();
-    const a = await repos.transfer.exportAll({ appVersion: '1.5.0' });
-    const b = await repos.transfer.exportAll({ appVersion: '1.5.0' });
+    const a = await repos.transfer.exportAll({ appVersion: '1.1.5' });
+    const b = await repos.transfer.exportAll({ appVersion: '1.1.5' });
     expect(JSON.stringify(a)).toBe(JSON.stringify(b));
     for (const t of EXPORT_TABLE_NAMES) {
       const ids = a[t].map((r) => r.id);
