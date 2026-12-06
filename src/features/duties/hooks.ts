@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { useRepositories } from '@/app/RepositoryProvider';
 import { addDays } from '@/domain/services/dates';
+import { CheckIndex, dutiesLeft } from '@/domain/services/duties';
 import type { DutyCheck, ISODate, UUID, Weekday } from '@/domain/types';
 import { useToday } from '@/features/settings/hooks';
 import { useToast } from '@/ui/Toast';
@@ -97,4 +98,16 @@ export function useDutyDayActions() {
       onSettled: done,
     }),
   };
+}
+
+/**
+ * What's left now (DUTY-11, DUTY-12): today's unchecked duties and yesterday's while it's
+ * open. Shares the checks cache with the daily view and the page, so a check anywhere
+ * updates the badge at once.
+ */
+export function useDutiesLeft() {
+  const today = useToday();
+  const { data: duties = [] } = useDuties();
+  const { data: checks = [] } = useDutyChecks(addDays(today, -1), today);
+  return dutiesLeft(duties, new CheckIndex(checks), today);
 }

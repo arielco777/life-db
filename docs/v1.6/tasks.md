@@ -44,10 +44,10 @@ V1.6 ships as **app version 1.1.6** through the updater (spec versions that add 
 
 ## Phase 22 — Daily view, navigation badge, analytics
 
-- [ ] 22.1 *Duties* section in the daily view after life events: the date's checklist, "N of M left today", yesterday's open duties checkable as late, read-only past and future, link to the Duties page. Joins the DAY-3 focus order. [DUTY-11, DAY-1]
-- [ ] 22.2 Navigation badge with the count of duties left today and in yesterday's open occurrence, labelled for assistive technology. [DUTY-12]
-- [ ] 22.3 Analytics *Duties* section: on time, late and missed for the period, per weekday, with the previous period. Hidden when there are no duties and no history in the period. [DUTY-13, ANL-2, ANL-5]
-- [ ] 22.4 Component tests and axe for the section, badge and analytics. Perf check: page and analytics under 200 ms with 7 × 20 duties and 5 years of checks. [DUTY-11..13, NFR-17]
+- [x] 22.1 *Duties* section in the daily view after life events: the date's checklist, "N of M left today", yesterday's open duties checkable as late, read-only past and future, link to the Duties page. Joins the DAY-3 focus order. [DUTY-11, DAY-1]
+- [x] 22.2 Navigation badge with the count of duties left today and in yesterday's open occurrence, labelled for assistive technology. [DUTY-12]
+- [x] 22.3 Analytics *Duties* section: on time, late and missed for the period, per weekday, with the previous period. Hidden when there are no duties and no history in the period. [DUTY-13, ANL-2, ANL-5]
+- [x] 22.4 Component tests and axe for the section, badge and analytics. Perf check: page and analytics under 200 ms with 7 × 20 duties and 5 years of checks. [DUTY-11..13, NFR-17]
 
 **✅ Done when:** opening the app on a duty day shows what's left on Today and in the navigation; checking it anywhere updates every place at once; analytics count on time, late and missed correctly.
 

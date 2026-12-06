@@ -3,6 +3,9 @@ import { setup } from './helpers';
 import { dayWindow } from '@/features/day/rowStatus';
 import { buildHabitCsv, buildJournalFiles, buildJsonExport } from '@/features/transfer/build';
 import { parseExport } from '@/domain/importFile';
+import { addDays, eachDay, weekdayOf } from '@/domain/services/dates';
+import { dutyStats } from '@/domain/services/duties';
+import { WEEKDAYS } from '@/domain/types';
 
 /**
  * Data-layer share of the NFR-1 budgets on 5y × 30 habits + 3k journal entries.
@@ -116,4 +119,57 @@ describe('performance on a multi-year dataset (NFR-1)', () => {
     expect(replace).toBeLessThan(10_000);
     expect(merge).toBeLessThan(10_000);
   }, 120_000);
+
+  // NFR-17 (V1.6): with 7 duty days × 20 duties and 5 years of checks, the data behind the
+  // Duties page and the analytics section (a year, and the whole history) in under 200 ms.
+  it('duties stay quick with 7 × 20 duties and 5 years of checks', async () => {
+    const { repos, driver } = await setup('2026-08-31T12:00:00');
+    const today = '2026-08-31';
+    const from = '2021-09-01';
+    for (const w of WEEKDAYS)
+      await repos.duties.saveDay(
+        w,
+        Array.from({ length: 20 }, (_, i) => ({ title: `${w} duty ${i + 1}` })),
+        from,
+      );
+    const duties = await repos.duties.list();
+    // Four in five duties done: about 29,000 checks, inserted directly for speed.
+    const rows: string[] = [];
+    let n = 0;
+    for (const date of eachDay({ from, to: today })) {
+      for (const d of duties.filter((x) => x.weekday === weekdayOf(date))) {
+        if (++n % 5 === 0) continue;
+        rows.push(
+          `('c${n}', '${d.id}', '${date}', '${date}', '${date}T10:00:00.000Z', '${date}T10:00:00.000Z')`,
+        );
+      }
+    }
+    for (let i = 0; i < rows.length; i += 500)
+      await driver.execute(
+        `INSERT INTO duty_checks (id, duty_id, date, checked_on, created_at, updated_at) VALUES ${rows.slice(i, i + 500).join(', ')}`,
+      );
+    const time = async <T>(fn: () => Promise<T> | T) => {
+      const t0 = performance.now();
+      const out = await fn();
+      return [performance.now() - t0, out] as const;
+    };
+    const [page] = await time(() =>
+      Promise.all([repos.duties.list(), repos.duties.checks(addDays(today, -8), addDays(today, 6))]),
+    );
+    const [year, yearStats] = await time(async () => {
+      const checks = await repos.duties.checks('2024-09-01', today);
+      return dutyStats(duties, checks, { from: '2025-09-01', to: today }, today);
+    });
+    const [all] = await time(async () =>
+      dutyStats(duties, await repos.duties.checks(from, today), { from, to: today }, today),
+    );
+    console.info(
+      `duties: page ${page.toFixed(0)} ms, analytics year ${year.toFixed(0)} ms, 5 years ${all.toFixed(0)} ms (${rows.length} checks)`,
+    );
+    expect(rows.length).toBeGreaterThan(25_000);
+    expect(yearStats.total.occurrences).toBeGreaterThan(360);
+    // Shared CI runners are slower and noisier (as in screens.perf.test.tsx).
+    const slack = process.env.CI ? 2 : 1;
+    for (const ms of [page, year, all]) expect(ms).toBeLessThan(200 * slack);
+  }, 60_000);
 });
