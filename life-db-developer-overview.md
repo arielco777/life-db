@@ -680,6 +680,12 @@ Local extras (no server)
 └── App lock (PIN / password / biometrics)
         │
         ▼
+V1.6
+Duties
+│
+└── Weekly duty lists per weekday (docs/v1.6)
+        │
+        ▼
 V2
 Advanced Analytics
 │
