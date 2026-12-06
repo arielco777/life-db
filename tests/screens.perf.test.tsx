@@ -11,7 +11,15 @@ import { App } from '@/app/App';
  * what it doesn't include is Tauri's IPC hop per query (well under a millisecond each).
  * The data layer's own share is in data.perf.test.ts.
  */
-const BUDGET = { month: 200, day: 150, save: 50, search: 300, analytics: 1000 };
+const BUDGET = {
+  month: 200,
+  day: 150,
+  save: 50,
+  search: 300,
+  analytics: 1000,
+  analyticsV2: 300,
+  allTime: 500,
+};
 /**
  * Shared CI runners are slower and noisier than a desktop, and these tests run React's
  * development build; locally the budgets apply as written. Typical local times: month
@@ -126,7 +134,7 @@ describe('screen performance on a multi-year dataset (NFR-1, task 9.6)', () => {
     );
     const year = await timeUntil(
       () => app.user.click(screen.getByRole('radio', { name: 'Year' })),
-      () => expect(screen.getAllByRole('group', { name: /, by week\./ })).toHaveLength(30),
+      () => expect(screen.getAllByRole('group', { name: /, by week[.,]/ })).toHaveLength(30),
     );
 
     await nav('Search');
@@ -148,5 +156,32 @@ describe('screen performance on a multi-year dataset (NFR-1, task 9.6)', () => {
     expect(analytics).toBeLessThan(BUDGET.analytics * SLACK);
     expect(year).toBeLessThan(BUDGET.analytics * SLACK);
     expect(search).toBeLessThan((BUDGET.search + 150) * SLACK);
+  }, 120_000);
+
+  // NFR-21 (V2.0): Analytics with What changed and trends in under 300 ms for a period, and
+  // under 500 ms for All time (five years, charted by month).
+  it(`Analytics with trends: a period < ${BUDGET.analyticsV2} ms, All time < ${BUDGET.allTime} ms`, async () => {
+    const app = await openSeeded('/day/2026-08-13');
+    await waitFor(() => expect(screen.getAllByRole('checkbox').length).toBeGreaterThan(0), SLOW);
+    // Warm-up visit: first render of the analytics code paths.
+    await app.user.click(screen.getByRole('link', { name: 'Analytics' }));
+    await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(30), SLOW);
+    await app.user.click(screen.getByRole('link', { name: 'Today' }));
+    await screen.findByRole('heading', { level: 1 }, SLOW);
+
+    const month = await timeUntil(
+      () => app.user.click(screen.getByRole('link', { name: 'Analytics' })),
+      () => {
+        expect(screen.getByRole('region', { name: 'What changed' })).toBeInTheDocument();
+        expect(screen.getAllByRole('article')).toHaveLength(30);
+      },
+    );
+    const all = await timeUntil(
+      () => app.user.click(screen.getByRole('radio', { name: 'All time' })),
+      () => expect(screen.getAllByRole('group', { name: /, by month/ })).toHaveLength(30),
+    );
+    console.info(`analytics with trends: month ${month.toFixed(0)} ms, all time ${all.toFixed(0)} ms`);
+    expect(month).toBeLessThan(BUDGET.analyticsV2 * SLACK);
+    expect(all).toBeLessThan(BUDGET.allTime * SLACK);
   }, 120_000);
 });

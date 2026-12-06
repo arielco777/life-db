@@ -15,17 +15,26 @@ import { previousPeriod } from '@/domain/services/stats';
 import type { ISODate } from '@/domain/types';
 import { monthTitle } from '@/features/month/labels';
 
-export type PeriodKind = 'week' | 'month' | 'year' | 'custom';
-export const PERIOD_KINDS: readonly PeriodKind[] = ['week', 'month', 'year', 'custom'];
+export type PeriodKind = 'week' | 'month' | 'year' | 'custom' | 'all';
+export const PERIOD_KINDS: readonly PeriodKind[] = ['week', 'month', 'year', 'custom', 'all'];
 
 export interface Period {
   kind: PeriodKind;
   range: DateRange;
 }
 
+/**
+ * All time (ANL-6): from `earliest` (the first start date of any habit, archived ones
+ * included) to today. It has no previous period and doesn't step.
+ */
+export const allTime = (earliest: ISODate | undefined, today: ISODate): Period => ({
+  kind: 'all',
+  range: { from: earliest && earliest < today ? earliest : today, to: today },
+});
+
 /** The week, month or year containing `date`. */
 export function periodAround(
-  kind: Exclude<PeriodKind, 'custom'>,
+  kind: Exclude<PeriodKind, 'custom' | 'all'>,
   date: ISODate,
   weekStart: WeekStart,
 ): Period {
@@ -54,15 +63,25 @@ export function shiftPeriod(p: Period, n: number): Period {
       const len = rangeLength(p.range) * n;
       return { kind: 'custom', range: { from: addDays(p.range.from, len), to: addDays(p.range.to, len) } };
     }
+    case 'all':
+      return p;
   }
 }
 
-/** The period compared against (ANL-2): the one just before, of the same kind and length. */
-export const comparisonPeriod = (p: Period): Period =>
-  p.kind === 'custom' ? { kind: 'custom', range: previousPeriod(p.range) } : shiftPeriod(p, -1);
+/**
+ * The period compared against (ANL-2): the one just before, of the same kind and length.
+ * All time has none (null).
+ */
+export const comparisonPeriod = (p: Period): Period | null =>
+  p.kind === 'all'
+    ? null
+    : p.kind === 'custom'
+      ? { kind: 'custom', range: previousPeriod(p.range) }
+      : shiftPeriod(p, -1);
 
 /** "August 2026", "2026", "Aug 10 – Aug 16, 2026", in the user's date format for ranges. */
 export function periodLabel(p: Period, pattern: string): string {
+  if (p.kind === 'all') return 'All time';
   if (p.kind === 'month') return monthTitle(monthOf(p.range.from));
   if (p.kind === 'year') return p.range.from.slice(0, 4);
   const sameYear = p.range.from.slice(0, 4) === p.range.to.slice(0, 4);
@@ -70,11 +89,18 @@ export function periodLabel(p: Period, pattern: string): string {
 }
 
 /**
- * Reads a period from the URL (`?period=month&from=2026-08-01`, or `period=custom&from&to`),
- * falling back to the month containing `today` (ANL-1's default).
+ * Reads a period from the URL (`?period=month&from=2026-08-01`, `period=custom&from&to`, or
+ * `period=all`), falling back to the month containing `today` (ANL-1's default).
+ * `earliest` is where All time starts.
  */
-export function periodFromParams(params: URLSearchParams, today: ISODate, weekStart: WeekStart): Period {
+export function periodFromParams(
+  params: URLSearchParams,
+  today: ISODate,
+  weekStart: WeekStart,
+  earliest?: ISODate,
+): Period {
   const kind = params.get('period');
+  if (kind === 'all') return allTime(earliest, today);
   const from = params.get('from') ?? '';
   const to = params.get('to') ?? '';
   if (kind === 'custom' && isISODate(from) && isISODate(to) && from <= to) {
@@ -87,6 +113,8 @@ export function periodFromParams(params: URLSearchParams, today: ISODate, weekSt
 }
 
 export const periodParams = (p: Period): Record<string, string> =>
-  p.kind === 'custom'
-    ? { period: 'custom', from: p.range.from, to: p.range.to }
-    : { period: p.kind, from: p.range.from };
+  p.kind === 'all'
+    ? { period: 'all' }
+    : p.kind === 'custom'
+      ? { period: 'custom', from: p.range.from, to: p.range.to }
+      : { period: p.kind, from: p.range.from };

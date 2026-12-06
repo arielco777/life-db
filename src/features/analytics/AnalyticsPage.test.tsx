@@ -81,14 +81,18 @@ describe('Analytics (tasks 13.1–13.3, ANL-1…3)', () => {
     const app = await open(AUGUST, seedHabits);
     const reading = await screen.findByRole('article', { name: 'Reading' });
     const chart = within(reading).getByRole('group', {
-      name: /^Reading, August 2026, by day\. 2 of 31 days logged/,
+      name: /^Reading, August 2026, by day, with a 7-day average line\. 2 of 31 days logged/,
     });
     await app.user.click(within(reading).getByText('Show as table'));
     const rows = within(within(reading).getByRole('table', { name: 'Reading, August 2026' })).getAllByRole(
       'row',
     );
     expect(rows).toHaveLength(32);
-    expect([...rows[14]!.querySelectorAll('th, td')].map((c) => c.textContent)).toEqual(['08-14', '45m']);
+    expect([...rows[14]!.querySelectorAll('th, td')].map((c) => c.textContent)).toEqual([
+      '08-14',
+      '45m',
+      '–',
+    ]);
 
     chart.focus();
     await app.user.keyboard('{Home}');
@@ -105,7 +109,9 @@ describe('Analytics (tasks 13.1–13.3, ANL-1…3)', () => {
     await app.user.click(screen.getByRole('radio', { name: 'Year' }));
     expect(screen.getByLabelText('url').textContent).toBe('/analytics?period=year&from=2026-01-01');
     expect(headers(card('Run'))).toEqual(['Stat', '2026', '2025']);
-    expect(within(card('Run')).getByRole('group', { name: /, by week\./ })).toBeInTheDocument();
+    expect(
+      within(card('Run')).getByRole('group', { name: /, by week, with a 4-week average line\./ }),
+    ).toBeInTheDocument();
     expect(cell(card('Run'), 'Done')[0]).toMatch(/^4 of /);
 
     await app.user.click(screen.getByRole('button', { name: 'Previous period' }));
