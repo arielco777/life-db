@@ -20,10 +20,10 @@ V1.6 ships as **app version 1.1.6** through the updater (spec versions that add 
 
 ## Phase 20 — Duties core
 
-- [ ] 20.1 Migration `0004_duties.sql`: `duties` and `duty_checks` with their checks and indexes (design §2.1). `Duty` and `DutyCheck` types and Zod schemas; `'duty_check'` added to `NaturalIdKind`. [DUTY-1, DUTY-10]
-- [ ] 20.2 `src/domain/services/duties.ts`: `occurrenceShown`, `isOpen`, `isLate`, `countsFor`, `occurrenceStatus`, missed last week, duties left (today plus open yesterday), `dutyStats`. Unit tests for every case in design §6. [DUTY-6..10, DUTY-13]
-- [ ] 20.3 `DutyRepository` in `src/data/sqlite/repositories/duties.ts`: `list`, `saveDay` (insert, update, remove with checks, empty deletes the day, 50-duty limit, `counts_from` from the logical today), `moveDay` (sets the new weekday and `counts_from`, appends to an existing day), `deleteDay`, `checks`, `setCheck` (refuses closed and early dates, revives a soft-deleted check). Added to `createRepositories`. Repository tests on the Node driver. [DUTY-1, DUTY-3, DUTY-4, DUTY-7]
-- [ ] 20.4 `useToday()` re-renders at the next day-start hour and on window focus. Test with a fake clock. [DUTY-6, DUTY-12, NFR-11]
+- [x] 20.1 Migration `0004_duties.sql`: `duties` and `duty_checks` with their checks and indexes (design §2.1). `Duty` and `DutyCheck` types and Zod schemas; `'duty_check'` added to `NaturalIdKind`. [DUTY-1, DUTY-10]
+- [x] 20.2 `src/domain/services/duties.ts`: `occurrenceShown`, `isOpen`, `isLate`, `countsFor`, `occurrenceStatus`, missed last week, duties left (today plus open yesterday), `dutyStats`. Unit tests for every case in design §6. [DUTY-6..10, DUTY-13]
+- [x] 20.3 `DutyRepository` in `src/data/sqlite/repositories/duties.ts`: `list`, `saveDay` (insert, update, remove with checks, empty deletes the day, 50-duty limit, `counts_from` from the logical today), `moveDay` (sets the new weekday and `counts_from`, appends to an existing day), `deleteDay`, `checks`, `setCheck` (refuses closed and early dates, revives a soft-deleted check). Added to `createRepositories`. Repository tests on the Node driver. [DUTY-1, DUTY-3, DUTY-4, DUTY-7]
+- [x] 20.4 `useToday()` re-renders at the next day-start hour and on window focus. Test with a fake clock. [DUTY-6, DUTY-12, NFR-11]
 
 **✅ Done when:** the rules and repository tests pass, and a V1.5 database migrates to schema 4 with its data unchanged.
 

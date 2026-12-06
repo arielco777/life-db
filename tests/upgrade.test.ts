@@ -6,10 +6,14 @@ import { DEFAULT_CATEGORY_IDS } from '@/domain/ids';
 import { parseExport } from '@/domain/importFile';
 
 /**
- * Upgrades from V1.0 (task 15.2) and V1.1 (task 19.1), DIST-3: V1.1 and V1.5 are plain app
- * updates. They ship no migration, never rewrite a migration 1.0 shipped, and reading an
- * older database with the newer screens changes nothing in it.
+ * Upgrades, DIST-3. V1.1 and V1.5 were plain app updates: no migration, and reading an older
+ * database with the newer screens changed nothing (tasks 15.2, 19.1). V1.6 adds migration 4
+ * (duties): two new tables, and every existing row stays as it was (task 20.1, 24.1). No
+ * release ever rewrites a migration an earlier one shipped.
  */
+
+/** The migrations each release shipped. */
+const UP_TO_V1_5 = MIGRATIONS.slice(0, 3);
 
 /** SHA-256 of each migration as released in v1.0.0 (`git show v1.0.0:<file> | sha256sum`). */
 const SHIPPED_IN_1_0 = {
@@ -18,11 +22,15 @@ const SHIPPED_IN_1_0 = {
   3: '728dde80cdc9f63a5c9ecab1d775b5e3834bd9f992e3d03eb2fdccdeeff6d2d7',
 } as const;
 
-/** Every row of every table, for before/after comparison. */
-function snapshot(db: ReturnType<typeof createNodeDriver>['db']) {
-  const tables = db
-    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
-    .all() as { name: string }[];
+/** Every row of every table (or of `only`), for before/after comparison. */
+function snapshot(db: ReturnType<typeof createNodeDriver>['db'], only?: string[]) {
+  const tables = (
+    db
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+      )
+      .all() as { name: string }[]
+  ).filter(({ name }) => !only || only.includes(name));
   return Object.fromEntries(
     tables.map(({ name }) => [
       name,
@@ -37,10 +45,10 @@ function snapshot(db: ReturnType<typeof createNodeDriver>['db']) {
 }
 
 describe('upgrading a V1.0 database to V1.1 (task 15.2, DIST-3)', () => {
-  it('ships no new migration and leaves the 1.0 migrations untouched', () => {
-    expect(LATEST_SCHEMA_VERSION).toBe(3);
-    expect(MIGRATIONS.map((m) => m.version)).toEqual([1, 2, 3]);
-    for (const m of MIGRATIONS) {
+  it('leaves the migrations 1.0 shipped untouched', () => {
+    expect(LATEST_SCHEMA_VERSION).toBe(4);
+    expect(MIGRATIONS.map((m) => m.version)).toEqual([1, 2, 3, 4]);
+    for (const m of UP_TO_V1_5) {
       // Files are read as UTF-8 text; hashing the same bytes git stores.
       const sha = createHash('sha256').update(m.sql, 'utf8').digest('hex');
       expect(sha, `migration ${m.version} (${m.name}) changed since v1.0.0`).toBe(
@@ -51,7 +59,7 @@ describe('upgrading a V1.0 database to V1.1 (task 15.2, DIST-3)', () => {
 
   it('opens a V1.0 database with real-looking data and changes nothing', async () => {
     // A database as V1.0 left it: habits, entries, journal, categories, tags, settings.
-    const { driver, db, repos, clock } = await setup('2026-08-14T12:00:00');
+    const { driver, db, repos, clock } = await setup('2026-08-14T12:00:00', { migrations: UP_TO_V1_5 });
     const travel = await repos.tags.getOrCreate('travel');
     const custom = await repos.categories.create({ name: 'Music', color: '#884488' });
     await repos.categories.archive(DEFAULT_CATEGORY_IDS.money, true);
@@ -95,7 +103,10 @@ describe('upgrading a V1.0 database to V1.1 (task 15.2, DIST-3)', () => {
 
     // Startup in V1.1: the migration step has nothing to do, so no pre-migration backup.
     const beforeMigrate = vi.fn();
-    expect(await migrate(driver, { clock, beforeMigrate })).toEqual({ from: 3, to: 3 });
+    expect(await migrate(driver, { clock, beforeMigrate, migrations: UP_TO_V1_5 })).toEqual({
+      from: 3,
+      to: 3,
+    });
     expect(beforeMigrate).not.toHaveBeenCalled();
 
     // What the V1.1 screens read: goals and month goals, events and markers, search,
@@ -122,19 +133,19 @@ describe('upgrading a V1.0 database to V1.1 (task 15.2, DIST-3)', () => {
   });
 
   it('a V1.0 database opened by V1.1 still opens in V1.0 afterwards (no schema change)', async () => {
-    const { driver, db } = await setup();
+    const { driver, db } = await setup(undefined, { migrations: UP_TO_V1_5 });
     const schema = () => db.prepare('SELECT type, name, sql FROM sqlite_master ORDER BY type, name').all();
     const before = schema();
-    await migrate(driver);
+    await migrate(driver, { migrations: UP_TO_V1_5 });
     expect(schema()).toEqual(before);
     // V1.0's runner (same migrations) sees nothing pending, so a downgrade opens it too.
     expect(await migrate(driver, { migrations: MIGRATIONS.slice(0, 3) })).toEqual({ from: 3, to: 3 });
   });
 });
 
-describe('upgrading a V1.1 database to V1.5 (task 19.1, DIST-3)', () => {
-  it('opens a V1.1 database with goals and events, and V1.5’s reads change nothing', async () => {
-    const { driver, db, repos, clock } = await setup('2026-11-22T12:00:00');
+describe('upgrading a V1.1/V1.5 database to V1.6 (tasks 19.1, 20.1, DIST-3)', () => {
+  it('migrates a V1.5 database to schema 4 and changes none of its rows', async () => {
+    const { driver, db, repos, clock } = await setup('2026-11-22T12:00:00', { migrations: UP_TO_V1_5 });
     const run = await repos.habits.create({ name: 'Run', type: 'duration', startDate: '2026-01-01' });
     await repos.entries.set(run.id, '2026-11-20', 30);
     const goal = await repos.goals.create({ title: 'Run a 10k', habitIds: [run.id], months: ['2026-11'] });
@@ -143,9 +154,23 @@ describe('upgrading a V1.1 database to V1.5 (task 19.1, DIST-3)', () => {
     await repos.journal.create({ entryDate: '2026-11-21', body: 'Felt good' });
     await repos.settings.set('onboarding.completed', true);
 
-    const before = snapshot(db);
+    const old = (
+      db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]
+    ).map((t) => t.name);
+    const before = snapshot(db, old);
     clock.advance(86_400_000);
-    expect(await migrate(driver)).toEqual({ from: 3, to: 3 });
+    // V1.6 adds the duties tables, with a backup first (NFR-3); nothing else changes.
+    const beforeMigrate = vi.fn();
+    expect(await migrate(driver, { clock, beforeMigrate })).toEqual({ from: 3, to: 4 });
+    expect(beforeMigrate).toHaveBeenCalledWith(3, 4);
+    expect(snapshot(db, old)).toEqual({ ...before, schema_migrations: expect.any(Array) });
+    expect(db.prepare('SELECT version FROM schema_migrations ORDER BY version').all()).toEqual([
+      { version: 1 },
+      { version: 2 },
+      { version: 3 },
+      { version: 4 },
+    ]);
+    expect(await repos.duties.list()).toEqual([]);
 
     // What V1.5 adds that reads the data: an export, and the preview of importing it.
     const file = parseExport(JSON.stringify(await repos.transfer.exportAll({ appVersion: '1.1.5' })));
@@ -154,6 +179,6 @@ describe('upgrading a V1.1 database to V1.5 (task 19.1, DIST-3)', () => {
     for (const c of Object.values(plan.counts)) expect(c).toMatchObject({ add: 0, update: 0, remove: 0 });
     await repos.transfer.plan(file, 'replace');
 
-    expect(snapshot(db)).toEqual(before);
+    expect(snapshot(db, old)).toEqual({ ...before, schema_migrations: expect.any(Array) });
   });
 });
