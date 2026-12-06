@@ -215,7 +215,7 @@ V1 keeps the 256-bit device key in the OS credential store (or a key file). With
 ```
 
 - Wrapping key = Argon2id(input, salt), with the same envelope code as §2.3. The associated data is `"life-db lock v1 secret"` or `"… recovery"`, so the two wrapped copies can't be swapped.
-- Argon2id at 64 MiB and 3 passes takes about 0.3–0.6 s on a laptop (NFR-15). Its memory cost also makes guessing on a GPU expensive.
+- Argon2id at 64 MiB and 3 passes takes well under a second (about 70 ms on the development machine; a few hundred ms on an older laptop) (NFR-15). Its memory cost also makes guessing on a GPU expensive.
 - **The database key never changes** (LOCK-8). Turning the lock on, off, or changing the secret only rewraps it. Every backup keeps restoring.
 - `kind` lets the lock screen show a numeric keypad or a password field without unlocking anything.
 - Failed attempts live in a separate `lock-attempts.json` (`{ failures, retryAfter }`). The file holding the wrapped key is then only rewritten when the user changes something.
@@ -246,7 +246,8 @@ The frontend's startup (`main.tsx`) reads `db_status` first. `Locked` → render
 | --- | --- |
 | `lock_new_recovery_key() → string` | Generates a recovery key and holds it as *pending* in memory. Nothing is written yet |
 | `lock_enable(kind, secret)` | Needs a pending recovery key (the user confirmed saving it). Writes `lock.json` (tmp + fsync + rename), checks that both copies unwrap, **then** deletes the key from the OS store and key file (LOCK-2) |
-| `lock_unlock(secret)` / `lock_unlock_recovery(key)` | Checks the attempt limit, unwraps, opens the DB, status → Ok. A wrong secret records a failure and returns `{ wrong: true, retryAfterMs }` |
+| `lock_info() → { kind }` | Whether the lock is on, and PIN or password (Settings → Security) |
+| `lock_unlock(proof)` | `proof` = `{ secret }` or `{ recoveryKey }`. Checks the attempt limit, unwraps, opens the DB, status → Open. Returns `{ state: 'ok' }`, `{ state: 'wrong', retryAfterMs }` or `{ state: 'wait', retryAfterMs }` |
 | `lock_change(proof, kind, secret)` | `proof` = current secret or recovery key. Rewraps the `secret` copy |
 | `lock_replace_recovery(proof)` | Wraps the pending recovery key, replacing the old one (LOCK-4) |
 | `lock_disable(proof)` | Saves the key to the OS store (or key file, as in V1), checks it reads back, **then** deletes `lock.json` |

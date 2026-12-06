@@ -16,6 +16,8 @@ export const tauriDriver: SqlDriver = {
 export type DbStatus =
   | { state: 'open'; path: string; createdNow: boolean; keyFallback: boolean }
   | { state: 'key_missing'; path: string }
-  | { state: 'error'; message: string };
+  | { state: 'error'; message: string }
+  /** The app lock is on; nothing is open until it is unlocked (LOCK-3). */
+  | { state: 'locked'; kind: 'pin' | 'password' };
 
 export const dbStatus = () => invoke<DbStatus>('db_status');

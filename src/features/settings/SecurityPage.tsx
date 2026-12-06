@@ -1,8 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { dataKeys } from './DataPage';
+import { AppLockSection } from '@/features/lock/AppLockSection';
 import { usePlatform } from '@/platform/PlatformProvider';
 
-/** Settings → Security (task 8.4): what's encrypted and where the key is (SEC-2, SEC-4). */
+/**
+ * Settings → Security (tasks 8.4, 18.8): the app lock (LOCK), what's encrypted and where
+ * the key is (SEC-2, SEC-4).
+ */
 export function SecurityPage() {
   const platform = usePlatform();
   const info = useQuery({ queryKey: dataKeys.info, queryFn: () => platform.dataInfo() });
@@ -10,6 +14,7 @@ export function SecurityPage() {
 
   return (
     <section className="stack">
+      <AppLockSection />
       {keyFile && (
         <section className="card stack security-warning" aria-labelledby="security-key-file">
           <h2 id="security-key-file">Your key is stored in a file</h2>
@@ -45,12 +50,13 @@ export function SecurityPage() {
         <h2 id="security-limits">What it doesn't do</h2>
         <ul className="security-list">
           <li>
-            Life DB has no password or lock of its own. Anyone who can use your unlocked user account can open
-            it, so lock your computer when you step away.
+            Without the app lock, anyone who can use your unlocked user account can open Life DB, so lock your
+            computer when you step away.
           </li>
           <li>
             If the key is lost, for example when the system is reinstalled or the keychain is reset, the data
-            and its backups can't be opened by anyone. Export to readable files will come in a later version.
+            and its backups can't be opened by anyone. Export your data now and then (Settings → Data) so you
+            always have a copy you can import.
           </li>
         </ul>
       </section>

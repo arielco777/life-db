@@ -48,8 +48,9 @@ pub fn run() {
                 } => log::info!("database open (new: {created_now}, key in file: {key_fallback})"),
                 DbStatus::KeyMissing { .. } => log::error!("database key missing"),
                 DbStatus::Error { message } => log::error!("database failed to open: {message}"),
+                DbStatus::Locked { .. } => log::info!("app lock on; waiting for unlock"),
             }
-            app.manage(commands::AppDb::new(opened, data_dir));
+            app.manage(commands::AppDb::new(opened, data_dir, store));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -67,6 +68,14 @@ pub fn run() {
             commands::export_write,
             commands::export_read,
             commands::export_write_folder,
+            commands::lock_info,
+            commands::lock_new_recovery_key,
+            commands::lock_enable,
+            commands::lock_unlock,
+            commands::lock_change,
+            commands::lock_replace_recovery,
+            commands::lock_disable,
+            commands::lock_now,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Life DB");
