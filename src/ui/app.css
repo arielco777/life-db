@@ -158,6 +158,10 @@ button:disabled {
   .nav-icon {
     font-size: 18px;
   }
+  .nav-lock {
+    width: auto;
+    margin-top: 0;
+  }
   .page {
     padding: var(--space-4);
   }
@@ -523,6 +527,47 @@ button.danger {
 .dialog-body p {
   margin: var(--space-3) 0 0;
 }
+/* ───────── app lock (LOCK) ───────── */
+.lock-screen {
+  text-align: center;
+}
+.lock-screen form {
+  width: min(360px, 100%);
+  margin: 0 auto;
+  text-align: left;
+}
+.lock-icon {
+  font-size: 40px;
+  margin: 0;
+}
+.lock-form input {
+  width: 100%;
+}
+.recovery-key {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 20px;
+  letter-spacing: 0.05em;
+  padding: var(--space-3);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  text-align: center;
+  user-select: all;
+  overflow-wrap: anywhere;
+}
+.nav-lock {
+  background: none;
+  border: 0;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  width: 100%;
+  margin-top: auto;
+}
+.nav-debug ~ .nav-lock {
+  margin-top: 0;
+}
+
 /* Multi-step dialogs with more to read (import, IMP-6). */
 .dialog-wide {
   width: min(560px, 100%);

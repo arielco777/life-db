@@ -117,6 +117,7 @@ export function BootScreen({
         </div>
       );
     case 'ready':
+    case 'locked': // main.tsx shows the lock screen
       return null;
   }
 }

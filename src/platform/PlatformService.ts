@@ -50,6 +50,16 @@ export type ExportReadOutcome =
   | { state: 'wrong_password' }
   | { state: 'not_life_db' };
 
+export type LockKind = 'pin' | 'password';
+/** What proves it's the user: the lock's PIN or password, or the recovery key (LOCK-5). */
+export type LockProof = { secret: string } | { recoveryKey: string };
+/**
+ * Result of checking a proof. `wrong`: not it, and `retryAfterMs` before the next try
+ * (0 = now). `wait`: too many wrong tries, so it wasn't checked (LOCK-3).
+ */
+export type LockCheck =
+  { state: 'ok' } | { state: 'wrong'; retryAfterMs: number } | { state: 'wait'; retryAfterMs: number };
+
 /** One file of a folder export (EXP-3). `name` is a single, portable file name. */
 export interface ExportFolderFile {
   name: string;
@@ -111,6 +121,26 @@ export interface PlatformService {
    * (SEC-3); `src/app/diagnostics.ts` does that for errors.
    */
   log(level: LogLevel, message: string): void;
+  // ───────── app lock (LOCK) ─────────
+  /** Whether the app lock is on, and with a PIN or a password. */
+  lockInfo(): Promise<{ kind: LockKind | null }>;
+  /**
+   * A new recovery key to show the user (LOCK-4). It takes effect with the next
+   * `enableLock` or `replaceRecoveryKey`.
+   */
+  newRecoveryKey(): Promise<string>;
+  /** Turns the lock on with the recovery key last shown (LOCK-1, LOCK-2). */
+  enableLock(kind: LockKind, secret: string): Promise<void>;
+  /** Unlocks at startup and opens the database (LOCK-3, LOCK-5). */
+  unlock(proof: LockProof): Promise<LockCheck>;
+  /** A new PIN or password (LOCK-5, LOCK-6). */
+  changeLock(proof: LockProof, kind: LockKind, secret: string): Promise<LockCheck>;
+  /** Replaces the recovery key with the one last shown (LOCK-4). */
+  replaceRecoveryKey(proof: LockProof): Promise<LockCheck>;
+  /** Turns the lock off (LOCK-6). */
+  disableLock(proof: LockProof): Promise<LockCheck>;
+  /** Closes the database and forgets the key; reload the app afterwards (LOCK-7). */
+  lockNow(): Promise<void>;
   /** Asks the update server for a newer version (DIST-2). Null when up to date. */
   checkForUpdate(): Promise<AvailableUpdate | null>;
   /** Restarts the app, e.g. into an installed update. */

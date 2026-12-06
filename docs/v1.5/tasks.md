@@ -80,10 +80,10 @@ V1.5 ships as **app version 1.5.0** through the updater. It has no data migratio
 
 ### 18B. UI
 
-- [ ] 18.6 Startup: `main.tsx` checks `db_status` first and renders only `LockScreen` when locked; after unlock, the normal startup runs. [LOCK-3]
-- [ ] 18.7 `LockScreen`: PIN keypad field or password field by `kind`, wait countdown, *Forgot?* → recovery key → mandatory new secret. Shows no user data. Component tests and axe. [LOCK-3, LOCK-5, NFR-7]
-- [ ] 18.8 Settings → Security → *App lock*: turn-on flow (PIN or password twice with weak-PIN rejection, the recovery key with copy, save and confirm), *Change*, *New recovery key*, *Turn off*. The short "what it protects" text from design §5.6. Update SEC-4 wording in the Security page. [LOCK-1, LOCK-4, LOCK-6, SEC-4]
-- [ ] 18.9 *Lock now* in the navigation and on `Ctrl/Cmd+Shift+L` (only when the lock is on): `lock_now` then a window reload. [LOCK-7]
+- [x] 18.6 Startup: `main.tsx` checks `db_status` first and renders only `LockScreen` when locked; after unlock, the normal startup runs. [LOCK-3]
+- [x] 18.7 `LockScreen`: PIN keypad field or password field by `kind`, wait countdown, *Forgot?* → recovery key → mandatory new secret. Shows no user data. Component tests and axe. [LOCK-3, LOCK-5, NFR-7]
+- [x] 18.8 Settings → Security → *App lock*: turn-on flow (PIN or password twice with weak-PIN rejection, the recovery key with copy, save and confirm), *Change*, *New recovery key*, *Turn off*. The short "what it protects" text from design §5.6. Update SEC-4 wording in the Security page. [LOCK-1, LOCK-4, LOCK-6, SEC-4]
+- [x] 18.9 *Lock now* in the navigation and on `Ctrl/Cmd+Shift+L` (only when the lock is on): `lock_now` then a window reload. [LOCK-7]
 
 **✅ Done when:**
 - with the lock on, the data can't be opened without the PIN/password or the recovery key, even by copying the data folder to another account;

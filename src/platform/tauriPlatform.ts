@@ -10,6 +10,8 @@ import type {
   AvailableUpdate,
   DataInfo,
   ExportReadOutcome,
+  LockCheck,
+  LockKind,
   PlatformService,
 } from './PlatformService';
 import { LATEST_SCHEMA_VERSION } from '@/data/sqlite';
@@ -52,6 +54,14 @@ export const tauriPlatform: PlatformService = {
     // Never let logging itself throw into the caller.
     void logger[level](message).catch(() => {});
   },
+  lockInfo: () => call(invoke<{ kind: LockKind | null }>('lock_info')),
+  newRecoveryKey: () => call(invoke<string>('lock_new_recovery_key')),
+  enableLock: (kind, secret) => call(invoke<void>('lock_enable', { kind, secret })),
+  unlock: (proof) => call(invoke<LockCheck>('lock_unlock', { proof })),
+  changeLock: (proof, kind, secret) => call(invoke<LockCheck>('lock_change', { proof, kind, secret })),
+  replaceRecoveryKey: (proof) => call(invoke<LockCheck>('lock_replace_recovery', { proof })),
+  disableLock: (proof) => call(invoke<LockCheck>('lock_disable', { proof })),
+  lockNow: () => call(invoke<void>('lock_now')),
   checkForUpdate: async (): Promise<AvailableUpdate | null> => {
     const update = await call(check());
     if (!update) return null;

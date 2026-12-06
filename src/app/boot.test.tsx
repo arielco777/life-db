@@ -88,3 +88,14 @@ describe('a failed update migration (task 10.4, DIST-3)', () => {
     expect(result.kind).toBe('ready');
   });
 });
+
+describe('with the app lock on (task 18.6, LOCK-3)', () => {
+  it('stops before touching the database and asks for the lock screen', async () => {
+    const { deps, backups } = await upgradeThatFails();
+    const query = vi.spyOn(deps.driver, 'query');
+    const result = await boot({ ...deps, status: async () => ({ state: 'locked', kind: 'password' }) });
+    expect(result).toEqual({ kind: 'locked', lockKind: 'password' });
+    expect(query).not.toHaveBeenCalled();
+    expect(backups).toEqual([]);
+  });
+});

@@ -9,6 +9,7 @@ import { BootScreen } from './app/BootScreen';
 import { installCloseGuard } from './app/closeGuard';
 import { installErrorLogging } from './app/diagnostics';
 import { RepositoryProvider } from './app/RepositoryProvider';
+import { LockScreen } from './features/lock/LockScreen';
 import { PlatformProvider } from './platform/PlatformProvider';
 import { tauriPlatform } from './platform/tauriPlatform';
 import { ToastProvider } from './ui/Toast';
@@ -29,6 +30,19 @@ function Root() {
     void installCloseGuard();
   }, []);
 
+  if (result?.kind === 'locked')
+    return (
+      <PlatformProvider platform={tauriPlatform}>
+        <LockScreen
+          kind={result.lockKind}
+          onUnlocked={() => {
+            // The database is open now: start up as usual (migrations, backups, daily view).
+            setResult(null);
+            void boot().then(setResult);
+          }}
+        />
+      </PlatformProvider>
+    );
   if (!result || result.kind !== 'ready') return <BootScreen result={result} />;
   return (
     <RepositoryProvider repos={result.repos}>
