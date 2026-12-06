@@ -66,7 +66,7 @@ V1.6 ships as **app version 1.1.6** through the updater (spec versions that add 
 
 ## Phase 24 — V1.6 release
 
-- [ ] 24.1 Upgrade test: a V1.5 database migrates to schema 4 and reads unchanged (extend `tests/upgrade.test.ts`). [NFR-3, DIST-3]
+- [x] 24.1 Upgrade test: a V1.5 database migrates to schema 4 and reads unchanged (extend `tests/upgrade.test.ts`). [NFR-3, DIST-3]
 - [ ] 24.2 Manual check on Windows, macOS and Linux: the three layouts, a late check across the day-start hour, export and import with duties. [DUTY-5, DUTY-7, DUTY-14]
 - [ ] 24.3 Version 1.1.6 and `RELEASE_NOTES.md` in the dev PR; the merge to `main` releases it (`docs/RELEASING.md`). [DIST-2]
 

@@ -143,7 +143,7 @@ describe('upgrading a V1.0 database to V1.1 (task 15.2, DIST-3)', () => {
   });
 });
 
-describe('upgrading a V1.1/V1.5 database to V1.6 (tasks 19.1, 20.1, DIST-3)', () => {
+describe('upgrading a V1.1/V1.5 database to V1.6 (tasks 19.1, 20.1, 24.1, DIST-3)', () => {
   it('migrates a V1.5 database to schema 4 and changes none of its rows', async () => {
     const { driver, db, repos, clock } = await setup('2026-11-22T12:00:00', { migrations: UP_TO_V1_5 });
     const run = await repos.habits.create({ name: 'Run', type: 'duration', startDate: '2026-01-01' });
@@ -172,13 +172,21 @@ describe('upgrading a V1.1/V1.5 database to V1.6 (tasks 19.1, 20.1, DIST-3)', ()
     ]);
     expect(await repos.duties.list()).toEqual([]);
 
-    // What V1.5 adds that reads the data: an export, and the preview of importing it.
-    const file = parseExport(JSON.stringify(await repos.transfer.exportAll({ appVersion: '1.1.5' })));
+    // What reads the data since V1.5: an export (format 2, with empty duties), and the
+    // preview of importing it.
+    const file = parseExport(JSON.stringify(await repos.transfer.exportAll({ appVersion: '1.1.6' })));
+    expect(file).toMatchObject({ format: 2, schemaVersion: 4, duties: [], dutyChecks: [] });
     expect(file.goals.map((g) => 'title' in g && g.title)).toEqual(['Run a 10k']);
     const plan = await repos.transfer.plan(file, 'merge');
     for (const c of Object.values(plan.counts)) expect(c).toMatchObject({ add: 0, update: 0, remove: 0 });
     await repos.transfer.plan(file, 'replace');
 
+    expect(snapshot(db, old)).toEqual({ ...before, schema_migrations: expect.any(Array) });
+
+    // And the new tables work on the upgraded database, without touching the old rows.
+    const [mop] = await repos.duties.saveDay('sun', [{ title: 'Mop' }], '2026-11-23');
+    await repos.duties.setCheck(mop!.id, '2026-11-29', true, '2026-11-29');
+    expect(await repos.duties.checks('2026-11-29', '2026-11-29')).toHaveLength(1);
     expect(snapshot(db, old)).toEqual({ ...before, schema_migrations: expect.any(Array) });
   });
 });
