@@ -200,6 +200,10 @@ function tombstoneFill(table: ExportTable, r: Row): Record<string, unknown> {
       return { title: '' };
     case 'journalEntries':
       return { entryDate: day, body: '' };
+    case 'duties':
+      return { weekday: 'mon', title: '-', countsFrom: day };
+    case 'dutyChecks':
+      return { checkedOn: r.date };
     default:
       return {};
   }
