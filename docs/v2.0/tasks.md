@@ -42,8 +42,8 @@ V2.0 ships as **app version 1.2.0** through the updater (V2 is split into V2.0�
 
 ## Phase 29 — Habit history
 
-- [ ] 29.1 *Trend* and *History* sections on the habit page (`id="history"`): lifetime chart with the rolling line, year-by-year table with partial-year notes, best and worst months (or highest and lowest), records with dates, the "not enough history yet" state. Works for archived and ended habits. [HIST-1..5, TRND-3]
-- [ ] 29.2 Component tests and axe. Perf test: the history section under 200 ms for a 5-year habit. [NFR-22, NFR-24]
+- [x] 29.1 *Trend* and *History* sections on the habit page (`id="history"`): lifetime chart with the rolling line, year-by-year table with partial-year notes, best and worst months (or highest and lowest), records with dates, the "not enough history yet" state. Works for archived and ended habits. [HIST-1..5, TRND-3]
+- [x] 29.2 Component tests and axe. Perf test: the history section under 200 ms for a 5-year habit. [NFR-22, NFR-24]
 
 **✅ Done when:** a habit with years of data shows its whole life by month, a row per year, its best and worst months and its records, and the *History* link from Analytics lands on it.
 

@@ -19,6 +19,7 @@ const BUDGET = {
   analytics: 1000,
   analyticsV2: 300,
   allTime: 500,
+  history: 200,
 };
 /**
  * Shared CI runners are slower and noisier than a desktop, and these tests run React's
@@ -183,5 +184,22 @@ describe('screen performance on a multi-year dataset (NFR-1, task 9.6)', () => {
     console.info(`analytics with trends: month ${month.toFixed(0)} ms, all time ${all.toFixed(0)} ms`);
     expect(month).toBeLessThan(BUDGET.analyticsV2 * SLACK);
     expect(all).toBeLessThan(BUDGET.allTime * SLACK);
+  }, 120_000);
+
+  // NFR-22 (V2.0): a 5-year habit's history (lifetime chart by month, a row per year, best
+  // and worst months, records) in under 200 ms, measured with the habit page it lives on.
+  it(`a habit's history renders in < ${BUDGET.history} ms`, async () => {
+    const app = await openSeeded('/habits');
+    const link = await screen.findByRole('link', { name: 'Habit 1' }, SLOW);
+    const ms = await timeUntil(
+      () => app.user.click(link),
+      () => {
+        const years = screen.getByRole('table', { name: 'Habit 1, year by year' });
+        expect(within(years).getAllByRole('row').length).toBeGreaterThanOrEqual(6);
+        expect(screen.getByRole('group', { name: /^Habit 1, whole history, by month/ })).toBeInTheDocument();
+      },
+    );
+    console.info(`habit page with history: ${ms.toFixed(0)} ms`);
+    expect(ms).toBeLessThan(BUDGET.history * SLACK);
   }, 120_000);
 });

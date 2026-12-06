@@ -8,6 +8,7 @@ import { useHabit, useHabitActions, useHabitHasEntries } from './hooks';
 import type { HabitPatch, NewHabit } from '@/domain/repositories';
 import { addDays } from '@/domain/services/dates';
 import type { Habit } from '@/domain/types';
+import { HabitHistory } from '@/features/analytics/HabitHistory';
 import { HabitStatsSection } from '@/features/analytics/HabitStatsSection';
 import { useCategories } from '@/features/categories/hooks';
 import { useHabitGoals } from '@/features/goals/hooks';
@@ -219,6 +220,8 @@ function HabitDetail({ habit }: { habit: Habit }) {
       )}
 
       <HabitStatsSection habit={habit} />
+
+      <HabitHistory habit={habit} />
 
       <div className="row danger-zone">
         <button
