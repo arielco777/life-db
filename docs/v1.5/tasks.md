@@ -66,11 +66,11 @@ V1.5 ships as **app version 1.5.0** through the updater. It has no data migratio
 
 ### 18A. Rust
 
-- [ ] 18.1 `life_db_core::lock`: the `lock.json` format, wrap/unwrap with the envelope code (separate associated data for the secret and recovery copies), recovery key generation and normalisation (Crockford base32, 120 bits). [LOCK-2, LOCK-4]
-- [ ] 18.2 `AppDb` with a mutable, zeroised key; `DbStatus::Locked { kind }`; startup checks `lock.json` before V1 key resolution and deletes leftover keys after an unlock. [LOCK-2, LOCK-3, NFR-16]
-- [ ] 18.3 Commands `lock_new_recovery_key`, `lock_enable`, `lock_unlock`, `lock_unlock_recovery`, `lock_change`, `lock_replace_recovery`, `lock_disable`, `lock_now`. Each removes a key copy only after the new one is written and verified. [LOCK-1..8]
-- [ ] 18.4 Attempt limit in `lock-attempts.json` (5 free tries, then 30 s doubling to 5 min), enforced in Rust. [LOCK-3]
-- [ ] 18.5 `cargo test`:
+- [x] 18.1 `life_db_core::lock`: the `lock.json` format, wrap/unwrap with the envelope code (separate associated data for the secret and recovery copies), recovery key generation and normalisation (Crockford base32, 120 bits). [LOCK-2, LOCK-4]
+- [x] 18.2 `AppDb` with a mutable, zeroised key; `DbStatus::Locked { kind }`; startup checks `lock.json` before V1 key resolution and deletes leftover keys after an unlock. [LOCK-2, LOCK-3, NFR-16]
+- [x] 18.3 Commands `lock_new_recovery_key`, `lock_enable`, `lock_info`, `lock_unlock` (secret or recovery key), `lock_change`, `lock_replace_recovery`, `lock_disable`, `lock_now`. Each removes a key copy only after the new one is written and verified. [LOCK-1..8]
+- [x] 18.4 Attempt limit in `lock-attempts.json` (5 free tries, then 30 s doubling to 5 min), enforced in Rust. [LOCK-3]
+- [x] 18.5 `cargo test`:
   - the full lifecycle: enable → unlock with the secret and with the recovery key → change → new recovery key (the old one fails) → disable;
   - a crash at each step leaves a working state;
   - the attempt limit with an injected clock;

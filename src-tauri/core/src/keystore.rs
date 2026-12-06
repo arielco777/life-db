@@ -15,6 +15,8 @@ pub trait KeyStore: Send + Sync {
     /// `Ok(None)` = the store works but holds no key. `Err` = the store is unavailable.
     fn load(&self) -> Result<Option<DeviceKey>>;
     fn save(&self, key: &DeviceKey) -> Result<()>;
+    /// Removes the key; succeeds if there was none (app lock, LOCK-2).
+    fn delete(&self) -> Result<()>;
 }
 
 fn to_key(bytes: &[u8]) -> Result<DeviceKey> {
@@ -71,6 +73,12 @@ impl KeyStore for OsKeyStore {
             )),
         }
     }
+    fn delete(&self) -> Result<()> {
+        match self.entry()?.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(e) => Err(Error::KeyStore(e.to_string())),
+        }
+    }
 }
 
 /// Fallback: hex key in a file readable only by the user (0600 on Unix).
@@ -106,6 +114,12 @@ impl KeyStore for FileKeyStore {
         f.sync_all()?;
         Ok(())
     }
+    fn delete(&self) -> Result<()> {
+        match fs::remove_file(&self.path) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+            _ => Ok(()),
+        }
+    }
 }
 
 /// In-memory store for tests.
@@ -127,6 +141,13 @@ impl KeyStore for MemoryKeyStore {
             return Err(Error::KeyStore("unavailable".into()));
         }
         *self.key.lock().unwrap() = Some(*key);
+        Ok(())
+    }
+    fn delete(&self) -> Result<()> {
+        if self.unavailable {
+            return Err(Error::KeyStore("unavailable".into()));
+        }
+        *self.key.lock().unwrap() = None;
         Ok(())
     }
 }
