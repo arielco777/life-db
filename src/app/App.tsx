@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { ErrorBoundary } from './ErrorBoundary';
 import { SHOW_DEBUG } from './features';
@@ -8,6 +9,7 @@ import { EventRoutes } from '@/features/events/EventPages';
 import { GoalRoutes } from '@/features/goals/GoalPages';
 import { HabitRoutes } from '@/features/habits/HabitPages';
 import { JournalRoutes } from '@/features/journal/JournalPages';
+import { lockNow, useLockKind } from '@/features/lock/AppLockSection';
 import { MonthRoute } from '@/features/month/MonthPage';
 import { FirstRunGate } from '@/features/onboarding/FirstRun';
 import { SearchPage } from '@/features/search/SearchPage';
@@ -15,6 +17,8 @@ import { SearchPaletteHost } from '@/features/search/SearchPalette';
 import { useApplyTheme, useSettings } from '@/features/settings/hooks';
 import { SettingsPage } from '@/features/settings/SettingsPage';
 import { UpdateNotice } from '@/features/updates/UpdateNotice';
+import { usePlatform } from '@/platform/PlatformProvider';
+import { useToast } from '@/ui/Toast';
 
 interface NavItem {
   to: string;
@@ -40,6 +44,38 @@ export function App() {
     <FirstRunGate>
       <Shell />
     </FirstRunGate>
+  );
+}
+
+/** LOCK-7: a Lock button and Ctrl/Cmd+Shift+L, while the app lock is on. */
+function LockButton() {
+  const platform = usePlatform();
+  const toast = useToast();
+  const on = !!useLockKind();
+  useEffect(() => {
+    if (!on) return;
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'l') {
+        e.preventDefault();
+        void lockNow(platform).catch((err: unknown) => toast.error(err));
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [on, platform, toast]);
+  if (!on) return null;
+  return (
+    <button
+      type="button"
+      className="nav-link nav-lock"
+      aria-keyshortcuts="Control+Shift+L Meta+Shift+L"
+      onClick={() => void lockNow(platform).catch((err: unknown) => toast.error(err))}
+    >
+      <span className="nav-icon" aria-hidden>
+        🔒
+      </span>
+      <span className="nav-label">Lock</span>
+    </button>
   );
 }
 
@@ -70,6 +106,7 @@ function Shell() {
             <span className="nav-label">Debug</span>
           </NavLink>
         )}
+        <LockButton />
       </nav>
       <main className="page">
         <UpdateNotice />

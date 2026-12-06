@@ -15,6 +15,8 @@ export type BootResult =
   | { kind: 'ready'; repos: Repositories; status: Extract<DbStatus, { state: 'open' }> }
   | { kind: 'no-tauri' }
   | { kind: 'key-missing'; path: string }
+  /** LOCK-3: the app lock is on; show the lock screen, then boot again. */
+  | { kind: 'locked'; lockKind: 'pin' | 'password' }
   | { kind: 'too-new'; dbVersion: number; appVersion: number }
   /** DIST-3: an update's migrations failed and were all rolled back; the data is unchanged. */
   | { kind: 'migration-failed'; message: string; backedUp: boolean }
@@ -42,7 +44,7 @@ const tauriDeps: BootDeps = {
 /** Opens the database, applies migrations (with a pre-migration backup), builds repositories. */
 export async function boot(deps: BootDeps = tauriDeps): Promise<BootResult> {
   if (!deps.inTauri()) return { kind: 'no-tauri' };
-  const fail = (result: Exclude<BootResult, { kind: 'ready' | 'no-tauri' }>, e?: unknown) => {
+  const fail = (result: Exclude<BootResult, { kind: 'ready' | 'no-tauri' | 'locked' }>, e?: unknown) => {
     deps.platform.log(
       'error',
       `Startup failed (${result.kind})${e === undefined ? '' : `: ${describeError(e)}`}`,
@@ -53,6 +55,7 @@ export async function boot(deps: BootDeps = tauriDeps): Promise<BootResult> {
     const status = await deps.status();
     if (status.state === 'key_missing') return fail({ kind: 'key-missing', path: status.path });
     if (status.state === 'error') return fail({ kind: 'error', message: status.message });
+    if (status.state === 'locked') return { kind: 'locked', lockKind: status.kind };
 
     let backedUp = false;
     try {

@@ -33,14 +33,14 @@ The V1.0 database schema already contains every V1.1 table, so V1.1 is a plain a
 | Item | Planned for |
 | --- | --- |
 | Data export (JSON / CSV / Markdown) and import | V1.5 |
-| Accounts / authentication | V1.5 |
-| Cloud sync, Supabase, multi-device | V1.5 |
+| Accounts / authentication | V5 (cloud, last) |
+| Cloud sync, Supabase, multi-device | V5 (cloud, last) |
 | App lock (PIN / password / biometrics on open) | V1.5 |
 | Data-loss recovery: recovery key, password-protected backups, restoring on another device | Later (not yet planned) |
-| Payments / premium tier | V1.5+ |
+| Payments / premium tier | V5 (cloud, last) |
 | Trends, correlations, life timeline | V2 |
 | Money / budgeting module | V3 |
-| AI companion, semantic search | V4 |
+| AI companion, semantic search | V4 (local on desktop, via Ollama); hosted premium AI for mobile in V5 |
 | Mobile builds (iOS/Android) | Post-V1 (V1 must not block it) |
 | Images / file attachments in journal | Post-V1 |
 | Reminders / notifications | Post-V1 |
@@ -55,7 +55,7 @@ The V1.0 database schema already contains every V1.1 table, so V1.1 is a plain a
   - a habit entry's ID is derived from (habit ID, date)
   - link records (goal↔habit, tag↔record, goal↔month) derive their ID from the pair they link
   - the 8 default categories have fixed, built-in IDs
-  - tags with the same normalized name are merged on sync (rule recorded for V1.5)
+  - tags with the same normalized name are merged on sync (rule recorded for cloud sync, V5)
 
 ## 3. Glossary
 
@@ -273,7 +273,7 @@ Acceptance criteria use "WHEN … THEN the system SHALL …".
 
 ### 4.12 Backup & restore (EXP)
 
-> EXP-1 (JSON export), EXP-2 (CSV export) and EXP-3 (journal Markdown export), plus data import, are **deferred to V1.5**. In V1, the user's copy of their data is the `.db` backup file below.
+> EXP-1 (JSON export), EXP-2 (CSV export) and EXP-3 (journal Markdown export), plus data import, are **deferred to V1.5** (see [`docs/v1.5`](../v1.5/requirements.md)). In V1, the user's copy of their data is the `.db` backup file below.
 
 **EXP-4 Database backup.** Save a consistent copy of the SQLite database to a user-chosen location. Backups are encrypted with the device key (SEC-2), so in V1 they can be restored only on the same device and OS account.
 
