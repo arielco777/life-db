@@ -136,3 +136,22 @@ describe('Duties in Analytics (task 22.3, DUTY-13)', () => {
     expect(row('Wednesday')[0]).toHaveTextContent('0 on time · 1 late · 1 missed, of 2');
   });
 });
+
+describe('duties created today in the daily view (hotfix)', () => {
+  it('aren’t shown on earlier days, nor offered as left over from yesterday', async () => {
+    vi.setSystemTime(new Date(2026, 11, 13, 10, 0)); // Sunday
+    const { user } = await open('/day/2026-12-13', (r) =>
+      r.duties.saveDay('sat', [{ title: 'Mop' }], '2026-12-13'),
+    );
+    await screen.findByRole('heading', { level: 1, name: /December 13/ });
+    expect(screen.queryByRole('region', { name: 'Duties' })).toBeNull();
+    await waitFor(() => expect(navLink()).toHaveAccessibleName('Duties'));
+    await user.click(screen.getByRole('link', { name: 'Previous day' }));
+    await screen.findByRole('heading', { level: 1, name: /December 12/ });
+    expect(screen.queryByRole('region', { name: 'Duties' })).toBeNull();
+    // From next Saturday on, it's there.
+    for (let i = 0; i < 7; i++) await user.click(screen.getByRole('link', { name: 'Next day' }));
+    await screen.findByRole('heading', { level: 1, name: /December 19/ });
+    expect(within(section()).getByRole('checkbox', { name: 'Mop' })).toBeDisabled();
+  });
+});

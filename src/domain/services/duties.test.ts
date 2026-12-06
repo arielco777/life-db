@@ -1,6 +1,7 @@
 import { logicalDateOf } from './clock';
 import { addDays, weekdayOf } from './dates';
 import {
+  cardOccurrence,
   countsFor,
   dutiesLeft,
   dutyStats,
@@ -138,5 +139,18 @@ describe('stats (DUTY-13)', () => {
     // Today counts once it's done.
     const done = dutyStats([a], [...checks, check(a, SAT)], { from: SAT, to: SAT }, SAT);
     expect(done.total).toEqual({ occurrences: 1, onTime: 1, late: 0, missed: 0 });
+  });
+});
+
+describe('a card for a day whose duties were all created today (hotfix)', () => {
+  it('shows the next occurrence, not a yesterday with nothing to check', () => {
+    const fresh = duty('sat', SUN); // created on Sunday, for Saturdays
+    expect(cardOccurrence('sat', [fresh], SUN)).toBe(addDays(SAT, 7));
+    // With one older duty, yesterday is still open for it (and shown).
+    const older = duty('sat');
+    expect(cardOccurrence('sat', [older, fresh], SUN)).toBe(SAT);
+    // Other cards are unaffected.
+    expect(cardOccurrence('sun', [duty('sun', SUN)], SUN)).toBe(SUN);
+    expect(cardOccurrence('mon', [duty('mon', SUN)], SUN)).toBe('2026-12-14');
   });
 });

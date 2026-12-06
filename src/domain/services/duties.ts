@@ -21,6 +21,18 @@ export function occurrenceShown(weekday: Weekday, today: ISODate): ISODate {
   return d;
 }
 
+/**
+ * The date a weekday's card shows, given its duties (DUTY-6, DUTY-9). Like
+ * `occurrenceShown`, except that yesterday is only shown while at least one duty counted
+ * for it: a day whose duties were all created (or moved there) today has nothing to check
+ * late, so its card shows the next occurrence instead.
+ */
+export function cardOccurrence(weekday: Weekday, duties: Duty[], today: ISODate): ISODate {
+  const shown = occurrenceShown(weekday, today);
+  if (shown === addDays(today, -1) && dutiesFor(duties, shown).length === 0) return addDays(shown, 7);
+  return shown;
+}
+
 /** DUTY-7: an occurrence can be checked on its date (on time) or the day after (late). */
 export const isOpen = (date: ISODate, today: ISODate): boolean =>
   date === today || date === addDays(today, -1);

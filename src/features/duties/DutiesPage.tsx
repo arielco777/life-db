@@ -4,7 +4,7 @@ import { DutyEditor } from './DutyEditor';
 import { useDuties, useDutyDayActions, usePageChecks } from './hooks';
 import { dutiesCount, WEEKDAY_NAMES } from './labels';
 import { addDays } from '@/domain/services/dates';
-import { CheckIndex, dutiesFor, occurrenceShown } from '@/domain/services/duties';
+import { cardOccurrence, CheckIndex, dutiesFor } from '@/domain/services/duties';
 import type { Duty, Weekday } from '@/domain/types';
 import { orderedWeekdays } from '@/features/habits/describe';
 import { useFormatDate, useSettings, useToday } from '@/features/settings/hooks';
@@ -89,7 +89,7 @@ function DutyCard({
   const ids = useId();
   const today = useToday();
   const formatDate = useFormatDate();
-  const date = occurrenceShown(weekday, today);
+  const date = cardOccurrence(weekday, duties, today);
   const isToday = date === today;
   const isYesterday = date === addDays(today, -1);
   const counting = dutiesFor(duties, date);
