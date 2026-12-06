@@ -55,9 +55,7 @@ describe('JSON export (EXP-1, V1.5 design §2.1)', () => {
         )
         .all() as { name: string }[]
     ).map((t) => t.name);
-    // Duties (V1.6) join the export in task 23.1, with export format 2.
-    const notYet = ['duties', 'duty_checks'];
-    expect(tables.filter((t) => !['schema_migrations', 'settings', ...notYet].includes(t)).sort()).toEqual(
+    expect(tables.filter((t) => !['schema_migrations', 'settings'].includes(t)).sort()).toEqual(
       EXPORT_TABLE_NAMES.map((t) => EXPORT_TABLES[t].sql).sort(),
     );
   });
@@ -66,7 +64,7 @@ describe('JSON export (EXP-1, V1.5 design §2.1)', () => {
     const { repos, run, goal, travel, music } = await seeded();
     const file = await repos.transfer.exportAll({ appVersion: '1.1.5' });
     expect(exportFileSchema.safeParse(file).error).toBeUndefined();
-    expect(file).toMatchObject({ app: 'life-db', format: 1, schemaVersion: 4, appVersion: '1.1.5' });
+    expect(file).toMatchObject({ app: 'life-db', format: 2, schemaVersion: 4, appVersion: '1.1.5' });
     expect(file.exportedAt).toMatch(/^2026-08-1[45]T\d\d:00:01.000Z$/);
 
     expect(file.categories).toHaveLength(9);

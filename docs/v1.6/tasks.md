@@ -55,10 +55,10 @@ V1.6 ships as **app version 1.1.6** through the updater (spec versions that add 
 
 ## Phase 23 — Export and import
 
-- [ ] 23.1 Export format 2: `duties` and `dutyChecks` in the `ExportFile` schema and `exportAll`, tombstones with their reference columns, `schemaVersion` 4. [DUTY-14, EXP-1]
-- [ ] 23.2 `upgradeFormat1To2` adds empty arrays, so V1.5 exports still import. [DUTY-14, IMP-2]
-- [ ] 23.3 Import: duty check natural-ID and reference validation; replace deletes and inserts duties in order with tombstone placeholders; merge upserts with "newer wins"; the preview lists both kinds. [DUTY-14, IMP-2..4, IMP-6]
-- [ ] 23.4 Tests: the NFR-14 round trip with duties, a format-1 file imports, merge rules for duties and checks. [DUTY-14, NFR-14]
+- [x] 23.1 Export format 2: `duties` and `dutyChecks` in the `ExportFile` schema and `exportAll`, tombstones with their reference columns, `schemaVersion` 4. [DUTY-14, EXP-1]
+- [x] 23.2 `upgradeFormat1To2` adds empty arrays, so V1.5 exports still import. [DUTY-14, IMP-2]
+- [x] 23.3 Import: duty check natural-ID and reference validation; replace deletes and inserts duties in order with tombstone placeholders; merge upserts with "newer wins"; the preview lists both kinds. [DUTY-14, IMP-2..4, IMP-6]
+- [x] 23.4 Tests: the NFR-14 round trip with duties, a format-1 file imports, merge rules for duties and checks. [DUTY-14, NFR-14]
 
 **✅ Done when:** an export with duties, imported with replace on a fresh install, shows the same cards and history, and a V1.5 export still imports.
 

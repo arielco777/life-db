@@ -7,6 +7,7 @@ import {
   EXPORT_FORMAT,
   EXPORT_TABLE_NAMES,
   exportFileSchema,
+  upgradeFormat1To2,
   type ExportFile,
   type ExportRow,
   type ExportTable,
@@ -24,6 +25,8 @@ export const TABLE_LABELS: Record<ExportTable, { one: string; many: string }> = 
   tags: { one: 'tag', many: 'tags' },
   habits: { one: 'habit', many: 'habits' },
   habitEntries: { one: 'habit entry', many: 'habit entries' },
+  duties: { one: 'duty', many: 'duties' },
+  dutyChecks: { one: 'duty check', many: 'duty checks' },
   goals: { one: 'goal', many: 'goals' },
   goalMilestones: { one: 'milestone', many: 'milestones' },
   goalHabits: { one: 'goal–habit link', many: 'goal–habit links' },
@@ -51,6 +54,7 @@ export const REFERENCES: {
 } = {
   habits: [{ column: 'categoryId', to: 'categories', required: false }],
   habitEntries: [{ column: 'habitId', to: 'habits', required: true }],
+  dutyChecks: [{ column: 'dutyId', to: 'duties', required: true }],
   goals: [{ column: 'categoryId', to: 'categories', required: false }],
   goalMilestones: [{ column: 'goalId', to: 'goals', required: true }],
   goalHabits: [
@@ -80,6 +84,8 @@ export function expectedNaturalId(table: ExportTable, r: Record<string, unknown>
   switch (table) {
     case 'habitEntries':
       return naturalId('habit_entry', s('habitId'), s('date'));
+    case 'dutyChecks':
+      return naturalId('duty_check', s('dutyId'), s('date'));
     case 'goalHabits':
       return naturalId('goal_habit', s('goalId'), s('habitId'));
     case 'goalMonths':
@@ -137,6 +143,8 @@ export function parseExport(text: string): ExportFile {
   const format = (raw as { format?: unknown }).format;
   if (typeof format === 'number' && format > EXPORT_FORMAT)
     return fail('This export was made by a newer version of Life DB. Update the app, then import it.');
+  // Older formats are upgraded in memory first (V1.6 design §5).
+  if (format === 1) raw = upgradeFormat1To2(raw as Record<string, unknown>);
 
   const parsed = exportFileSchema.safeParse(raw);
   if (!parsed.success) {
