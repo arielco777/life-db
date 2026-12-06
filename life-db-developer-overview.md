@@ -688,7 +688,7 @@ Duties
 └── Weekly duty lists per weekday (docs/v1.6)
         │
         ▼
-V1.7
+V1.7 · released 1.1.7 (2026-12-06)
 Navigation
 │
 └── Drawer menu on narrow windows (docs/v1.7)
