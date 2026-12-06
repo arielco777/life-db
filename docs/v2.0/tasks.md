@@ -19,10 +19,10 @@ V2.0 ships as **app version 1.2.0** through the updater (V2 is split into V2.0�
 
 ## Phase 27 — Analytics engine
 
-- [ ] 27.1 `series.ts`: month buckets above 730 days, and `rollingAverage` with the half-window rule. Unit tests for the 62 and 730-day boundaries and gaps. [ANL-7, TRND-1]
-- [ ] 27.2 `measure.ts`: `measureOf` for each type, built on `computeStats`. Unit tests. [TRND-2, HIST-3]
-- [ ] 27.3 `trends.ts`: `trendOf` (windows, 10-day minimum, start-date rule, score per type, 0.10 threshold, `towardTarget`) and `whatChanged` (top 5 by score, archived excluded). Unit tests. [TRND-2, TRND-4, NFR-23]
-- [ ] 27.4 `history.ts`: `lifetime`, `yearSummaries` with partial-year notes, `monthMeasures`, `bestWorstMonths` (direction, neutral labels, 10-day minimum, ties to the most recent), `records` with dates. `streaks()` gains the longest run's indices. Unit tests. [HIST-2..5, NFR-23]
+- [x] 27.1 `series.ts`: month buckets above 730 days, and `rollingAverage` with the half-window rule. Unit tests for the 62 and 730-day boundaries and gaps. [ANL-7, TRND-1]
+- [x] 27.2 `measure.ts`: `measureOf` for each type, built on `computeStats`. Unit tests. [TRND-2, HIST-3]
+- [x] 27.3 `trends.ts`: `trendOf` (windows, 10-day minimum, start-date rule, score per type, 0.10 threshold, `towardTarget`) and `whatChanged` (top 5 by score, archived excluded). Unit tests. [TRND-2, TRND-4, NFR-23]
+- [x] 27.4 `history.ts`: `lifetime`, `yearSummaries` with partial-year notes, `monthMeasures`, `bestWorstMonths` (direction, neutral labels, 10-day minimum, ties to the most recent), `records` with dates. `streaks()` gains the longest run's indices. Unit tests. [HIST-2..5, NFR-23]
 
 **✅ Done when:** every rule in design §2 has a passing unit test, and the functions return plain data with no UI types.
 

@@ -1,9 +1,9 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
-import type { Bucket } from '@/domain/services/series';
+import type { Bucket, BucketUnit } from '@/domain/services/series';
 
 interface BarChartProps {
   buckets: Bucket[];
-  unit: 'day' | 'week';
+  unit: BucketUnit;
   /** Names the chart, e.g. "Run, August 2026". */
   title: string;
   /** Formats a value for the axis, tooltip and table. */
@@ -99,7 +99,7 @@ export function BarChart({ buckets, unit, title, format, dateLabel, max }: BarCh
         className="chart-frame"
         tabIndex={0}
         role="group"
-        aria-label={`${title}, ${unit === 'week' ? 'by week' : 'by day'}. ${logged} of ${buckets.length} ${unit}s logged. Use the arrow keys to read values.`}
+        aria-label={`${title}, by ${unit}. ${logged} of ${buckets.length} ${unit}s logged. Use the arrow keys to read values.`}
         onKeyDown={onKey}
         onBlur={() => setActive(null)}
         onPointerLeave={() => setActive(null)}
@@ -171,7 +171,7 @@ export function BarChart({ buckets, unit, title, format, dateLabel, max }: BarCh
           </caption>
           <thead>
             <tr>
-              <th scope="col">{unit === 'week' ? 'Week' : 'Day'}</th>
+              <th scope="col">{unit === 'week' ? 'Week' : unit === 'month' ? 'Month' : 'Day'}</th>
               <th scope="col">Value</th>
             </tr>
           </thead>
