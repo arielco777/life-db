@@ -18,13 +18,13 @@ export function DayDuties({ date }: { date: ISODate }) {
   const { data: checks = [] } = useDutyChecks(addDays(date, -8), date);
   const index = new CheckIndex(checks);
   const weekday = weekdayOf(date);
-  const own = duties.filter((d) => d.weekday === weekday);
   const counting = dutiesFor(duties, date);
   const left = counting.filter((d) => !index.get(d.id, date));
   const yesterday = addDays(today, -1);
   const leftover =
     date === today ? dutiesFor(duties, yesterday).filter((d) => !index.get(d.id, yesterday)) : [];
-  if (own.length === 0 && leftover.length === 0) return null;
+  // Only duties that count for the date (DUTY-9): one created today isn't on earlier days.
+  if (counting.length === 0 && leftover.length === 0) return null;
 
   const status =
     date === today
@@ -43,11 +43,11 @@ export function DayDuties({ date }: { date: ISODate }) {
         <h2 id="day-duties" className="section-title">
           Duties
         </h2>
-        {own.length > 0 && <span className="small muted">{status}</span>}
+        {counting.length > 0 && <span className="small muted">{status}</span>}
       </div>
-      {own.length > 0 && (
+      {counting.length > 0 && (
         <DutyChecklist
-          duties={own}
+          duties={counting}
           checks={index}
           date={date}
           today={today}

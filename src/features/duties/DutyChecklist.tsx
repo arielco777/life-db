@@ -48,7 +48,8 @@ export function DutyChecklist({
                 <span className="sr-only">Missed last week</span>
               </span>
             )}
-            {!counts && <span className="small muted">from next week</span>}
+            {/* Added after this date (DUTY-9): it begins with the next occurrence. */}
+            {!counts && <span className="small muted">starts next week</span>}
           </li>
         );
       })}
