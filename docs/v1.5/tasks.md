@@ -6,7 +6,7 @@
 
 ## Release plan
 
-V1.5 ships as **app version 1.5.0** through the updater. It has no data migration. If the app lock takes longer than export and import, phases 16–17 can ship first as 1.5.0 and the lock follows as 1.6.0.
+V1.5 ships as **app version 1.1.5** through the updater: spec versions that add to V1 keep the app on 1.1.x (V1.5 → 1.1.5). It has no data migration.
 
 | Phases | Contents |
 | --- | --- |
@@ -102,9 +102,9 @@ V1.5 ships as **app version 1.5.0** through the updater. It has no data migratio
   - the recovery key;
   - CSV in Excel/LibreOffice.
   [EXP-1..3, IMP, LOCK]
-- [ ] 19.3 Version 1.5.0 and `RELEASE_NOTES.md` in the dev PR; the merge to `main` releases it (`docs/RELEASING.md`). [DIST-2]
+- [ ] 19.3 Version 1.1.5 and `RELEASE_NOTES.md` in the dev PR; the merge to `main` releases it (`docs/RELEASING.md`). [DIST-2]
 
-**✅ Done when:** 1.5.0 is published, and updating from 1.1.0 keeps all data with the lock off.
+**✅ Done when:** 1.1.5 is published, and updating from 1.1.0 keeps all data with the lock off.
 
 ---
 

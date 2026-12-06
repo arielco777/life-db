@@ -24,7 +24,7 @@ function snapshot(db: Ctx['db']) {
 
 /** Export → text → parse, as the app does. */
 async function exportOf({ repos }: Ctx): Promise<ExportFile> {
-  return parseExport(JSON.stringify(await repos.transfer.exportAll({ appVersion: '1.5.0' })));
+  return parseExport(JSON.stringify(await repos.transfer.exportAll({ appVersion: '1.1.5' })));
 }
 
 const withoutDate = ({ exportedAt: _, ...rest }: ExportFile) => rest;
