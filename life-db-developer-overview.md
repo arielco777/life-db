@@ -686,6 +686,12 @@ Duties
 └── Weekly duty lists per weekday (docs/v1.6)
         │
         ▼
+V1.7
+Navigation
+│
+└── Drawer menu on narrow windows (docs/v1.7)
+        │
+        ▼
 V2
 Advanced Analytics
 │
