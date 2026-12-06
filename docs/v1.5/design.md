@@ -38,7 +38,7 @@ The file mirrors the **tables**, one array per table, with columns in camelCase.
   "app": "life-db",
   "format": 1,
   "schemaVersion": 3,
-  "appVersion": "1.5.0",
+  "appVersion": "1.1.5",
   "exportedAt": "2026-12-01T10:00:00.000Z",
   "settings": { "week_start": "mon", "day_start_hour": 4, "theme": "system", "...": "..." },
   "categories":     [{ "id": "…", "name": "Health", "color": "#…", "icon": null, "sortOrder": 0, "isDefault": true, "archivedAt": null, "createdAt": "…", "updatedAt": "…", "deletedAt": null }],

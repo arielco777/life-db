@@ -16,7 +16,7 @@ async function otherComputerExport() {
   await other.repos.habits.create({ name: 'Read', type: 'boolean', startDate: '2026-01-01' });
   await other.repos.entries.set(run.id, '2026-08-10', 35);
   await other.repos.journal.create({ entryDate: '2026-08-13', title: 'Beach', body: 'Swam' });
-  return JSON.stringify(await other.repos.transfer.exportAll({ appVersion: '1.5.0' }));
+  return JSON.stringify(await other.repos.transfer.exportAll({ appVersion: '1.1.5' }));
 }
 
 async function open({
@@ -51,7 +51,7 @@ describe('Settings → Data → Import (task 17.7)', () => {
   it('merges: choose, preview what changes, import after a backup, then restart (IMP-4..7)', async () => {
     const { user, repos, platform } = await open();
     expect(await screen.findByRole('heading', { name: 'Import this export?' })).toHaveFocus();
-    expect(within(dialog()).getByText(/from Life DB 1\.5\.0/)).toBeInTheDocument();
+    expect(within(dialog()).getByText(/from Life DB 1\.1\.5/)).toBeInTheDocument();
     expect(within(dialog()).getByRole('radio', { name: /Combine with what’s here/ })).toBeChecked();
     await user.click(within(dialog()).getByRole('button', { name: 'Next' }));
 
