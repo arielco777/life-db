@@ -18,6 +18,8 @@
   --error: #a33a2c;
   --warning: #9a6200;
   --focus: #2f6fb0;
+  /* Dims the page behind the navigation drawer (V1.7). */
+  --scrim: rgb(0 0 0 / 0.35);
 
   --font-display: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
   --font-body: system-ui, -apple-system, 'Segoe UI', Roboto, Ubuntu, sans-serif;
@@ -30,6 +32,8 @@
   --space-4: 16px;
   --space-6: 24px;
   --nav-width: 200px;
+  /* The navigation drawer sits above the page and below dialogs (z-index 30). */
+  --z-drawer: 25;
   /* One height for text fields, selects and segmented controls, so rows of controls line up. */
   --control-h: 40px;
 
@@ -52,6 +56,7 @@
     --error: #e6806f;
     --warning: #e0a84a;
     --focus: #7fb2e6;
+    --scrim: rgb(0 0 0 / 0.6);
     color-scheme: dark;
   }
 }
@@ -71,5 +76,6 @@
   --error: #e6806f;
   --warning: #e0a84a;
   --focus: #7fb2e6;
+  --scrim: rgb(0 0 0 / 0.6);
   color-scheme: dark;
 }

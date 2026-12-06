@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { trapFocus } from './trapFocus';
 
 /**
  * A dialog that moves through steps. Focus goes to the heading on every step, so screen
@@ -39,20 +40,7 @@ export function Modal({
           if (e.key === 'Escape') {
             e.stopPropagation();
             onClose?.();
-          } else if (e.key === 'Tab') {
-            const focusable = [
-              ...e.currentTarget.querySelectorAll<HTMLElement>('button, select, input, textarea, a[href]'),
-            ].filter((el) => !(el as HTMLButtonElement).disabled);
-            const first = focusable[0];
-            const last = focusable.at(-1);
-            if (e.shiftKey && document.activeElement === first) {
-              e.preventDefault();
-              last?.focus();
-            } else if (!e.shiftKey && document.activeElement === last) {
-              e.preventDefault();
-              first?.focus();
-            }
-          }
+          } else trapFocus(e);
         }}
       >
         <h2 id={titleId} ref={headingRef} tabIndex={-1}>
