@@ -703,7 +703,7 @@ Advanced Analytics: long-term statistics and trends
 └── What changed (docs/v2.0)
         │
         ▼
-V2.0.1
+V2.0.1 · released 1.2.1 (2026-12-08)
 Polish
 │
 ├── Consistent fonts, spacing and focus; page fixes
