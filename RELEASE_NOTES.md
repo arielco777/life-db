@@ -1,7 +1,9 @@
-# Life DB 1.1.7
+# Life DB 1.2.0
 
-**This update makes Life DB easier to use on small windows, and fixes two things in Duties.** Your data stays exactly as it is: this update changes nothing in your database.
+**This update lets you look back over your whole history and see which way your habits are heading.** Your data stays exactly as it is: this update changes nothing in your database.
 
-- **New menu on narrow windows:** the bar along the bottom is gone. Tap **☰** at the top to open the menu from the left, with every section in it. The number of duties left shows on ☰ too.
-- **Fixed:** on narrower windows, duty cards squeezed the list beside the day's name until words broke letter by letter. The day now sits above the list, which gets the full width of the card.
-- **Fixed:** duties created for yesterday's weekday (Saturday duties added on a Sunday) showed "late until tonight" with nothing to check. Their card now shows the next Saturday, and a duty never appears on days before it was created.
+- **All time in Analytics:** pick **All time** to see everything since your first habit started. Long periods are charted by week or by month, so years of data stay readable.
+- **Average line on charts:** charts now draw a rolling average (7 days, 4 weeks or 3 months) over the bars. The table view and the keyboard readout include it too.
+- **Trends:** every habit shows whether it's going up, down or holding steady, comparing the last 30 days with the 90 before, and whether that's toward your target.
+- **What changed:** the top of Analytics lists, in plain sentences, the habits that changed most in the last 30 days.
+- **Habit history:** each habit's page now shows its whole history: a chart of its life, a row per year, its best and worst months, and its records, like the longest streak ever. **History →** on an Analytics card jumps straight there.
