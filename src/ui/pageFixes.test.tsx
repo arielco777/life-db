@@ -107,3 +107,15 @@ describe('UI-7..11: layout rules', () => {
     expect(rule('.tab.active')).toMatch(/box-shadow: inset/);
   });
 });
+
+describe('dialogs fit the window (hotfix: long release notes)', () => {
+  it('a dialog is never taller than the window, and its body scrolls between title and buttons', () => {
+    expect(rule('.dialog')).toMatch(/max-height:\s*calc\(100dvh/);
+    expect(rule('.dialog')).toMatch(/overflow-y:\s*auto/);
+    expect(rule('.dialog')).toMatch(/flex-direction:\s*column/);
+    const body = rule('.dialog > .dialog-body');
+    expect(body).toMatch(/min-height:\s*0/);
+    expect(body).toMatch(/overflow-y:\s*auto/);
+    expect(rule('.dialog > h2,\n.dialog > .dialog-actions')).toMatch(/flex-shrink:\s*0/);
+  });
+});
