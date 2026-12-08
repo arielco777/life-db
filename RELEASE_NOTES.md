@@ -1,9 +1,10 @@
-# Life DB 1.2.0
+# Life DB 1.2.1
 
-**This update lets you look back over your whole history and see which way your habits are heading.** Your data stays exactly as it is: this update changes nothing in your database.
+**This update tidies the look of the app, moves search into the menu and splits Analytics into tabs.** Your data stays exactly as it is: this update changes nothing in your database.
 
-- **All time in Analytics:** pick **All time** to see everything since your first habit started. Long periods are charted by week or by month, so years of data stay readable.
-- **Average line on charts:** charts now draw a rolling average (7 days, 4 weeks or 3 months) over the bars. The table view and the keyboard readout include it too.
-- **Trends:** every habit shows whether it's going up, down or holding steady, comparing the last 30 days with the 90 before, and whether that's toward your target.
-- **What changed:** the top of Analytics lists, in plain sentences, the habits that changed most in the last 30 days.
-- **Habit history:** each habit's page now shows its whole history: a chart of its life, a row per year, its best and worst months, and its records, like the longest streak ever. **History →** on an Analytics card jumps straight there.
+- **A more consistent look:** titles, labels and spacing follow one set of styles across every page. Text fields show focus with a thicker border instead of an outline, and dropdowns have rounded corners on every platform.
+- **Page fixes:** checkboxes respond only to the box and its text, back links are easier to hit, and the period picker, month grid and Settings tabs line up properly.
+- **Log yesterday for a new habit:** a habit you created today can be filled in for yesterday too.
+- **Grouped menu:** the menu's pages sit under Days, Plan, Write and Review, with Settings and Lock at the bottom.
+- **Search in the menu:** a search box under the app's name shows results grouped by type as you type. Its filter button narrows by type, dates, category or tag, and filters alone list matching records. **Ctrl+K** (**Cmd+K** on Mac) still jumps to it.
+- **Analytics tabs:** Overview, Habits, Duties and Goals, so goals are one click away. The Habits tab can show one category at a time.

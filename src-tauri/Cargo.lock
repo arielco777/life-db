@@ -2330,7 +2330,7 @@ dependencies = [
 
 [[package]]
 name = "life-db"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "life_db_core",
  "log",
