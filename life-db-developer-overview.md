@@ -715,7 +715,9 @@ Polish
 V2.1
 Advanced Analytics: correlations
 │
-└── Habit ↔ habit, events and tags (with time lags)
+├── Habits, event names and journal tags compared with habits
+├── Same day and next day; "days with X vs without"
+└── Connections tab: strongest connections, Compare (docs/v2.1)
         │
         ▼
 V2.2
