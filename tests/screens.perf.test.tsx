@@ -129,8 +129,11 @@ describe('screen performance on a multi-year dataset (NFR-1, task 9.6)', () => {
       () => nav('Events'),
       () => expect(screen.getByRole('list', { name: 'Events in 2026' })).toBeInTheDocument(),
     );
+    // Analytics opens on Overview (ANL-8); the habit cards are on the Habits tab.
+    await nav('Analytics');
+    await screen.findByRole('tab', { name: 'Habits' }, SLOW);
     const analytics = await timeUntil(
-      () => nav('Analytics'),
+      () => app.user.click(screen.getByRole('tab', { name: 'Habits' })),
       () => expect(screen.getAllByRole('article')).toHaveLength(30),
     );
     const year = await timeUntil(
@@ -159,7 +162,11 @@ describe('screen performance on a multi-year dataset (NFR-1, task 9.6)', () => {
     await app.user.click(screen.getByRole('button', { name: 'Filters' }));
     // The dataset has no categories, so "No category" matches every record: the heaviest case.
     const browse = await timeUntil(
-      () => app.user.selectOptions(screen.getByLabelText('Category'), 'No category'),
+      () =>
+        app.user.selectOptions(
+          within(screen.getByRole('group', { name: 'Search filters' })).getByLabelText('Category'),
+          'No category',
+        ),
       () => expect(within(listbox).getAllByRole('group').length).toBeGreaterThan(0),
     );
 
@@ -182,22 +189,29 @@ describe('screen performance on a multi-year dataset (NFR-1, task 9.6)', () => {
     await waitFor(() => expect(screen.getAllByRole('checkbox').length).toBeGreaterThan(0), SLOW);
     // Warm-up visit: first render of the analytics code paths.
     await app.user.click(screen.getByRole('link', { name: 'Analytics' }));
+    await screen.findByRole('region', { name: 'What changed' }, SLOW);
+    await app.user.click(screen.getByRole('tab', { name: 'Habits' }));
     await waitFor(() => expect(screen.getAllByRole('article')).toHaveLength(30), SLOW);
     await app.user.click(screen.getByRole('link', { name: 'Today' }));
     await screen.findByRole('heading', { level: 1 }, SLOW);
 
-    const month = await timeUntil(
+    // ANL-8: What changed is on Overview, the cards with trends on Habits; each within budget.
+    const overview = await timeUntil(
       () => app.user.click(screen.getByRole('link', { name: 'Analytics' })),
-      () => {
-        expect(screen.getByRole('region', { name: 'What changed' })).toBeInTheDocument();
-        expect(screen.getAllByRole('article')).toHaveLength(30);
-      },
+      () => expect(screen.getByRole('region', { name: 'What changed' })).toBeInTheDocument(),
+    );
+    const month = await timeUntil(
+      () => app.user.click(screen.getByRole('tab', { name: 'Habits' })),
+      () => expect(screen.getAllByRole('article')).toHaveLength(30),
     );
     const all = await timeUntil(
       () => app.user.click(screen.getByRole('radio', { name: 'All time' })),
       () => expect(screen.getAllByRole('group', { name: /, by month/ })).toHaveLength(30),
     );
-    console.info(`analytics with trends: month ${month.toFixed(0)} ms, all time ${all.toFixed(0)} ms`);
+    console.info(
+      `analytics with trends: overview ${overview.toFixed(0)} ms, month ${month.toFixed(0)} ms, all time ${all.toFixed(0)} ms`,
+    );
+    expect(overview).toBeLessThan(BUDGET.analyticsV2 * SLACK);
     expect(month).toBeLessThan(BUDGET.analyticsV2 * SLACK);
     expect(all).toBeLessThan(BUDGET.allTime * SLACK);
   }, 120_000);
