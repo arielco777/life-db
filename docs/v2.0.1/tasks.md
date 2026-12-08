@@ -59,9 +59,9 @@ V2.0.1 ships as **app version 1.2.1** through the updater, a patch on 1.2.0. The
 ## Phase 34 — Analytics tabs
 
 - [ ] 34.1 `<Tabs>` in `src/ui/` (ARIA tabs, roving tabindex, lazy panels). [ANL-8, NFR-7]
-- [ ] 34.2 Analytics: Overview (What changed, duties, goals), a tab per category with active habits, *No category*; `?tab=` in the URL with fallback to Overview. Tests and axe. [ANL-8]
+- [ ] 34.2 Analytics tabs Overview (What changed), Habits (category dropdown: All, categories with active habits, No category), Duties (when it has something to show), Goals; the period picker on Habits and Duties only; `?tab=` and `&category=` in the URL with fallbacks. Tests and axe. [ANL-8]
 
-**✅ Done when:** Goals are one click away on Overview, and each category's habits sit in their own tab.
+**✅ Done when:** Goals are one click away, and the Habits tab shows all habits or one category's.
 
 ---
 

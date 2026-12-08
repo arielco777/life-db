@@ -8,7 +8,7 @@
 V2.0.1 is a **polish release**, after using 1.2.0 on Windows. It fixes styling that is inconsistent across the app, a set of small layout bugs, and three things that work but are awkward:
 
 - **Search** is a separate page that only searches while you type. It becomes a search box at the top of the navigation, with a filter popover, and filters alone can list records with no text typed.
-- **Analytics** lists every habit one under another, so reaching Goals takes a lot of scrolling. It gets tabs.
+- **Analytics** lists every habit one under another, so reaching Goals takes a lot of scrolling. It gets tabs: Overview, Habits (with a category filter), Duties, Goals.
 - **The navigation** lists its links in no particular order. They are grouped.
 
 The bugs were found on Windows. They are treated as affecting macOS and Linux too, and fixed everywhere.
@@ -100,12 +100,18 @@ V2.0.1 adds no tables, migration or export change.
 
 ### 4.4 Analytics (ANL)
 
-**ANL-8 Tabs.** The Analytics page SHALL organise its content in tabs, below the period picker:
-- **Overview** (first, the default): *What changed* (TRND-4), the duty stats (DUTY-13) and the goal summary (ANL-4).
-- **One tab per category** that has habits active in the period, in the categories' order (CAT order in Settings), each with that category's habit cards.
-- **No category** last, for habits without one, when there are any.
+**ANL-8 Tabs.** The Analytics page SHALL organise its content in four tabs, in this order:
 
-The period applies to every tab. The selected tab is kept in the URL (`?tab=health`), so going back restores it. Tabs follow the ARIA tabs pattern: ←/→ between tabs.
+| Tab | Content | Period picker |
+| --- | --- | --- |
+| **Overview** (default) | *What changed* (TRND-4) | Hidden: trends always look at today |
+| **Habits** | The habit cards, filtered by a **category** dropdown | Shown |
+| **Duties** | The duty stats (DUTY-13). Only when the Duties section would show today | Shown |
+| **Goals** | The goal summary (ANL-4) | Hidden: goals have no period |
+
+- **Category dropdown** (Habits tab): **All** (the default), then each category that has habits active in the period, in the categories' order (Settings), then **No category** when some habits have none. It lists only categories with something to show.
+- **Kept in the URL:** the tab, the category and the period (`?tab=habits&category=health&period=month&from=…`), so going back restores them. Switching tabs keeps the period.
+- **Keyboard:** tabs follow the ARIA tabs pattern, with ←/→ between tabs.
 
 ### 4.5 Search (SRCH)
 

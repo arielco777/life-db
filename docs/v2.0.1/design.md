@@ -95,16 +95,19 @@ input[type='radio']:focus-visible { box-shadow: var(--focus-ring); }
 
 ```text
 Analytics
+[ Overview ][ Habits ][ Duties ][ Goals ]
+─────────────────────────────────────────────────────────────────
+Habits tab:
 [ Week | Month | Year | Custom | All time ]   ‹ August 2026 ›
-[ Overview ][ Health ][ Learning ][ Home ][ No category ]
-───────────────────────────────────────────────────────────
-Overview: What changed · Duties · Goals
-Health:   Sleep card · Exercise card · …
+Category [ All ▾ ]
+Sleep card · Exercise card · Reading card · …
 ```
 
-- **Tabs** are derived from `useActiveHabits(period)` grouped by `categoryId`, in category order. A category with no active habits in the period has no tab.
-- **URL:** `?tab=<category id>` (or `overview`, `none`), alongside the period. An unknown or vanished tab falls back to Overview.
-- **One entries query** for the whole page, as now: switching tabs computes nothing new.
+- **Tabs are fixed:** `overview`, `habits`, `duties`, `goals`. *Duties* is left out when the duty stats section wouldn't render (no duties and no history), as DUTY-13 says.
+- **Period picker** renders inside the Habits and Duties panels only, above their content. Overview (trends) and Goals (no period) don't use it.
+- **Category dropdown** (Habits): options from `useActiveHabits(period)` grouped by `categoryId`: `All`, the categories with active habits in Settings order, `No category` when needed. Filtering is in memory over the already-loaded cards.
+- **URL:** `?tab=` and, on Habits, `&category=<id | none>` (absent means All), alongside the period params. An unknown tab falls back to Overview. A category with nothing in the current period falls back to All, so changing the period never shows an empty list by accident.
+- **Data:** the entries query runs only when Habits or Duties is open. Overview runs its own 120-day trend query, as now. Switching category computes nothing new.
 - **Component:** a `<Tabs>` in `src/ui/`, with `role="tablist"`, roving `tabindex`, ←/→ and Home/End. The panels render lazily: only the selected one is mounted.
 - **Tab names** wrap onto a scrollable row on narrow windows (same rule as UI-11).
 
@@ -188,5 +191,4 @@ const NAV_GROUPS = [
 
 ## 10. Open questions
 
-1. **Group names.** *Days*, *Plan*, *Write*, *Review* are suggestions. Rename freely.
-2. **Overview contents.** Goals and duties sit in *Overview* with *What changed*. They could get their own tabs if Overview grows.
+None. The group names and the Analytics tabs were settled in review.
