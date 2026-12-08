@@ -100,7 +100,7 @@ describe('Analytics: trends and What changed (tasks 28.3, 28.4)', () => {
   });
 
   it('shows each card’s trend in words, with the target direction and a History link (TRND-3)', async () => {
-    await open('/analytics', seedChanges);
+    await open('/analytics?tab=habits', seedChanges);
     await screen.findByRole('article', { name: 'Exercise' });
     await waitFor(() => expect(within(card('Sleep')).getByText('Down 14%')).toBeInTheDocument());
     expect(within(card('Sleep')).getByText(/last 30 days vs the 90 before$/)).toBeInTheDocument();
@@ -115,7 +115,7 @@ describe('Analytics: trends and What changed (tasks 28.3, 28.4)', () => {
   });
 
   it('a new habit has no trend yet', async () => {
-    await open('/analytics', async (r) => {
+    await open('/analytics?tab=habits', async (r) => {
       const h = await r.habits.create({ name: 'Fresh', type: 'number', startDate: '2026-08-20' });
       await r.entries.set(h.id, '2026-08-21', 2);
     });
@@ -129,10 +129,10 @@ describe('Analytics: trends and What changed (tasks 28.3, 28.4)', () => {
 
 describe('Analytics: All time and long charts (tasks 28.1, 28.2)', () => {
   it('All time runs from the first habit’s start, charts by month, and has no comparison (ANL-6, ANL-7)', async () => {
-    const { user } = await open('/analytics', seedChanges);
+    const { user } = await open('/analytics?tab=habits', seedChanges);
     await screen.findByRole('article', { name: 'Sleep' });
     await user.click(screen.getByRole('radio', { name: 'All time' }));
-    expect(screen.getByLabelText('url')).toHaveTextContent('/analytics?period=all');
+    expect(screen.getByLabelText('url')).toHaveTextContent('/analytics?period=all&tab=habits');
     expect(screen.queryByRole('button', { name: 'Previous period' })).toBeNull();
     const sleep = await screen.findByRole('article', { name: 'Sleep' });
     expect(
@@ -156,7 +156,7 @@ describe('Analytics: All time and long charts (tasks 28.1, 28.2)', () => {
   });
 
   it('reads the rolling average in the table view and the keyboard readout (TRND-1, NFR-24)', async () => {
-    const { user } = await open('/analytics?period=month&from=2026-08-01', seedChanges);
+    const { user } = await open('/analytics?period=month&from=2026-08-01&tab=habits', seedChanges);
     const sleep = await screen.findByRole('article', { name: 'Sleep' });
     await user.click(within(sleep).getByText('Show as table'));
     const table = within(sleep).getByRole('table', { name: 'Sleep, August 2026' });
@@ -178,8 +178,7 @@ describe('Analytics: All time and long charts (tasks 28.1, 28.2)', () => {
   });
 
   it('passes axe', async () => {
-    await open('/analytics', seedChanges);
-    await screen.findByRole('region', { name: 'What changed' });
+    await open('/analytics?tab=habits', seedChanges);
     await screen.findByRole('article', { name: 'Sleep' });
     const r = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } });
     expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual(

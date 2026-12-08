@@ -35,7 +35,7 @@ async function open(route: string, seed?: (repos: Repos) => Promise<unknown>) {
 }
 
 /** August 2026 against July 2026, both in the past. */
-const AUGUST = '/analytics?period=month&from=2026-08-01';
+const AUGUST = '/analytics?period=month&from=2026-08-01&tab=habits';
 
 async function seedHabits(repos: Repos) {
   const run = await repos.habits.create({
@@ -107,7 +107,9 @@ describe('Analytics (tasks 13.1–13.3, ANL-1…3)', () => {
     const app = await open(AUGUST, seedHabits);
     await screen.findByRole('article', { name: 'Run' });
     await app.user.click(screen.getByRole('radio', { name: 'Year' }));
-    expect(screen.getByLabelText('url').textContent).toBe('/analytics?period=year&from=2026-01-01');
+    expect(screen.getByLabelText('url').textContent).toBe(
+      '/analytics?period=year&from=2026-01-01&tab=habits',
+    );
     expect(headers(card('Run'))).toEqual(['Stat', '2026', '2025']);
     expect(
       within(card('Run')).getByRole('group', { name: /, by week, with a 4-week average line\./ }),
@@ -115,7 +117,9 @@ describe('Analytics (tasks 13.1–13.3, ANL-1…3)', () => {
     expect(cell(card('Run'), 'Done')[0]).toMatch(/^4 of /);
 
     await app.user.click(screen.getByRole('button', { name: 'Previous period' }));
-    expect(screen.getByLabelText('url').textContent).toBe('/analytics?period=year&from=2025-01-01');
+    expect(screen.getByLabelText('url').textContent).toBe(
+      '/analytics?period=year&from=2025-01-01&tab=habits',
+    );
     await waitFor(() =>
       expect(screen.getByText('No habits were active in this period.')).toBeInTheDocument(),
     );
@@ -125,7 +129,7 @@ describe('Analytics (tasks 13.1–13.3, ANL-1…3)', () => {
     fireEvent.change(from, { target: { value: '2026-08-10' } });
     fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-08-16' } });
     expect(screen.getByLabelText('url').textContent).toBe(
-      '/analytics?period=custom&from=2026-08-10&to=2026-08-16',
+      '/analytics?period=custom&from=2026-08-10&to=2026-08-16&tab=habits',
     );
     const run = await screen.findByRole('article', { name: 'Run' });
     expect(headers(run)).toEqual(['Stat', '08-10 – 2026-08-16', '08-03 – 2026-08-09']);
@@ -133,7 +137,7 @@ describe('Analytics (tasks 13.1–13.3, ANL-1…3)', () => {
   });
 
   it('summarises goals with status and category filters (tasks 13.5, ANL-4)', async () => {
-    const app = await open(AUGUST, async (repos) => {
+    const app = await open('/analytics?tab=goals', async (repos) => {
       await repos.goals.create({
         title: 'Learn French',
         categoryId: DEFAULT_CATEGORY_IDS.learning,

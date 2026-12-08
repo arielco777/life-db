@@ -2243,3 +2243,23 @@ button.icon-btn {
   margin-top: var(--space-2);
   box-shadow: none;
 }
+
+/* ───────── tabs (ANL-8): the Settings tab look, as buttons ───────── */
+button.tab {
+  background: transparent;
+  color: var(--ink-muted);
+  border: 0;
+  border-radius: 0;
+}
+button.tab:hover {
+  color: var(--ink);
+}
+button.tab.active {
+  color: var(--ink);
+}
+.tabs-block .tabs {
+  margin-bottom: var(--gap-section);
+}
+.analytics-category {
+  max-width: 280px;
+}
