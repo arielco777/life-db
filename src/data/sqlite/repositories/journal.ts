@@ -104,6 +104,27 @@ export function createJournalRepository(ctx: RepoContext): JournalRepository {
       ]);
       return { categoryIds: cats.map((r) => r.category_id), tagIds: tags.map((r) => r.tag_id) };
     },
+    async tagDays({ from, to }) {
+      // Left join: untagged entry days keep a row. Deleted tags or links are left out.
+      const rows = await db.query<{ entry_date: string; tag_id: string | null }>(
+        `SELECT DISTINCT j.entry_date, t.id AS tag_id
+         FROM journal_entries j
+         LEFT JOIN entity_tags et ON et.entity_type = 'journal_entry' AND et.entity_id = j.id
+           AND et.deleted_at IS NULL
+         LEFT JOIN tags t ON t.id = et.tag_id AND t.deleted_at IS NULL
+         WHERE j.deleted_at IS NULL AND j.entry_date BETWEEN ? AND ?
+         ORDER BY j.entry_date`,
+        [from, to],
+      );
+      const days: { date: string; tagIds: string[] }[] = [];
+      for (const r of rows) {
+        const last = days.at(-1);
+        const day = last?.date === r.entry_date ? last : { date: r.entry_date, tagIds: [] };
+        if (day !== last) days.push(day);
+        if (r.tag_id) day.tagIds.push(r.tag_id);
+      }
+      return days;
+    },
     get,
     async create(input) {
       const e = parseOrThrow(newJournalEntrySchema, input);
