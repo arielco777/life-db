@@ -2,6 +2,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useTaggedRecords, useTags } from './hooks';
 import type { JournalEntry } from '@/domain/types';
 import { STATUS_LABELS } from '@/features/goals/describe';
+import { BackLink } from '@/ui/BackLink';
 
 const journalLabel = (j: JournalEntry) =>
   j.title ||
@@ -22,9 +23,9 @@ export function TagView() {
     return (
       <section className="stack">
         <p className="muted">This tag no longer exists.</p>
-        <Link to=".." relative="path">
-          ← All tags
-        </Link>
+        <BackLink to=".." relative="path">
+          All tags
+        </BackLink>
       </section>
     );
   }
@@ -37,9 +38,9 @@ export function TagView() {
     data.journal.length === 0;
   return (
     <section className="stack">
-      <Link to=".." relative="path" className="small">
-        ← All tags
-      </Link>
+      <BackLink to=".." relative="path">
+        All tags
+      </BackLink>
       <h2>#{tag?.name}</h2>
       {isPending && <p className="muted">Loading…</p>}
       {empty && <p className="muted card">Nothing carries this tag yet.</p>}

@@ -14,6 +14,7 @@ import { JournalFeed } from './JournalFeed';
 import { isISODate } from '@/domain/services/clock';
 import type { JournalEntry } from '@/domain/types';
 import { useToday } from '@/features/settings/hooks';
+import { BackLink } from '@/ui/BackLink';
 
 /** /journal, /journal/new[?date=], /journal/:id (JRN-1…7). */
 export function JournalRoutes() {
@@ -59,7 +60,7 @@ function JournalEntryRoute() {
     return (
       <section className="stack">
         <p className="muted">This entry doesn't exist or was deleted.</p>
-        <Link to="/journal">← Journal</Link>
+        <BackLink to="/journal">Journal</BackLink>
       </section>
     );
   return <JournalEditor key={carriedKey ?? id} entry={query.data} defaultDate={query.data.entryDate} />;

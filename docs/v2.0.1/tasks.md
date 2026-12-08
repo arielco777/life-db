@@ -31,13 +31,13 @@ V2.0.1 ships as **app version 1.2.1** through the updater, a patch on 1.2.0. The
 
 ## Phase 32 — Page fixes
 
-- [ ] 32.1 Checkbox labels as wide as their content, app-wide. [UI-5]
-- [ ] 32.2 `BackLink` component on habit, goal, journal and event pages. [UI-6]
-- [ ] 32.3 Period picker aligned on one line; *Show as table* gap. [UI-7, UI-8]
-- [ ] 32.4 Month grid cell input fills its cell, with a minimum width. [UI-9]
-- [ ] 32.5 Default cursor on disabled controls and their labels; Settings tabs without a vertical scrollbar. [UI-10, UI-11]
-- [ ] 32.6 Yesterday for a habit that starts today: `isLoggableOn`, the daily view and monthly grid, the start date moved by logging yesterday in one transaction. Tests. [ENT-6, ENT-2]
-- [ ] 32.7 Component tests and axe for the above. [NFR-7]
+- [x] 32.1 Checkbox labels as wide as their content, app-wide. [UI-5]
+- [x] 32.2 `BackLink` component on habit, goal, journal and event pages. [UI-6]
+- [x] 32.3 Period picker aligned on one line; *Show as table* gap. [UI-7, UI-8]
+- [x] 32.4 Month grid cell input fills its cell, with a minimum width. [UI-9]
+- [x] 32.5 Default cursor on disabled controls and their labels; Settings tabs without a vertical scrollbar. [UI-10, UI-11]
+- [x] 32.6 Yesterday for a habit that starts today: `isLoggableOn`, the daily view and monthly grid, the start date moved by logging yesterday in one transaction. Tests. [ENT-6, ENT-2]
+- [x] 32.7 Component tests and axe for the above. [NFR-7]
 
 **✅ Done when:** every bug in the V2.0.1 list is gone on Windows, and a habit created today can be logged for yesterday.
 

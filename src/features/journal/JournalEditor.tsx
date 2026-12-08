@@ -1,6 +1,6 @@
 import { lazy, Suspense, useId, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { editedLaterOn, localDateOf } from './edited';
 import { journalKeys, useDeleteJournalEntry } from './hooks';
 import { useJournalDraft, type SaveStatus } from './useJournalDraft';
@@ -10,6 +10,7 @@ import { CategorySelect } from '@/features/categories/CategorySelect';
 import { useFormatDate } from '@/features/settings/hooks';
 import { TagInput } from '@/features/tags/TagInput';
 import { ConfirmDialog } from '@/ui/ConfirmDialog';
+import { BackLink } from '@/ui/BackLink';
 
 // The Markdown renderer is only needed for Preview, so it loads on first use.
 const MarkdownView = lazy(() => import('./MarkdownView').then((m) => ({ default: m.MarkdownView })));
@@ -60,9 +61,7 @@ export function JournalEditor({ entry, defaultDate, onCreated }: Props) {
 
   return (
     <section className="stack journal-editor">
-      <Link to={`/day/${draft.entryDate}`} className="small">
-        ← {formatDate(draft.entryDate)}
-      </Link>
+      <BackLink to={`/day/${draft.entryDate}`}>{formatDate(draft.entryDate)}</BackLink>
       <header className="page-header">
         <h1 className="page-title">{saved ? 'Journal entry' : 'New journal entry'}</h1>
         <span className="small muted save-status" role="status" aria-label="Save status">

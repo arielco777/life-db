@@ -51,7 +51,7 @@ const restore = (qc: ReturnType<typeof useQueryClient>, snapshot: Snapshot | und
   snapshot?.forEach(([key, data]) => qc.setQueryData(key, data));
 
 export interface SetEntryVars {
-  habit: Pick<Habit, 'id' | 'type' | 'ratingScale'>;
+  habit: Pick<Habit, 'id' | 'type' | 'ratingScale' | 'startDate'>;
   date: ISODate;
   value: number;
   /** `undefined` keeps the current note, `null` clears it (ENT-3). */
@@ -87,10 +87,13 @@ export function useSetEntry() {
       });
       return { snapshot };
     },
-    onSuccess: (saved) => {
+    onSuccess: (saved, { habit }) => {
       patchCaches(qc, saved.habitId, saved.date, (list) =>
         list.map((e) => (e.habitId === saved.habitId && e.date === saved.date ? saved : e)),
       );
+      // Logged yesterday for a habit that starts today: its start date moved there (ENT-6).
+      // `['habits']` is habitKeys.all, which imports this file.
+      if (saved.date < habit.startDate) void qc.invalidateQueries({ queryKey: ['habits'] });
     },
     onError: (e, _vars, ctx) => {
       restore(qc, ctx?.snapshot);
