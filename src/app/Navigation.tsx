@@ -1,8 +1,10 @@
-import { useEffect } from 'react';
+import { useEffect, useId } from 'react';
 import { NavLink } from 'react-router-dom';
 import { SHOW_DEBUG } from './features';
 import { useDutiesLeft } from '@/features/duties/hooks';
 import { lockNow, useLockKind } from '@/features/lock/AppLockSection';
+import { NavSearch } from '@/features/search/NavSearch';
+import { useSearchState } from '@/features/search/SearchProvider';
 import { useSettings } from '@/features/settings/hooks';
 import { usePlatform } from '@/platform/PlatformProvider';
 import { useToast } from '@/ui/Toast';
@@ -13,18 +15,22 @@ interface NavItem {
   icon: string;
 }
 
-export const NAV: NavItem[] = [
-  { to: '/day', label: 'Today', icon: '◉' },
-  { to: '/month', label: 'Month', icon: '▦' },
-  { to: '/duties', label: 'Duties', icon: '☑' },
-  { to: '/habits', label: 'Habits', icon: '✓' },
-  { to: '/journal', label: 'Journal', icon: '✎' },
-  { to: '/goals', label: 'Goals', icon: '◎' },
-  { to: '/events', label: 'Events', icon: '✦' },
-  { to: '/analytics', label: 'Analytics', icon: '∿' },
-  { to: '/search', label: 'Search', icon: '⌕' },
-  { to: '/settings', label: 'Settings', icon: '⚙' },
+const item = (to: string, label: string, icon: string): NavItem => ({ to, label, icon });
+
+/** NAV-9: the links in groups, each with a small heading. */
+export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
+  {
+    label: 'Days',
+    items: [item('/day', 'Today', '◉'), item('/month', 'Month', '▦'), item('/duties', 'Duties', '☑')],
+  },
+  { label: 'Plan', items: [item('/habits', 'Habits', '✓'), item('/goals', 'Goals', '◎')] },
+  { label: 'Write', items: [item('/journal', 'Journal', '✎'), item('/events', 'Events', '✦')] },
+  { label: 'Review', items: [item('/analytics', 'Analytics', '∿')] },
 ];
+/** App controls, pinned at the foot of the navigation (with Lock and, in development, Debug). */
+const SETTINGS = item('/settings', 'Settings', '⚙');
+
+export const NAV: NavItem[] = [...NAV_GROUPS.flatMap((g) => g.items), SETTINGS];
 
 /** The current section's name for the top bar (NAV-2): `/habits/123` → "Habits". */
 export function sectionName(pathname: string): string {
@@ -87,37 +93,68 @@ function LockButton() {
   );
 }
 
+function Link({ n, onNavigate }: { n: NavItem; onNavigate?: () => void }) {
+  return (
+    <NavLink to={n.to} className="nav-link" onClick={onNavigate}>
+      <span className="nav-icon" aria-hidden>
+        {n.icon}
+      </span>
+      <span className="nav-label">{n.label}</span>
+      {n.to === '/duties' && <DutiesBadge />}
+    </NavLink>
+  );
+}
+
+function Group({ label, items, onNavigate }: { label: string; items: NavItem[]; onNavigate?: () => void }) {
+  const id = useId();
+  return (
+    <div role="group" aria-labelledby={id} className="nav-group">
+      <div id={id} className="nav-group-title">
+        {label}
+      </div>
+      {items.map((n) => (
+        <Link key={n.to} n={n} onNavigate={onNavigate} />
+      ))}
+    </div>
+  );
+}
+
 /**
- * Everything in the navigation (NAV-4): the app and display name, the links with the Duties
- * badge, Debug in development builds, and Lock. Rendered in one place at a time: the
- * sidebar on wide windows, the drawer on narrow ones (V1.7 design §2.1).
+ * Everything in the navigation (NAV-4, NAV-9): the app and display name, the search box, the
+ * grouped links with the Duties badge, then Settings, Debug in development builds, and Lock
+ * at the foot. Rendered in one place at a time: the sidebar on wide windows, the drawer on
+ * narrow ones (V1.7 design §2.1), the same in both (NAV-10). In the drawer, search results
+ * take the links' place (SRCH-7).
  */
-export function NavContents({ onNavigate }: { onNavigate?: () => void }) {
+export function NavContents({
+  variant = 'sidebar',
+  onNavigate,
+}: {
+  variant?: 'sidebar' | 'drawer';
+  onNavigate?: () => void;
+}) {
   const name = useSettings()['profile.display_name'];
+  const search = useSearchState();
+  const resultsInPlace = variant === 'drawer' && search.open && search.active;
   return (
     <>
       <div className="nav-brand">
         Life DB
         {name && <span className="nav-name">{name}</span>}
       </div>
-      {NAV.map((n) => (
-        <NavLink key={n.to} to={n.to} className="nav-link" onClick={onNavigate}>
-          <span className="nav-icon" aria-hidden>
-            {n.icon}
-          </span>
-          <span className="nav-label">{n.label}</span>
-          {n.to === '/duties' && <DutiesBadge />}
-        </NavLink>
-      ))}
-      {SHOW_DEBUG && (
-        <NavLink to="/debug" className="nav-link nav-debug" onClick={onNavigate}>
-          <span className="nav-icon" aria-hidden>
-            ⚑
-          </span>
-          <span className="nav-label">Debug</span>
-        </NavLink>
+      <NavSearch variant={variant} onNavigate={onNavigate} />
+      {!resultsInPlace && (
+        <>
+          {NAV_GROUPS.map((g) => (
+            <Group key={g.label} label={g.label} items={g.items} onNavigate={onNavigate} />
+          ))}
+          <div className="nav-bottom">
+            <Link n={SETTINGS} onNavigate={onNavigate} />
+            {SHOW_DEBUG && <Link n={{ to: '/debug', label: 'Debug', icon: '⚑' }} onNavigate={onNavigate} />}
+            <LockButton />
+          </div>
+        </>
       )}
-      <LockButton />
     </>
   );
 }

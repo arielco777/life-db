@@ -9,17 +9,29 @@ export const DRAWER_ID = 'nav-drawer';
  * mounted there, so it can slide both ways; while closed it is inert and hidden from
  * assistive technology. `onClose(true)` asks for focus to go back to the menu button.
  */
-export function NavDrawer({ open, onClose }: { open: boolean; onClose(returnFocus: boolean): void }) {
+export function NavDrawer({
+  open,
+  focus,
+  onClose,
+}: {
+  open: boolean;
+  /** Where focus starts: the current section's link, or the search box (Ctrl/Cmd+K, SRCH-6). */
+  focus: 'link' | 'search';
+  onClose(returnFocus: boolean): void;
+}) {
   const navRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     if (!open) return;
-    // NAV-8: focus starts on the current section's link.
+    // NAV-8: focus starts on the current section's link, or on the search box.
     const nav = navRef.current;
     const target =
-      nav?.querySelector<HTMLElement>('a[aria-current="page"]') ?? nav?.querySelector<HTMLElement>('a[href]');
+      focus === 'search'
+        ? nav?.querySelector<HTMLElement>('input[role="combobox"]')
+        : (nav?.querySelector<HTMLElement>('a[aria-current="page"]') ??
+          nav?.querySelector<HTMLElement>('a[href]'));
     target?.focus();
-  }, [open]);
+  }, [open, focus]);
 
   return (
     <>
@@ -52,7 +64,7 @@ export function NavDrawer({ open, onClose }: { open: boolean; onClose(returnFocu
         >
           ✕
         </button>
-        <NavContents onNavigate={() => onClose(false)} />
+        <NavContents variant="drawer" onNavigate={() => onClose(false)} />
       </nav>
     </>
   );

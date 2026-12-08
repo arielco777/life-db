@@ -138,25 +138,41 @@ describe('screen performance on a multi-year dataset (NFR-1, task 9.6)', () => {
       () => expect(screen.getAllByRole('group', { name: /, by week[.,]/ })).toHaveLength(30),
     );
 
-    await nav('Search');
-    const box = await screen.findByRole('searchbox', { name: 'Search' }, SLOW);
+    // The navigation's search box (V2.0.1, SRCH-6): results open beside it.
+    // Queries are scoped to the results: the Analytics page is still on screen behind them, and
+    // role queries over its 30 charts would time the test's own polling.
+    const box = screen.getByRole('combobox', { name: 'Search' });
+    const listbox = screen.getByRole('listbox', { name: 'Search results', hidden: true });
     await app.user.type(box, 'walk');
     const typed = performance.now();
-    await waitFor(() => expect(screen.getByRole('list', { name: 'Journal' })).toBeInTheDocument(), {
-      ...SLOW,
-      interval: 5,
-    });
+    await waitFor(
+      () => expect(within(listbox).getByRole('group', { name: /^Journal/ })).toBeInTheDocument(),
+      {
+        ...SLOW,
+        interval: 5,
+      },
+    );
     const search = performance.now() - typed;
+
+    // NFR-25: browsing by one filter, nothing typed. Filters apply at once (no typing pause).
+    await app.user.clear(box);
+    await app.user.click(screen.getByRole('button', { name: 'Filters' }));
+    // The dataset has no categories, so "No category" matches every record: the heaviest case.
+    const browse = await timeUntil(
+      () => app.user.selectOptions(screen.getByLabelText('Category'), 'No category'),
+      () => expect(within(listbox).getAllByRole('group').length).toBeGreaterThan(0),
+    );
 
     console.info(
       `goals: ${goals.toFixed(0)} ms, events: ${events.toFixed(0)} ms, analytics month: ${analytics.toFixed(0)} ms, ` +
-        `year: ${year.toFixed(0)} ms, search after typing: ${search.toFixed(0)} ms`,
+        `year: ${year.toFixed(0)} ms, search after typing: ${search.toFixed(0)} ms, browse: ${browse.toFixed(0)} ms`,
     );
     expect(goals).toBeLessThan(BUDGET.month * SLACK);
     expect(events).toBeLessThan(BUDGET.month * SLACK);
     expect(analytics).toBeLessThan(BUDGET.analytics * SLACK);
     expect(year).toBeLessThan(BUDGET.analytics * SLACK);
     expect(search).toBeLessThan((BUDGET.search + 150) * SLACK);
+    expect(browse).toBeLessThan(BUDGET.search * SLACK);
   }, 120_000);
 
   // NFR-21 (V2.0): Analytics with What changed and trends in under 300 ms for a period, and

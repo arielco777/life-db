@@ -48,6 +48,10 @@ describe('performance on a multi-year dataset (NFR-1)', () => {
     const filtered = await time(() =>
       repos.search.search('walk', { types: ['journal_entry'], from: '2026-01-01', to: '2026-08-31' }),
     );
+    // Browsing without text (SRCH-9, NFR-25): by one category, and by a one-year range.
+    const [category] = await repos.categories.list();
+    const byCategory = await time(() => repos.search.search('', { categoryId: category!.id }, 20));
+    const byYear = await time(() => repos.search.search('', { from: '2025-09-01', to: '2026-08-31' }, 20));
 
     expect(month).toBeLessThan(100);
     expect(day).toBeLessThan(75);
@@ -56,6 +60,8 @@ describe('performance on a multi-year dataset (NFR-1)', () => {
     expect(word).toBeLessThan(150);
     expect(prefix).toBeLessThan(150);
     expect(filtered).toBeLessThan(150);
+    expect(byCategory).toBeLessThan(150);
+    expect(byYear).toBeLessThan(150);
   }, 60_000);
 
   // NFR-12 (V1.5): each export of the whole dataset in under 5 s, building the file's text.
