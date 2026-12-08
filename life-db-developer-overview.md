@@ -703,6 +703,15 @@ Advanced Analytics: long-term statistics and trends
 └── What changed (docs/v2.0)
         │
         ▼
+V2.0.1
+Polish
+│
+├── Consistent fonts, spacing and focus; page fixes
+├── Search in the navigation, browse by filters
+├── Grouped navigation
+└── Analytics tabs (docs/v2.0.1)
+        │
+        ▼
 V2.1
 Advanced Analytics: correlations
 │
