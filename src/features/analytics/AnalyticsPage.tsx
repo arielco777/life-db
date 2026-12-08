@@ -1,5 +1,6 @@
 import { useId, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { ConnectionsTab, last90Days } from './ConnectionsTab';
 import { GoalSummary } from './GoalSummary';
 import { HabitStatsCard } from './HabitStatsCard';
 import { comparisonPeriod, periodFromParams, periodLabel, periodParams, type Period } from './period';
@@ -20,16 +21,25 @@ const EMPTY: ValuesByDate = new Map();
 const earlier = (a: string, b: string) => (a < b ? a : b);
 const later = (a: string, b: string) => (a > b ? a : b);
 
-type Tab = 'overview' | 'habits' | 'duties' | 'goals';
+type Tab = 'overview' | 'connections' | 'habits' | 'duties' | 'goals';
 const TABS: TabDef<Tab>[] = [
   { key: 'overview', label: 'Overview' },
+  { key: 'connections', label: 'Connections' },
   { key: 'habits', label: 'Habits' },
   { key: 'duties', label: 'Duties' },
   { key: 'goals', label: 'Goals' },
 ];
 
+/** URL params that belong to one tab, dropped when leaving it. */
+const TAB_PARAMS: Partial<Record<Tab, readonly string[]>> = {
+  habits: ['category'],
+  connections: ['when', 'look', 'lag'],
+};
+const OWN_PARAMS = Object.values(TAB_PARAMS).flat();
+
 /**
- * /analytics (ANL-8): four tabs. Overview has What changed (TRND-4); Habits a card per habit,
+ * /analytics (ANL-8): five tabs. Overview has What changed (TRND-4); Connections the
+ * strongest connections and Compare (CORR-6..9); Habits a card per habit,
  * filtered by category; Duties the duty stats (DUTY-13), only when there are duties; Goals
  * the goal summary (ANL-4). Habits and Duties have the period picker. The tab, the category
  * and the period live in the URL, so going back restores them; switching tabs keeps the period.
@@ -44,14 +54,18 @@ export function AnalyticsPage() {
     (min, h) => (!min || h.startDate < min ? h.startDate : min),
     undefined,
   );
-  const period = periodFromParams(params, today, week_start, earliest);
-
   // Deleting a day's duties deletes their history (DUTY-4): duty stats exist only with duties.
   // While they load the tab stays, so a link to it doesn't fall back to Overview.
   const duties = useDuties();
   const tabs = TABS.filter((t) => t.key !== 'duties' || duties.isPending || !!duties.data?.length);
   const asked = params.get('tab');
   const tab: Tab = tabs.find((t) => t.key === asked)?.key ?? 'overview';
+  // CORR-6: Connections looks at the last 90 days until a period is picked; it isn't written to
+  // the URL, so the other tabs keep their default month.
+  const period: Period =
+    tab === 'connections' && !params.has('period')
+      ? { kind: 'custom', range: last90Days(today) }
+      : periodFromParams(params, today, week_start, earliest);
 
   /** Sets URL params, keeping the others (the period across tabs). */
   const update = (patch: Record<string, string | null>) =>
@@ -70,7 +84,7 @@ export function AnalyticsPage() {
     setParams(
       (old) => {
         const next = new URLSearchParams(periodParams(p));
-        for (const k of ['tab', 'category']) if (old.has(k)) next.set(k, old.get(k)!);
+        for (const k of ['tab', ...OWN_PARAMS]) if (old.has(k)) next.set(k, old.get(k)!);
         return next;
       },
       { replace: true },
@@ -84,9 +98,22 @@ export function AnalyticsPage() {
         label="Analytics"
         tabs={tabs}
         selected={tab}
-        onSelect={(t) => update({ tab: t, ...(t === 'habits' ? {} : { category: null }) })}
+        onSelect={(t) =>
+          update({
+            tab: t,
+            ...Object.fromEntries(
+              OWN_PARAMS.filter((k) => !TAB_PARAMS[t]?.includes(k)).map((k) => [k, null]),
+            ),
+          })
+        }
       >
         {tab === 'overview' && <Overview habits={all.data} today={today} />}
+        {tab === 'connections' && (
+          <>
+            {picker}
+            <ConnectionsTab range={period.range} today={today} />
+          </>
+        )}
         {tab === 'habits' && (
           <>
             {picker}

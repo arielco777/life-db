@@ -30,12 +30,12 @@ V2.1 ships as **app version 1.2.2** through the updater. It has no data migratio
 
 ## Phase 37 — Connections tab
 
-- [ ] 37.1 *Connections* tab after Overview, with the period picker; the last-90-days default when the URL has no period (not written to the URL); the cause note; the short-period message. [CORR-6, ANL-8]
-- [ ] 37.2 Data loading: entries for the range plus one day, events overlapping it, `tagDays`, tags; memoised computation, chunked for long ranges, with a loading state. [CORR-6, NFR-27]
-- [ ] 37.3 `connectionText.ts`: sentences per factor kind and lag (with the generic "n days later" form), units, "closer to / further from your target". Unit tests. [CORR-7, CORR-9]
-- [ ] 37.4 *Strongest connections* list: up to 5 sentences, habit links, *Compare →* links, the empty state. [CORR-7]
-- [ ] 37.5 *Compare*: When (grouped, archived marked), Look at (self excluded), Timing from the lag list; sentence, two text-labelled bars, verdict; choices in the URL. [CORR-8, CORR-9, NFR-29]
-- [ ] 37.6 Component tests and axe. Perf test on the seeded dataset: 90 days under 500 ms, *All time* under 1.5 s, *Compare* under 100 ms. [NFR-7, NFR-27, NFR-29]
+- [x] 37.1 *Connections* tab after Overview, with the period picker; the last-90-days default when the URL has no period (not written to the URL); the cause note; the short-period message. [CORR-6, ANL-8]
+- [x] 37.2 Data loading: entries for the range plus one day, events overlapping it, `tagDays`, tags; memoised computation, chunked for long ranges, with a loading state. [CORR-6, NFR-27]
+- [x] 37.3 `connectionText.ts`: sentences per factor kind and lag (with the generic "n days later" form), units, "closer to / further from your target". Unit tests. [CORR-7, CORR-9]
+- [x] 37.4 *Strongest connections* list: up to 5 sentences, habit links, *Compare →* links, the empty state. [CORR-7]
+- [x] 37.5 *Compare*: When (grouped, archived marked), Look at (self excluded), Timing from the lag list; sentence, two text-labelled bars, verdict; choices in the URL. [CORR-8, CORR-9, NFR-29]
+- [x] 37.6 Component tests and axe. Perf test on the seeded dataset: 90 days under 500 ms, *All time* under 1.5 s, *Compare* under 100 ms. [NFR-7, NFR-27, NFR-29]
 
 **✅ Done when:** with the seeded dataset, the Connections tab lists its strongest connections in plain sentences, a *Compare →* link opens the same comparison below, and any two things can be compared with a verdict.
 

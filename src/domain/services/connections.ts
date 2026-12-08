@@ -337,6 +337,22 @@ export function strongestConnections(
   range: DateRange,
   rules: ConnectionRules = DEFAULT_CONNECTION_RULES,
 ): Comparison[] {
+  const steps = strongestConnectionsSteps(input, range, rules);
+  for (;;) {
+    const r = steps.next();
+    if (r.done) return r.value;
+  }
+}
+
+/**
+ * The same, one outcome habit per step, so a long period (All time) can run in slices
+ * between frames and keep the page responsive (NFR-27). Pure: the caller decides when to step.
+ */
+export function* strongestConnectionsSteps(
+  input: ConnectionInput,
+  range: DateRange,
+  rules: ConnectionRules = DEFAULT_CONNECTION_RULES,
+): Generator<void, Comparison[], void> {
   const lead = Math.max(0, ...rules.lags);
   const span = spanDays({ from: addDays(range.from, -lead), to: range.to });
   const dayNo = new Map(span.map((d, i) => [d, i]));
@@ -381,6 +397,7 @@ export function strongestConnections(
         if (!kept || stronger(c, kept) < 0) best.set(key, c);
       }
     }
+    yield;
   }
   return [...best.values()].sort(stronger).slice(0, rules.maxResults);
 }

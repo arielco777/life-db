@@ -6,7 +6,7 @@ import {
   type QueryClient,
 } from '@tanstack/react-query';
 import { useRepositories } from '@/app/RepositoryProvider';
-import type { JournalCursor, JournalFilter, NewJournalEntry } from '@/domain/repositories';
+import type { DateRange, JournalCursor, JournalFilter, NewJournalEntry } from '@/domain/repositories';
 import type { ISODate, JournalEntry, UUID } from '@/domain/types';
 import { tagKeys } from '@/features/tags/hooks';
 import { useToast } from '@/ui/Toast';
@@ -17,6 +17,7 @@ export const journalKeys = {
   detail: (id: UUID) => ['journal', 'detail', id] as const,
   feed: (filter: JournalFilter) => ['journal', 'feed', filter] as const,
   facets: ['journal', 'facets'] as const,
+  tagDays: (r: DateRange) => ['journal', 'tagDays', r.from, r.to] as const,
 };
 
 /** Entries loaded per feed page. */
@@ -34,6 +35,12 @@ export function useJournalFeed(filter: JournalFilter) {
 }
 
 /** Categories and tags used by any entry, for the feed's filters (CAT-5). */
+/** CORR-1: each journal day in the range with its tags (Analytics › Connections). */
+export function useJournalTagDays(range: DateRange, enabled = true) {
+  const { journal } = useRepositories();
+  return useQuery({ queryKey: journalKeys.tagDays(range), queryFn: () => journal.tagDays(range), enabled });
+}
+
 export function useJournalFacets() {
   const { journal } = useRepositories();
   return useQuery({ queryKey: journalKeys.facets, queryFn: () => journal.facets() });
