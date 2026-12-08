@@ -1,6 +1,15 @@
 import type { SqlParam } from '../../driver';
 import { placeholders, u, type RepoContext } from '../context';
-import type { SearchHit, SearchRepository, SearchType, TagHit } from '@/domain/repositories';
+import {
+  hasSearchFilters,
+  type SearchFilters,
+  type SearchHit,
+  type SearchOffsets,
+  type SearchRepository,
+  type SearchResults,
+  type SearchType,
+  type TagHit,
+} from '@/domain/repositories';
 import { normalizeTagName } from '@/domain/schemas';
 import { MARK_END, MARK_START, searchTokens, toFtsQuery } from '@/domain/services/searchQuery';
 import type { GoalStatus } from '@/domain/types';
@@ -21,6 +30,73 @@ interface HitRow {
 }
 
 const RECORD_TYPES = ['journal_entry', 'habit', 'goal', 'life_event'] as const;
+type RecordType = (typeof RECORD_TYPES)[number];
+
+/**
+ * Browsing (SRCH-9): each record type's table, its date for "newest first" and for the date
+ * filter's overlap, and the text whose first line stands in for a snippet.
+ */
+const BROWSE: Record<
+  RecordType,
+  {
+    table: string;
+    select: string;
+    order: string;
+    overlap: string;
+    overlapParams: (f: string, t: string) => string[];
+  }
+> = {
+  journal_entry: {
+    table: 'journal_entries',
+    select: `nullif(t.title, '') AS title, t.entry_date AS date, NULL AS end_date, NULL AS archived_at,
+             NULL AS status, t.body AS text`,
+    order: 't.entry_date DESC, t.created_at DESC',
+    overlap: 't.entry_date BETWEEN ? AND ?',
+    overlapParams: (f, t) => [f, t],
+  },
+  habit: {
+    table: 'habits',
+    select: `t.name AS title, NULL AS date, NULL AS end_date, t.archived_at, NULL AS status,
+             t.description AS text`,
+    order: 'coalesce(t.start_date, substr(t.created_at, 1, 10)) DESC, t.created_at DESC',
+    overlap: "t.start_date <= ? AND coalesce(t.end_date, '9999-12-31') >= ?",
+    overlapParams: (f, t) => [t, f],
+  },
+  goal: {
+    table: 'goals',
+    select: `t.title AS title, NULL AS date, NULL AS end_date, NULL AS archived_at, t.status,
+             t.description AS text`,
+    order: 'coalesce(t.start_date, substr(t.created_at, 1, 10)) DESC, t.created_at DESC',
+    overlap: `coalesce(t.start_date, substr(t.created_at, 1, 10)) <= ?
+              AND coalesce(t.completed_at, t.target_date, '9999-12-31') >= ?`,
+    overlapParams: (f, t) => [t, f],
+  },
+  life_event: {
+    table: 'life_events',
+    select: `t.name AS title, t.start_date AS date, t.end_date, NULL AS archived_at, NULL AS status,
+             t.description AS text`,
+    order: 't.start_date DESC, t.created_at DESC',
+    overlap: 't.start_date <= ? AND coalesce(t.end_date, t.start_date) >= ?',
+    overlapParams: (f, t) => [t, f],
+  },
+};
+
+interface BrowseRow {
+  id: string;
+  title: string | null;
+  date: string | null;
+  end_date: string | null;
+  category_id: string | null;
+  archived_at: string | null;
+  status: GoalStatus | null;
+  text: string | null;
+}
+
+/** The first line of a record's text, as the result's second line (no match to highlight). */
+const firstLine = (text: string | null): string => {
+  const line = (text ?? '').trim().split('\n', 1)[0]!.trim();
+  return line.length > 120 ? `${line.slice(0, 119)}…` : line;
+};
 
 /**
  * Search (design §6.7). One FTS5 query over the index the triggers keep in sync, joined back
@@ -29,12 +105,88 @@ const RECORD_TYPES = ['journal_entry', 'habit', 'goal', 'life_event'] as const;
  */
 export function createSearchRepository(ctx: RepoContext): SearchRepository {
   const { db } = ctx;
+  const empty = (): SearchResults => ({ hits: [], tags: [] });
+
+  /** SRCH-9: no text, at least one filter. One plain query per type, newest first. */
+  async function browse(
+    types: Set<SearchType>,
+    filters: SearchFilters,
+    limit: number,
+    offsets: SearchOffsets,
+  ): Promise<SearchResults> {
+    const counts: Partial<Record<SearchType, number>> = {};
+    const pages = await Promise.all(
+      RECORD_TYPES.filter((type) => types.has(type)).map(async (type) => {
+        const b = BROWSE[type];
+        const where = ['t.deleted_at IS NULL'];
+        const params: SqlParam[] = [];
+        if (filters.from || filters.to) {
+          where.push(`(${b.overlap})`);
+          params.push(...b.overlapParams(filters.from ?? '0000-01-01', filters.to ?? '9999-12-31'));
+        }
+        if (filters.categoryId === null) where.push('t.category_id IS NULL');
+        else if (filters.categoryId) {
+          where.push('t.category_id = ?');
+          params.push(filters.categoryId);
+        }
+        if (filters.tagId) {
+          where.push(`EXISTS (SELECT 1 FROM entity_tags et WHERE et.entity_type = '${type}' AND et.entity_id = t.id
+                      AND et.tag_id = ? AND et.deleted_at IS NULL)`);
+          params.push(filters.tagId);
+        }
+        const from = `FROM ${b.table} t WHERE ${where.join(' AND ')}`;
+        const [rows, [count]] = await Promise.all([
+          db.query<BrowseRow>(
+            `SELECT t.id, t.category_id, ${b.select} ${from} ORDER BY ${b.order} LIMIT ? OFFSET ?`,
+            [...params, limit, offsets[type] ?? 0],
+          ),
+          db.query<{ n: number }>(`SELECT count(*) AS n ${from}`, params),
+        ]);
+        counts[type] = count!.n;
+        return rows.map((r): SearchHit => ({
+          type,
+          id: r.id,
+          title: u(r.title),
+          snippet: firstLine(r.text),
+          date: u(r.date),
+          endDate: u(r.end_date),
+          categoryId: u(r.category_id),
+          archived: type === 'habit' ? !!r.archived_at : undefined,
+          status: u(r.status),
+        }));
+      }),
+    );
+
+    // Tags have no date or category, and can't carry a tag: only when none of those is set.
+    let tags: TagHit[] = [];
+    if (
+      types.has('tag') &&
+      !filters.from &&
+      !filters.to &&
+      filters.categoryId === undefined &&
+      !filters.tagId
+    ) {
+      const [rows, [count]] = await Promise.all([
+        db.query<TagHit>(
+          `SELECT t.id, t.name,
+                  (SELECT count(*) FROM entity_tags et WHERE et.tag_id = t.id AND et.deleted_at IS NULL) AS count
+           FROM tags t WHERE t.deleted_at IS NULL ORDER BY t.name LIMIT ? OFFSET ?`,
+          [limit, offsets.tag ?? 0],
+        ),
+        db.query<{ n: number }>('SELECT count(*) AS n FROM tags WHERE deleted_at IS NULL'),
+      ]);
+      tags = rows;
+      counts.tag = count!.n;
+    }
+    return { hits: pages.flat(), tags, counts };
+  }
 
   return {
-    async search(query, filters = {}, limit = 100) {
+    async search(query, filters = {}, limit = 100, offsets = {}) {
       const types = new Set<SearchType>(filters.types?.length ? filters.types : [...RECORD_TYPES, 'tag']);
+      if (!query.trim()) return hasSearchFilters(filters) ? browse(types, filters, limit, offsets) : empty();
       const match = toFtsQuery(query);
-      if (!match) return { hits: [], tags: [] };
+      if (!match) return empty();
 
       const recordTypes = RECORD_TYPES.filter((t) => types.has(t));
       const where: string[] = ['coalesce(j.id, hb.id, g.id, e.id) IS NOT NULL'];

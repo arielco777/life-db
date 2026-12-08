@@ -45,12 +45,12 @@ V2.0.1 ships as **app version 1.2.1** through the updater, a patch on 1.2.0. The
 
 ## Phase 33 — Navigation and search
 
-- [ ] 33.1 Grouped navigation (Days, Plan, Write, Review; Settings, Lock, Debug pinned at the bottom), the same in the sidebar and the drawer. [NAV-9, NAV-10]
-- [ ] 33.2 Browse mode in `SearchRepository.search`: no text plus filters lists records per type, newest first, with paging; empty input returns nothing. Repository tests and a perf test. [SRCH-9, NFR-25]
-- [ ] 33.3 `SearchProvider`, `SearchBox` with the funnel button and active-filter count, `FilterPopover`. [SRCH-6, SRCH-8, SRCH-11]
-- [ ] 33.4 `ResultsPopover` beside the navigation (combobox keyboard, closing rules, *Show more*); on narrow windows, results in the drawer with *Back to menu*. [SRCH-7, SRCH-9, SRCH-10]
-- [ ] 33.5 `Ctrl/Cmd+K` focuses the box (opening the drawer when narrow); the search page and palette removed; `/search` redirects. [SRCH-6, SRCH-1]
-- [ ] 33.6 Component tests and axe. [NFR-7]
+- [x] 33.1 Grouped navigation (Days, Plan, Write, Review; Settings, Lock, Debug pinned at the bottom), the same in the sidebar and the drawer. [NAV-9, NAV-10]
+- [x] 33.2 Browse mode in `SearchRepository.search`: no text plus filters lists records per type, newest first, with paging; empty input returns nothing. Repository tests and a perf test. [SRCH-9, NFR-25]
+- [x] 33.3 `SearchProvider`, `SearchBox` with the funnel button and active-filter count, `FilterPopover`. [SRCH-6, SRCH-8, SRCH-11]
+- [x] 33.4 `ResultsPopover` beside the navigation (combobox keyboard, closing rules, *Show more*); on narrow windows, results in the drawer with *Back to menu*. [SRCH-7, SRCH-9, SRCH-10]
+- [x] 33.5 `Ctrl/Cmd+K` focuses the box (opening the drawer when narrow); the search page and palette removed; `/search` redirects. [SRCH-6, SRCH-1]
+- [x] 33.6 Component tests and axe. [NFR-7]
 
 **✅ Done when:** choosing a category in the filters, with nothing typed, lists that category's records beside the navigation, and typing narrows them.
 

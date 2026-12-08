@@ -155,8 +155,140 @@ label:has(:disabled) {
   width: 1.2em;
   text-align: center;
 }
-.nav-debug {
+/* NAV-9: groups with a small heading, app controls pinned at the foot. */
+.nav-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-top: var(--space-3);
+}
+.nav-group-title {
+  padding: 0 var(--space-3);
+  font: var(--label);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+.nav-bottom {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
   margin-top: auto;
+  padding-top: var(--space-3);
+}
+
+/* ───────── search in the navigation (SRCH-6..11) ───────── */
+.nav-search {
+  position: relative;
+}
+.search-field {
+  position: relative;
+}
+.search-field input {
+  width: 100%;
+  padding-inline-end: calc(var(--control-h) + var(--space-1));
+}
+/* The funnel sits inside the box, at its right end. */
+.filter-button {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  width: calc(var(--control-h) - 2px);
+  height: calc(var(--control-h) - 2px);
+  padding: 0;
+  border-radius: calc(var(--radius) - 1px);
+}
+.filter-count {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  min-width: 1.4em;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font: var(--meta);
+  font-size: 11px;
+  line-height: 1.4;
+  text-align: center;
+}
+.filter-popover {
+  left: 0;
+  right: auto;
+  width: min(320px, calc(100vw - 2 * var(--space-4)));
+  z-index: 21;
+  overflow: visible;
+}
+.filter-types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+}
+.filter-dates input {
+  flex: 1;
+  min-width: 0;
+}
+.filter-dates {
+  flex-wrap: nowrap;
+}
+/* SRCH-7: beside the navigation, over the page, its top level with the search box. */
+.search-results-popover {
+  top: 0;
+  right: auto;
+  left: calc(100% + var(--space-3) + var(--space-2));
+  width: min(440px, calc(100vw - var(--nav-width) - var(--space-4)));
+  max-height: 70vh;
+  overflow-y: auto;
+  z-index: 20;
+}
+.search-results-inline {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+.search-results-popover[hidden],
+.search-results-inline[hidden] {
+  display: none;
+}
+.back-to-menu {
+  align-self: flex-start;
+  min-height: 44px;
+}
+.search-status {
+  margin: 0;
+}
+.search-listbox {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-section);
+}
+.search-group {
+  display: flex;
+  flex-direction: column;
+}
+.search-group-title {
+  padding: 0 var(--space-2) var(--space-1);
+  font: var(--label);
+  color: var(--ink-muted);
+}
+.search-option {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-2);
+  border-radius: var(--radius);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.search-option.active {
+  background: var(--paper);
+  box-shadow: var(--focus-ring-inset);
+}
+.search-option-title {
+  font-weight: 600;
+}
+.search-more {
+  color: var(--accent);
 }
 
 .page {
@@ -664,10 +796,6 @@ button.danger {
   text-align: left;
   cursor: pointer;
   width: 100%;
-  margin-top: auto;
-}
-.nav-debug ~ .nav-lock {
-  margin-top: 0;
 }
 
 /* Multi-step dialogs with more to read (import, IMP-6). */
@@ -1936,25 +2064,10 @@ button.icon-btn {
   font: var(--label);
 }
 
-/* ───────── search ───────── */
-.search-box {
-  width: 100%;
-  font-size: 17px;
-}
-.search-filters {
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-3);
-}
+/* ───────── search results ───────── */
 .refreshing {
   opacity: 0.6;
   transition: opacity 0.15s;
-}
-.search-hit {
-  color: var(--ink);
-  text-decoration: none;
-}
-.search-hit:hover .habit-name {
-  text-decoration: underline;
 }
 .snippet {
   overflow-wrap: anywhere;
@@ -1964,47 +2077,6 @@ button.icon-btn {
   color: inherit;
   border-radius: 2px;
   padding: 0 1px;
-}
-.palette-backdrop {
-  align-items: flex-start;
-  padding-top: 12vh;
-}
-.palette {
-  width: min(640px, calc(100vw - 32px));
-  padding: var(--space-3);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-.palette input {
-  width: 100%;
-  font-size: 17px;
-}
-.palette-list {
-  margin: 0;
-  max-height: 50vh;
-  overflow-y: auto;
-}
-.palette-option {
-  display: grid;
-  grid-template-columns: 5.5em 1fr;
-  gap: 0 var(--space-2);
-  padding: var(--space-2);
-  border-radius: var(--radius);
-  cursor: pointer;
-}
-.palette-option.active {
-  background: var(--paper);
-  box-shadow: var(--focus-ring-inset);
-}
-.palette-group {
-  grid-row: span 2;
-}
-.palette-snippet {
-  grid-column: 2;
-}
-.palette-foot {
-  margin: 0;
 }
 
 /* ───────── duties (V1.6, DUTY-5, NFR-18) ─────────
@@ -2163,4 +2235,11 @@ button.icon-btn {
 .day-duties-late {
   padding-left: var(--space-3);
   border-left: 2px dashed var(--accent);
+}
+/* In the drawer there's no room beside it: the filters open in place, under the box. */
+.nav-search-drawer .filter-popover {
+  position: static;
+  width: auto;
+  margin-top: var(--space-2);
+  box-shadow: none;
 }

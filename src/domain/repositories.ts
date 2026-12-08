@@ -321,15 +321,33 @@ export interface TagHit {
 }
 
 export interface SearchResults {
-  /** By relevance, then newest first (SRCH-3). */
+  /** By relevance, then newest first (SRCH-3). Browsing: by type, newest first (SRCH-9). */
   hits: SearchHit[];
   tags: TagHit[];
+  /** Browsing only: how many records of each type match, beyond the page returned. */
+  counts?: Partial<Record<SearchType, number>>;
 }
 
+/** Per type, how many records to skip: the next page of a group (SRCH-9's *Show more*). */
+export type SearchOffsets = Partial<Record<SearchType, number>>;
+
 export interface SearchRepository {
-  /** Full-text search over every record type plus tag names (SRCH-1…4). */
-  search(query: string, filters?: SearchFilters, limit?: number): Promise<SearchResults>;
+  /**
+   * Full-text search over every record type plus tag names (SRCH-1…4). With no text but at
+   * least one filter it browses (SRCH-9): every matching record, `limit` per type from
+   * `offsets`, newest first. With neither it returns nothing.
+   */
+  search(
+    query: string,
+    filters?: SearchFilters,
+    limit?: number,
+    offsets?: SearchOffsets,
+  ): Promise<SearchResults>;
 }
+
+/** At least one filter is set (SRCH-8, SRCH-9). */
+export const hasSearchFilters = (f: SearchFilters): boolean =>
+  !!f.types?.length || !!f.from || !!f.to || f.categoryId !== undefined || !!f.tagId;
 
 // ───────── Settings ─────────
 
