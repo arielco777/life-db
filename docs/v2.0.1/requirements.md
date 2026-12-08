@@ -27,7 +27,7 @@ V2.0.1 adds no tables, migration or export change.
 | Analytics tabs | ANL-8 |
 | Search in the navigation | SRCH-6..11 |
 | Navigation groups | NAV-9, NAV-10 |
-| Updated earlier requirements | SRCH-1, SRCH-5, ENT-2, V1.7 NAV-4, the search palette (see §5) |
+| Updated earlier requirements | SRCH-1, SRCH-5, ENT-2, the search palette, NAV-4, NAV-8, TRND-4, DUTY-13, ANL-1, ANL-4, V1 design §7 (see §5) |
 
 ### 2.2 Out of scope
 
@@ -160,6 +160,11 @@ V2.0.1 adds no tables, migration or export change.
 - **ENT-2 Log / edit / clear** gains: *…except yesterday for a habit that starts today (ENT-6).*
 - **The search palette** (V1 design §6.7, opened by `Ctrl/Cmd+K`) is removed: `Ctrl/Cmd+K` focuses the navigation's search box instead.
 - **V1.7 NAV-4 Drawer** contents become the grouped navigation of NAV-9, with the search box at the top.
+- **V1.7 NAV-8 Keyboard:** `Ctrl/Cmd+K` no longer closes the drawer. On narrow windows it **opens** the drawer and focuses its search box (SRCH-6). `Ctrl/Cmd+Shift+L` (lock) still closes it first.
+- **V1 design §7 Navigation** gains the groups of NAV-9: *Left sidebar on desktop, grouped (Days, Plan, Write, Review, with app controls at the bottom) and topped by the search box.*
+- **V2.0 TRND-4 What changed** moves from "the top of Analytics, above the period picker" to the **Overview** tab, the default tab (ANL-8). It stays the first thing on the page.
+- **V1.6 DUTY-13 Duty stats** and **V1 ANL-4 Goal summary** move from sections of the Analytics page to the **Duties** and **Goals** tabs (ANL-8). Their content and rules are unchanged.
+- **V1 ANL-1 / V2.0 ANL-6:** the period picker shows only on the Habits and Duties tabs (ANL-8). Periods and their URL parameters are unchanged.
 
 ## 6. Non-functional requirements
 
