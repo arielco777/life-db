@@ -1,20 +1,12 @@
 import { Link } from 'react-router-dom';
 import { BarChart } from './BarChart';
-import { TrendChip } from './TrendChip';
+import { habitChart } from './habitChart';
 import type { Period } from './period';
 import { statRows } from './statRows';
-import { formatDate } from '@/domain/services/dateFormat';
-import { formatDuration, formatNumber } from '@/domain/services/format';
-import {
-  chartSeries,
-  rollingAverage,
-  ROLLING_WINDOW,
-  type Bucket,
-  type BucketUnit,
-} from '@/domain/services/series';
+import { TrendChip } from './TrendChip';
 import { computeStats } from '@/domain/services/stats';
-import type { Trend } from '@/domain/services/trends';
 import type { ValuesByDate } from '@/domain/services/targets';
+import type { Trend } from '@/domain/services/trends';
 import type { Habit, ISODate } from '@/domain/types';
 import { useSettings } from '@/features/settings/hooks';
 
@@ -32,30 +24,6 @@ interface HabitStatsCardProps {
   today: ISODate;
   /** Link the habit's name to its page (off on the habit page itself). */
   linkName?: boolean;
-}
-
-/** "Aug 2026": a month bar's label (ANL-7). */
-const monthShort = (d: ISODate) =>
-  new Date(`${d.slice(0, 7)}-01T00:00:00Z`).toLocaleDateString(undefined, {
-    month: 'short',
-    year: 'numeric',
-    timeZone: 'UTC',
-  });
-
-/** How a chart value reads, by habit type. */
-function valueFormat(habit: Habit, unit: BucketUnit) {
-  switch (habit.type) {
-    case 'boolean':
-      return unit === 'day'
-        ? (v: number) => (v ? 'Done' : 'Not done')
-        : (v: number) => `${formatNumber(v)} done`;
-    case 'duration':
-      return (v: number) => formatDuration(v);
-    case 'rating':
-      return (v: number) => formatNumber(v, 1);
-    case 'number':
-      return (v: number) => (habit.unit ? `${formatNumber(v, 1)} ${habit.unit}` : formatNumber(v, 1));
-  }
 }
 
 /**
@@ -77,27 +45,7 @@ export function HabitStatsCard({
   const opts = { weekStart: week_start, today };
   const now = statRows(habit, computeStats(habit, values, period.range, opts));
   const before = previous && statRows(habit, computeStats(habit, values, previous.range, opts));
-  const series = chartSeries(habit, values, period.range, opts);
-  // TRND-1: no line over daily yes/no bars, which don't average into anything readable.
-  const showLine = !(habit.type === 'boolean' && series.unit === 'day');
-  const line = showLine ? rollingAverage(series.buckets, ROLLING_WINDOW[series.unit]) : undefined;
-  const short = (d: ISODate) => formatDate(d, date_format, false);
-  const dateLabel = (b: Bucket) =>
-    series.unit === 'month'
-      ? monthShort(b.from)
-      : b.from === b.to
-        ? short(b.from)
-        : `${short(b.from)} – ${short(b.to)}`;
-  const max =
-    habit.type === 'boolean'
-      ? series.unit === 'day'
-        ? 1
-        : series.unit === 'week'
-          ? 7
-          : 31
-      : habit.type === 'rating'
-        ? (habit.ratingScale?.max ?? 10)
-        : undefined;
+  const chart = habitChart(habit, values, period.range, { ...opts, dateFormat: date_format });
 
   return (
     <article className="card stack-sm habit-stats" aria-labelledby={`stats-${habit.id}`}>
@@ -129,16 +77,7 @@ export function HabitStatsCard({
           ))}
         </tbody>
       </table>
-      <BarChart
-        buckets={series.buckets}
-        unit={series.unit}
-        title={`${habit.name}, ${periodName}`}
-        format={valueFormat(habit, series.unit)}
-        dateLabel={dateLabel}
-        max={max}
-        line={line}
-        lineLabel={line ? `${ROLLING_WINDOW[series.unit]}-${series.unit} average` : undefined}
-      />
+      <BarChart {...chart} title={`${habit.name}, ${periodName}`} />
       {linkName && (
         <p className="small habit-stats-history">
           <Link to={`/habits/${habit.id}#history`} aria-label={`${habit.name}: history`}>
