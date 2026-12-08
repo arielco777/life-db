@@ -106,6 +106,12 @@ button:disabled {
   opacity: 0.6;
   cursor: default;
 }
+/* UI-10: a disabled control, and the text that names it, doesn't look clickable. */
+:disabled,
+:disabled + span,
+label:has(:disabled) {
+  cursor: default;
+}
 
 /* ───────── shell: sidebar on desktop, bottom tabs below 768px (NFR-8) ───────── */
 .shell {
@@ -369,19 +375,20 @@ button.danger {
 }
 
 /* ───────── tabs ───────── */
+/* UI-11: the row may scroll sideways on narrow windows, never up and down. The active
+   indicator is drawn inside the tab: overhanging the row's border made it taller than its box. */
 .tabs {
   display: flex;
   gap: var(--space-1);
   border-bottom: 1px solid var(--border);
   margin-bottom: var(--space-4);
   overflow-x: auto;
+  overflow-y: hidden;
 }
 .tab {
   padding: var(--space-2) var(--space-3);
   color: var(--ink-muted);
   text-decoration: none;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
   white-space: nowrap;
 }
 .tab:hover {
@@ -389,8 +396,12 @@ button.danger {
 }
 .tab.active {
   color: var(--ink);
-  border-bottom-color: var(--accent);
+  box-shadow: inset 0 -2px 0 var(--accent);
   font-weight: 600;
+}
+/* The row clips its overflow, so the focus ring sits inside the tab. */
+.tab:focus-visible {
+  box-shadow: var(--focus-ring-inset);
 }
 
 /* ───────── lists ───────── */
@@ -832,6 +843,14 @@ button.check-not-done {
 }
 
 /* ───────── page & form building blocks ───────── */
+/* UI-6: "← Habits", top left above the page title, body size, a 44 px hit area. */
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  min-height: 44px;
+  font: var(--body);
+}
 .page-header {
   display: flex;
   align-items: center;
@@ -924,7 +943,12 @@ input.short {
 .form-actions {
   margin-top: var(--space-2);
 }
+/* UI-5: a checkbox's click area is the box and its text, not the whole row. */
 .check-row {
+  display: inline-flex;
+  width: max-content;
+  max-width: 100%;
+  align-self: flex-start;
   margin: 0;
   cursor: pointer;
 }
@@ -1458,17 +1482,24 @@ button.icon-btn {
 .cell-editor {
   position: absolute;
   z-index: 5;
-  top: -1px;
-  left: -1px;
 }
-.cell-editor input {
-  width: 72px;
-  height: 32px;
+/* UI-9: the input fills its cell, never a fixed width; narrow cells keep it readable. */
+.cell-editor:not(.popover) {
+  inset: 0;
+}
+.cell-editor:not(.popover) input {
+  width: 100%;
+  min-width: 4ch;
+  height: 100%;
   padding: 0 var(--space-1);
   text-align: center;
-  font-size: 13px;
-  box-shadow: 0 4px 12px rgb(0 0 0 / 0.18);
-  border-color: var(--focus);
+}
+.cell-editor:not(.popover) input,
+.cell-editor:not(.popover) input:focus {
+  border-color: var(--focus-border);
+  box-shadow:
+    inset 0 0 0 1px var(--focus-border),
+    0 4px 12px rgb(0 0 0 / 0.18);
 }
 .cell-editor.popover {
   width: auto;
@@ -1721,8 +1752,7 @@ button.icon-btn {
   text-decoration: line-through;
 }
 .milestone-title {
-  flex: 1;
-  min-width: 8rem;
+  margin-right: auto; /* pushes the actions right; the empty space isn't part of the label */
   overflow-wrap: anywhere;
 }
 .progress-control {
@@ -1772,13 +1802,23 @@ button.icon-btn {
 }
 
 /* ───────── analytics ───────── */
+/* UI-7: the period switch and the navigator on one line, centres aligned, same height. */
 .period-picker {
+  display: flex;
+  align-items: center;
   flex-wrap: wrap;
-  gap: var(--space-2) var(--space-4);
+  gap: var(--space-3);
+}
+.period-picker .row {
+  margin: 0;
+}
+.period-picker .segmented {
+  align-self: center;
 }
 .period-label {
   min-width: 10ch;
   text-align: center;
+  line-height: var(--control-h);
 }
 .stats-grid {
   display: grid;
@@ -1872,6 +1912,10 @@ button.icon-btn {
   white-space: nowrap;
   pointer-events: none;
   z-index: 2;
+}
+/* UI-8: a clear gap between the chart and its "Show as table". */
+.chart-table {
+  margin-top: var(--gap-section);
 }
 .chart-table summary {
   cursor: pointer;
@@ -2055,7 +2099,7 @@ button.icon-btn {
   align-items: baseline;
   gap: var(--space-2);
   min-width: 0;
-  flex: 1;
+  flex: 0 1 auto; /* as wide as its text (UI-5) */
   cursor: pointer;
 }
 .duty-check input {

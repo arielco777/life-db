@@ -8,6 +8,7 @@ import type { Category, LifeEvent } from '@/domain/types';
 import { useCategories } from '@/features/categories/hooks';
 import { useFormatDate, useToday } from '@/features/settings/hooks';
 import { ConfirmDialog } from '@/ui/ConfirmDialog';
+import { BackLink } from '@/ui/BackLink';
 
 /** /events/* (design §6.6). */
 export function EventRoutes() {
@@ -122,15 +123,13 @@ function EditEventPage() {
     return (
       <section className="stack">
         <p className="muted">This event doesn't exist or was deleted.</p>
-        <Link to="/events">← Events</Link>
+        <BackLink to="/events">Events</BackLink>
       </section>
     );
 
   return (
     <section className="stack">
-      <Link to="/events" className="small">
-        ← Events
-      </Link>
+      <BackLink to="/events">Events</BackLink>
       <h1 className="page-title">Edit event</h1>
       <EventForm
         initial={draftFrom(event, today)}

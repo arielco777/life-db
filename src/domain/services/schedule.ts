@@ -9,6 +9,19 @@ export type WeekStart = 'mon' | 'sun';
 export const isActiveOn = (habit: Schedulable, date: ISODate): boolean =>
   date >= habit.startDate && (!habit.endDate || date <= habit.endDate);
 
+/**
+ * ENT-6: the habit as it can be logged. One that starts on the logical today can also be
+ * logged for yesterday, so creating a habit doesn't lose the day before; logging that day
+ * moves its start date there. Other habits are returned as they are.
+ */
+export function withYesterday<H extends Pick<Habit, 'startDate'>>(habit: H, today: ISODate): H {
+  return habit.startDate === today ? { ...habit, startDate: addDays(today, -1) } : habit;
+}
+
+/** ENT-2 with ENT-6: the habit can be logged on this date (in its dates, or yesterday). */
+export const isLoggableOn = (habit: Schedulable, date: ISODate, today: ISODate): boolean =>
+  isActiveOn(withYesterday(habit, today), date);
+
 /** The part of `range` during which the habit is active, or null. */
 export const activeRange = (habit: Schedulable, range: DateRange): DateRange | null =>
   intersect(range, { from: habit.startDate, to: habit.endDate ?? '9999-12-31' });

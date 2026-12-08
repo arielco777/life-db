@@ -5,6 +5,7 @@ import { DomainError } from '@/domain/errors';
 import { newId } from '@/domain/ids';
 import type { HabitRepository, NewHabit } from '@/domain/repositories';
 import { newHabitSchema, parseOrThrow } from '@/domain/schemas';
+import { addDays } from '@/domain/services/dates';
 import type { Habit, HabitFrequency, Weekday } from '@/domain/types';
 import { WEEKDAYS } from '@/domain/types';
 
@@ -178,15 +179,18 @@ export function createHabitRepository(ctx: RepoContext): HabitRepository {
       return hydrate(rows);
     },
     async activeOn({ from, to }) {
+      // A habit that starts today is active yesterday too (ENT-6).
+      const today = await ctx.today();
       const rows = await db.query<HabitRow>(
         `SELECT * FROM habits h
          WHERE h.deleted_at IS NULL
-           AND h.start_date <= ? AND (h.end_date IS NULL OR h.end_date >= ?)
+           AND (CASE WHEN h.start_date = ? THEN ? ELSE h.start_date END) <= ?
+           AND (h.end_date IS NULL OR h.end_date >= ?)
            AND (h.archived_at IS NULL OR EXISTS (
                  SELECT 1 FROM habit_entries e
                  WHERE e.habit_id = h.id AND e.deleted_at IS NULL AND e.date BETWEEN ? AND ?))
          ORDER BY h.sort_order, h.created_at`,
-        [to, from, from, to],
+        [today, addDays(today, -1), to, from, from, to],
       );
       return hydrate(rows);
     },
