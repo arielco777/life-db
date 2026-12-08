@@ -694,7 +694,7 @@ Navigation
 └── Drawer menu on narrow windows (docs/v1.7)
         │
         ▼
-V2.0
+V2.0 · released 1.2.0 (2026-12-08)
 Advanced Analytics: long-term statistics and trends
 │
 ├── All-time period, monthly charts
