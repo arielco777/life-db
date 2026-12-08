@@ -413,6 +413,26 @@ describe('journal', () => {
     expect(f.tagIds).toEqual([t.id]);
   });
 
+  it("tagDays merges a day's entries, keeps untagged days, skips deleted entries (CORR-1)", async () => {
+    const { repos } = await setup();
+    const stressed = await repos.tags.getOrCreate('stressed');
+    const travel = await repos.tags.getOrCreate('travel');
+    await repos.journal.create({ entryDate: '2026-08-01', body: 'a', tagIds: [stressed.id] });
+    await repos.journal.create({ entryDate: '2026-08-01', body: 'b', tagIds: [travel.id, stressed.id] });
+    await repos.journal.create({ entryDate: '2026-08-02', body: 'no tags' });
+    const gone = await repos.journal.create({ entryDate: '2026-08-03', body: 'gone', tagIds: [travel.id] });
+    await repos.journal.remove(gone.id);
+    await repos.journal.create({ entryDate: '2026-07-31', body: 'before the range', tagIds: [travel.id] });
+    await repos.journal.create({ entryDate: '2026-08-05', body: 'last day', tagIds: [travel.id] });
+
+    const days = await repos.journal.tagDays({ from: '2026-08-01', to: '2026-08-05' });
+    expect(days.map((d) => ({ date: d.date, tagIds: [...d.tagIds].sort() }))).toEqual([
+      { date: '2026-08-01', tagIds: [stressed.id, travel.id].sort() },
+      { date: '2026-08-02', tagIds: [] },
+      { date: '2026-08-05', tagIds: [travel.id] },
+    ]);
+  });
+
   it('allows many entries per day and keeps entry_date separate from created_at (JRN-2, JRN-3)', async () => {
     const { repos, clock } = await setup();
     const a = await repos.journal.create({ entryDate: '2026-08-14', body: 'Morning' });

@@ -18,11 +18,11 @@ V2.1 ships as **app version 1.2.2** through the updater. It has no data migratio
 
 ## Phase 36 — Connections engine
 
-- [ ] 36.1 `connections.ts`: `ConnectionRules` and `DEFAULT_CONNECTION_RULES` (lags [0, 1], 14 days, 0.10, 5 results). [CORR-3, CORR-5]
-- [ ] 36.2 `factorDays` for every split: done, daily target, median (with the lopsided `null`), event names grouped, journal tags with unknown days. `outcomeDays` per type. Unit tests. [CORR-1, CORR-2]
-- [ ] 36.3 `compare` (score from `changeScore`, V2.0): lag pairing for any lag, averages and counts, score, status, direction, `closerToTarget`. Unit tests, including a lag of 3 and custom rules. [CORR-3, CORR-4, CORR-5, NFR-28]
-- [ ] 36.4 `strongestConnections`: no self-pairs, archived left out, one per pair, ties, top N. Unit tests. [CORR-7, NFR-28]
-- [ ] 36.5 `JournalRepository.tagDays(range)` with a Node-driver repository test. [CORR-1]
+- [x] 36.1 `connections.ts`: `ConnectionRules` and `DEFAULT_CONNECTION_RULES` (lags [0, 1], 14 days, 0.10, 5 results). [CORR-3, CORR-5]
+- [x] 36.2 `factorDays` for every split: done, daily target, median (with the lopsided `null`), event names grouped, journal tags with unknown days. `outcomeDays` per type. Unit tests. [CORR-1, CORR-2]
+- [x] 36.3 `compare` (score from `changeScore`, V2.0): lag pairing for any lag, averages and counts, score, status, direction, `closerToTarget`. Unit tests, including a lag of 3 and custom rules. [CORR-3, CORR-4, CORR-5, NFR-28]
+- [x] 36.4 `strongestConnections`: no self-pairs, archived left out, one per pair, ties, top N. Unit tests. [CORR-7, NFR-28]
+- [x] 36.5 `JournalRepository.tagDays(range)` with a Node-driver repository test. [CORR-1]
 
 **✅ Done when:** every rule in design §2 has a passing unit test, results change only through `ConnectionRules`, and the functions return plain data with no UI types.
 
