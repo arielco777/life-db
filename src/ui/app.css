@@ -748,6 +748,13 @@ button.danger {
 }
 .dialog {
   width: min(440px, 100%);
+  /* Never taller than the window (the backdrop's padding on each side). A body that is the
+     dialog's own child scrolls between a fixed title and buttons; otherwise the whole
+     dialog scrolls. */
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 2 * var(--space-4));
+  overflow-y: auto;
   background: var(--paper-raised);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -760,6 +767,21 @@ button.danger {
 }
 .dialog-body p {
   margin: var(--space-3) 0 0;
+}
+.dialog > .dialog-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  /* Room for focus rings at the scroll edges, without moving the content. */
+  padding: var(--space-1);
+  margin: calc(-1 * var(--space-1));
+}
+.dialog > .dialog-body > :first-child {
+  margin-top: 0;
+}
+.dialog > h2,
+.dialog > .dialog-actions {
+  flex-shrink: 0;
 }
 /* ───────── app lock (LOCK) ───────── */
 .lock-screen {
@@ -801,8 +823,6 @@ button.danger {
 /* Multi-step dialogs with more to read (import, IMP-6). */
 .dialog-wide {
   width: min(560px, 100%);
-  max-height: calc(100vh - 2 * var(--space-4));
-  overflow-y: auto;
 }
 /* Focused by script when the dialog opens, for screen readers: no ring. */
 .dialog h2:focus {
