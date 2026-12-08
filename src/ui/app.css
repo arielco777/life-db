@@ -1793,6 +1793,15 @@ button.icon-btn {
 .chart-bar.active {
   opacity: 0.75;
 }
+/* The rolling average (TRND-1): ink, not a second series color, so the bars stay the data. */
+.chart-line {
+  fill: none;
+  stroke: var(--ink);
+  stroke-opacity: 0.6;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
 .chart-grid,
 .chart-axis {
   stroke: var(--border);

@@ -688,20 +688,37 @@ Duties
 └── Weekly duty lists per weekday (docs/v1.6)
         │
         ▼
-V1.7
+V1.7 · released 1.1.7 (2026-12-06)
 Navigation
 │
 └── Drawer menu on narrow windows (docs/v1.7)
         │
         ▼
-V2
-Advanced Analytics
+V2.0
+Advanced Analytics: long-term statistics and trends
 │
-├── Trends
-├── Correlations
-├── Goal ↔ Habit analysis
-├── Long-term statistics
-└── Life Timeline
+├── All-time period, monthly charts
+├── Habit history: year by year, best and worst months, records
+├── Trends: rolling averages, up / down / steady
+└── What changed (docs/v2.0)
+        │
+        ▼
+V2.1
+Advanced Analytics: correlations
+│
+└── Habit ↔ habit, events and tags (with time lags)
+        │
+        ▼
+V2.2
+Advanced Analytics: goals ↔ habits
+│
+└── Linked-habit consistency, goal pace
+        │
+        ▼
+V2.3
+Advanced Analytics: life timeline
+│
+└── Events, goals, milestones, habits and changes in one chronology
         │
         ▼
 V3

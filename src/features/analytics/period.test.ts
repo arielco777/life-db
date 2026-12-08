@@ -21,10 +21,10 @@ describe('analytics periods (ANL-1, ANL-2)', () => {
   it('steps through periods and compares with the one before', () => {
     const aug = periodAround('month', '2026-08-14', 'mon');
     expect(shiftPeriod(aug, -1).range).toEqual({ from: '2026-07-01', to: '2026-07-31' });
-    expect(comparisonPeriod(aug).range).toEqual({ from: '2026-07-01', to: '2026-07-31' });
+    expect(comparisonPeriod(aug)!.range).toEqual({ from: '2026-07-01', to: '2026-07-31' });
     expect(shiftPeriod(periodAround('year', '2026-08-14', 'mon'), 1).range.from).toBe('2027-01-01');
     const custom = { kind: 'custom' as const, range: { from: '2026-08-11', to: '2026-08-20' } };
-    expect(comparisonPeriod(custom).range).toEqual({ from: '2026-08-01', to: '2026-08-10' });
+    expect(comparisonPeriod(custom)!.range).toEqual({ from: '2026-08-01', to: '2026-08-10' });
     expect(shiftPeriod(custom, 1).range).toEqual({ from: '2026-08-21', to: '2026-08-30' });
   });
 
@@ -46,5 +46,20 @@ describe('analytics periods (ANL-1, ANL-2)', () => {
     expect(read(new URLSearchParams(periodParams(custom)).toString())).toEqual(custom);
     const week = periodAround('week', '2026-08-14', 'mon');
     expect(read(new URLSearchParams(periodParams(week)).toString())).toEqual(week);
+  });
+});
+
+describe('All time (ANL-6)', () => {
+  it('runs from the earliest habit start to today, has no previous period, and is kept in the URL', () => {
+    const p = periodFromParams(new URLSearchParams('period=all'), '2026-08-14', 'mon', '2022-03-14');
+    expect(p).toEqual({ kind: 'all', range: { from: '2022-03-14', to: '2026-08-14' } });
+    expect(comparisonPeriod(p)).toBeNull();
+    expect(shiftPeriod(p, -1)).toBe(p);
+    expect(periodLabel(p, 'MMM d, yyyy')).toBe('All time');
+    expect(periodParams(p)).toEqual({ period: 'all' });
+    // Without habits yet, it's just today.
+    expect(periodFromParams(new URLSearchParams('period=all'), '2026-08-14', 'mon').range.from).toBe(
+      '2026-08-14',
+    );
   });
 });

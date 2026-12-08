@@ -1,9 +1,9 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
-import type { Bucket } from '@/domain/services/series';
+import type { Bucket, BucketUnit } from '@/domain/services/series';
 
 interface BarChartProps {
   buckets: Bucket[];
-  unit: 'day' | 'week';
+  unit: BucketUnit;
   /** Names the chart, e.g. "Run, August 2026". */
   title: string;
   /** Formats a value for the axis, tooltip and table. */
@@ -12,6 +12,10 @@ interface BarChartProps {
   dateLabel(b: Bucket): string;
   /** Fixed top of the scale, e.g. 1 for yes/no by day, the scale max for ratings. */
   max?: number;
+  /** A rolling average per bar, drawn as a line over them (TRND-1); null where it has none. */
+  line?: readonly (number | null)[];
+  /** What the line is, e.g. "7-day average" (readout, table header, description). */
+  lineLabel?: string;
 }
 
 const HEIGHT = 120;
@@ -52,12 +56,28 @@ function useWidth(fallback: number) {
   return [ref, width] as const;
 }
 
+/** SVG path through the points, broken where a value is missing. */
+function linePath(points: readonly ({ x: number; y: number } | null)[]): string {
+  let d = '';
+  let pen = false;
+  for (const p of points) {
+    if (!p) {
+      pen = false;
+      continue;
+    }
+    d += `${pen ? 'L' : 'M'}${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+    pen = true;
+  }
+  return d;
+}
+
 /**
- * One habit's values over a period as columns (ANL-3): one bar per day, or per week for
- * long periods. A single series, so no legend: the title names it. Hover a bar, or focus
- * the chart and use ←/→, to read a value; "Show as table" lists them all.
+ * One habit's values over a period as columns (ANL-3, ANL-7): one bar per day, week or
+ * month. A single series, so no legend: the title names it. An optional rolling average is
+ * drawn as a line over the bars (TRND-1). Hover a bar, or focus the chart and use ←/→, to
+ * read a value; "Show as table" lists them all (NFR-24).
  */
-export function BarChart({ buckets, unit, title, format, dateLabel, max }: BarChartProps) {
+export function BarChart({ buckets, unit, title, format, dateLabel, max, line, lineLabel }: BarChartProps) {
   const ids = useId();
   const [ref, width] = useWidth(560);
   const [active, setActive] = useState<number | null>(null);
@@ -68,7 +88,13 @@ export function BarChart({ buckets, unit, title, format, dateLabel, max }: BarCh
   const barW = Math.max(1, Math.min(BAR_MAX, slot - GAP));
   const y = (v: number) => HEIGHT - (Math.min(v, top) / top) * HEIGHT;
   const logged = buckets.filter((b) => b.value !== null).length;
-  const describe = (b: Bucket) => `${dateLabel(b)}: ${b.value === null ? 'nothing logged' : format(b.value)}`;
+  const avg = (i: number) => line?.[i] ?? null;
+  const describe = (b: Bucket, i: number) =>
+    `${dateLabel(b)}: ${b.value === null ? 'nothing logged' : format(b.value)}` +
+    (avg(i) !== null && lineLabel ? `, ${lineLabel}: ${format(avg(i)!)}` : '');
+  const linePoints = (line ?? []).map((v, i) =>
+    v === null ? null : { x: LEFT + i * slot + slot / 2, y: y(v) },
+  );
   const labelIdx = [...new Set([0, Math.floor((buckets.length - 1) / 2), buckets.length - 1])].filter(
     (i) => i >= 0,
   );
@@ -99,7 +125,7 @@ export function BarChart({ buckets, unit, title, format, dateLabel, max }: BarCh
         className="chart-frame"
         tabIndex={0}
         role="group"
-        aria-label={`${title}, ${unit === 'week' ? 'by week' : 'by day'}. ${logged} of ${buckets.length} ${unit}s logged. Use the arrow keys to read values.`}
+        aria-label={`${title}, by ${unit}${line && lineLabel ? `, with a ${lineLabel} line` : ''}. ${logged} of ${buckets.length} ${unit}s logged. Use the arrow keys to read values.`}
         onKeyDown={onKey}
         onBlur={() => setActive(null)}
         onPointerLeave={() => setActive(null)}
@@ -129,6 +155,7 @@ export function BarChart({ buckets, unit, title, format, dateLabel, max }: BarCh
               />
             );
           })}
+          {line && <path className="chart-line" d={linePath(linePoints)} />}
           <line className="chart-axis" x1={LEFT} x2={width} y1={HEIGHT + 0.5} y2={HEIGHT + 0.5} />
           {labelIdx.map((i, n) => (
             <text
@@ -156,11 +183,16 @@ export function BarChart({ buckets, unit, title, format, dateLabel, max }: BarCh
             }}
           >
             <strong>{shown.value === null ? '–' : format(shown.value)}</strong>
+            {avg(active!) !== null && lineLabel && (
+              <span className="small">
+                {lineLabel}: {format(avg(active!)!)}
+              </span>
+            )}
             <span className="small muted">{dateLabel(shown)}</span>
           </div>
         )}
         <span className="sr-only" aria-live="polite">
-          {shown ? describe(shown) : ''}
+          {shown ? describe(shown, active!) : ''}
         </span>
       </div>
       <details className="chart-table">
@@ -171,15 +203,17 @@ export function BarChart({ buckets, unit, title, format, dateLabel, max }: BarCh
           </caption>
           <thead>
             <tr>
-              <th scope="col">{unit === 'week' ? 'Week' : 'Day'}</th>
+              <th scope="col">{unit === 'week' ? 'Week' : unit === 'month' ? 'Month' : 'Day'}</th>
               <th scope="col">Value</th>
+              {line && lineLabel && <th scope="col">{lineLabel[0]!.toUpperCase() + lineLabel.slice(1)}</th>}
             </tr>
           </thead>
           <tbody>
-            {buckets.map((b) => (
+            {buckets.map((b, i) => (
               <tr key={b.from}>
                 <th scope="row">{dateLabel(b)}</th>
                 <td>{b.value === null ? '–' : format(b.value)}</td>
+                {line && lineLabel && <td>{avg(i) === null ? '–' : format(avg(i)!)}</td>}
               </tr>
             ))}
           </tbody>

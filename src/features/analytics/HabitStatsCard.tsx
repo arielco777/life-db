@@ -1,12 +1,12 @@
 import { Link } from 'react-router-dom';
 import { BarChart } from './BarChart';
+import { habitChart } from './habitChart';
 import type { Period } from './period';
 import { statRows } from './statRows';
-import { formatDate } from '@/domain/services/dateFormat';
-import { formatDuration, formatNumber } from '@/domain/services/format';
-import { chartSeries, type Bucket } from '@/domain/services/series';
+import { TrendChip } from './TrendChip';
 import { computeStats } from '@/domain/services/stats';
 import type { ValuesByDate } from '@/domain/services/targets';
+import type { Trend } from '@/domain/services/trends';
 import type { Habit, ISODate } from '@/domain/types';
 import { useSettings } from '@/features/settings/hooks';
 
@@ -14,29 +14,16 @@ interface HabitStatsCardProps {
   habit: Habit;
   period: Period;
   periodName: string;
-  previous: Period;
+  /** Null for All time, which has no previous period (ANL-2, ANL-6). */
+  previous: Period | null;
   previousName: string;
+  /** The habit's trend (TRND-3), shown in the header with a link to its history. */
+  trend?: Trend;
   /** The habit's values; must cover both periods. */
   values: ValuesByDate;
   today: ISODate;
   /** Link the habit's name to its page (off on the habit page itself). */
   linkName?: boolean;
-}
-
-/** How a chart value reads, by habit type. */
-function valueFormat(habit: Habit, unit: 'day' | 'week') {
-  switch (habit.type) {
-    case 'boolean':
-      return unit === 'day'
-        ? (v: number) => (v ? 'Done' : 'Not done')
-        : (v: number) => `${formatNumber(v)} done`;
-    case 'duration':
-      return (v: number) => formatDuration(v);
-    case 'rating':
-      return (v: number) => formatNumber(v, 1);
-    case 'number':
-      return (v: number) => (habit.unit ? `${formatNumber(v, 1)} ${habit.unit}` : formatNumber(v, 1));
-  }
 }
 
 /**
@@ -49,6 +36,7 @@ export function HabitStatsCard({
   periodName,
   previous,
   previousName,
+  trend,
   values,
   today,
   linkName = true,
@@ -56,18 +44,8 @@ export function HabitStatsCard({
   const { week_start, date_format } = useSettings();
   const opts = { weekStart: week_start, today };
   const now = statRows(habit, computeStats(habit, values, period.range, opts));
-  const before = statRows(habit, computeStats(habit, values, previous.range, opts));
-  const series = chartSeries(habit, values, period.range, opts);
-  const short = (d: ISODate) => formatDate(d, date_format, false);
-  const dateLabel = (b: Bucket) => (b.from === b.to ? short(b.from) : `${short(b.from)} – ${short(b.to)}`);
-  const max =
-    habit.type === 'boolean'
-      ? series.unit === 'day'
-        ? 1
-        : 7
-      : habit.type === 'rating'
-        ? (habit.ratingScale?.max ?? 10)
-        : undefined;
+  const before = previous && statRows(habit, computeStats(habit, values, previous.range, opts));
+  const chart = habitChart(habit, values, period.range, { ...opts, dateFormat: date_format });
 
   return (
     <article className="card stack-sm habit-stats" aria-labelledby={`stats-${habit.id}`}>
@@ -76,6 +54,7 @@ export function HabitStatsCard({
         {/* On the habit page the heading already says so. */}
         {linkName && habit.archivedAt && <span className="badge">Archived</span>}
       </h3>
+      {trend && <TrendChip habit={habit} trend={trend} />}
       <table className="stats-table" aria-label={`${habit.name} stats`}>
         <thead>
           <tr>
@@ -84,7 +63,7 @@ export function HabitStatsCard({
             </th>
             <th scope="col">{periodName}</th>
             <th scope="col" className="muted">
-              {previousName}
+              {previous ? previousName : <span aria-label="No earlier period">—</span>}
             </th>
           </tr>
         </thead>
@@ -93,19 +72,19 @@ export function HabitStatsCard({
             <tr key={r.key}>
               <th scope="row">{r.label}</th>
               <td>{r.value}</td>
-              <td className="muted">{r.comparable ? before[i]!.value : '–'}</td>
+              <td className="muted">{!before ? '—' : r.comparable ? before[i]!.value : '–'}</td>
             </tr>
           ))}
         </tbody>
       </table>
-      <BarChart
-        buckets={series.buckets}
-        unit={series.unit}
-        title={`${habit.name}, ${periodName}`}
-        format={valueFormat(habit, series.unit)}
-        dateLabel={dateLabel}
-        max={max}
-      />
+      <BarChart {...chart} title={`${habit.name}, ${periodName}`} />
+      {linkName && (
+        <p className="small habit-stats-history">
+          <Link to={`/habits/${habit.id}#history`} aria-label={`${habit.name}: history`}>
+            History →
+          </Link>
+        </p>
+      )}
     </article>
   );
 }
