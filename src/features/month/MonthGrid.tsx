@@ -15,7 +15,13 @@ import { dayLong, monthTitle, weekdayShort } from './labels';
 import { summaryLines } from './summary';
 import { eachDay, monthRange, weekdayOf } from '@/domain/services/dates';
 import { formatDuration, formatValue, parseDuration } from '@/domain/services/format';
-import { isActiveOn, isRestDay, isScheduled, restDaysLogged } from '@/domain/services/schedule';
+import {
+  isLoggableOn,
+  isRestDay,
+  isScheduled,
+  restDaysLogged,
+  withYesterday,
+} from '@/domain/services/schedule';
 import { computeStats } from '@/domain/services/stats';
 import { evaluateTarget, type TargetStatus, type ValuesByDate } from '@/domain/services/targets';
 import type { Habit, ISODate, ISOMonth } from '@/domain/types';
@@ -216,10 +222,10 @@ export function MonthGrid({ ym, habits, valuesByHabit, today, eventDays }: GridP
                         row={row}
                         col={col}
                         value={value}
-                        active={isActiveOn(h, d)}
+                        active={isLoggableOn(h, d, today)}
                         future={d > today}
-                        scheduled={isScheduled(h, d)}
-                        rest={isRestDay(h, d)}
+                        scheduled={isScheduled(withYesterday(h, today), d)}
+                        rest={isRestDay(withYesterday(h, today), d)}
                         dayTarget={
                           value !== undefined && h.target?.period === 'day'
                             ? evaluateTarget(h, values, d, week_start)?.status

@@ -1,15 +1,7 @@
-import { Link } from 'react-router-dom';
-import type { SearchHit, SearchResults as Results, TagHit } from '@/domain/repositories';
+import type { SearchHit, SearchResults as Results, SearchType, TagHit } from '@/domain/repositories';
 import { snippetParts } from '@/domain/services/searchQuery';
 import { STATUS_LABELS } from '@/features/goals/describe';
 import { useFormatDate } from '@/features/settings/hooks';
-
-export const GROUPS: { type: SearchHit['type']; label: string }[] = [
-  { type: 'journal_entry', label: 'Journal' },
-  { type: 'habit', label: 'Habits' },
-  { type: 'goal', label: 'Goals' },
-  { type: 'life_event', label: 'Events' },
-];
 
 /** Where a result opens (SRCH-2). */
 export const hitPath = (h: Pick<SearchHit, 'type' | 'id'>): string =>
@@ -55,58 +47,70 @@ export function useHitDetails() {
       .join(' · ');
 }
 
-/** Results grouped by type (SRCH-2): journal, habits, goals, events, then tags. */
-export function SearchResultList({ results }: { results: Results }) {
+/** The groups the results popover lists, in order (SRCH-2): records, then tags. */
+export const ALL_GROUPS: { type: SearchType; label: string; noun: string }[] = [
+  { type: 'journal_entry', label: 'Journal', noun: 'journal entries' },
+  { type: 'habit', label: 'Habits', noun: 'habits' },
+  { type: 'goal', label: 'Goals', noun: 'goals' },
+  { type: 'life_event', label: 'Events', noun: 'events' },
+  { type: 'tag', label: 'Tags', noun: 'tags' },
+];
+
+export interface ResultItem {
+  key: string;
+  path: string;
+  title: string;
+  details?: string;
+  snippet?: string;
+}
+export interface ResultGroup {
+  type: SearchType;
+  label: string;
+  noun: string;
+  items: ResultItem[];
+  /** How many match in all (the group's count). */
+  total: number;
+}
+
+/**
+ * The results as groups of at most `pages[type] × size` items (SRCH-7, SRCH-9). Text search
+ * pages what it already has; browsing appends the later pages it fetched (`more`).
+ */
+export function useResultGroups(
+  data: Results | undefined,
+  more: Partial<Record<SearchType, Results[]>>,
+  pages: Partial<Record<SearchType, number>>,
+  size: number,
+): ResultGroup[] {
   const title = useHitTitle();
   const details = useHitDetails();
-  return (
-    <div className="stack search-results">
-      {GROUPS.map(({ type, label }) => {
-        const hits = results.hits.filter((h) => h.type === type);
-        if (hits.length === 0) return null;
-        return (
-          <section key={type} className="stack-sm" aria-labelledby={`results-${type}`}>
-            <h2 id={`results-${type}`}>
-              {label} <span className="muted">({hits.length})</span>
-            </h2>
-            <ul className="plain list" aria-label={label}>
-              {hits.map((h) => {
-                const d = details(h);
-                return (
-                  <li key={h.id} className="list-row">
-                    <Link to={hitPath(h)} className="grow stack-xs search-hit">
-                      <span className="habit-name">{title(h)}</span>
-                      {d && <span className="small muted">{d}</span>}
-                      <span className="small">
-                        <Snippet text={h.snippet} />
-                      </span>
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        );
-      })}
-      {results.tags.length > 0 && (
-        <section className="stack-sm" aria-labelledby="results-tags">
-          <h2 id="results-tags">
-            Tags <span className="muted">({results.tags.length})</span>
-          </h2>
-          <ul className="plain list" aria-label="Tags">
-            {results.tags.map((t) => (
-              <li key={t.id} className="list-row">
-                <Link to={tagPath(t)} className="grow">
-                  #{t.name}
-                </Link>
-                <span className="small muted">
-                  {t.count} {t.count === 1 ? 'record' : 'records'}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-    </div>
-  );
+  if (!data) return [];
+  const browsing = !!data.counts;
+  return ALL_GROUPS.flatMap(({ type, label, noun }) => {
+    const pagesOf = [data, ...(more[type] ?? [])];
+    const items: ResultItem[] =
+      type === 'tag'
+        ? pagesOf.flatMap((r) =>
+            r.tags.map((t) => ({
+              key: `tag:${t.id}`,
+              path: tagPath(t),
+              title: `#${t.name}`,
+              details: `${t.count} ${t.count === 1 ? 'record' : 'records'}`,
+            })),
+          )
+        : pagesOf.flatMap((r) =>
+            r.hits
+              .filter((h) => h.type === type)
+              .map((h) => ({
+                key: `${type}:${h.id}`,
+                path: hitPath(h),
+                title: title(h),
+                details: details(h) || undefined,
+                snippet: h.snippet || undefined,
+              })),
+          );
+    const total = browsing ? (data.counts![type] ?? items.length) : items.length;
+    const shown = browsing ? items : items.slice(0, (pages[type] ?? 1) * size);
+    return total > 0 && shown.length > 0 ? [{ type, label, noun, items: shown, total }] : [];
+  });
 }

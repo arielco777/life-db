@@ -6,6 +6,7 @@ import { useDay } from './useDay';
 import { markInteractive } from '@/app/startup';
 import { isISODate } from '@/domain/services/clock';
 import { addDays, diffDays } from '@/domain/services/dates';
+import { withYesterday } from '@/domain/services/schedule';
 import type { ValuesByDate } from '@/domain/services/targets';
 import type { Habit, ISODate } from '@/domain/types';
 import { useCategories } from '@/features/categories/hooks';
@@ -244,9 +245,11 @@ function DayHabitRow({
   readOnly?: boolean;
 }) {
   const { week_start } = useSettings();
+  const today = useToday();
   const { data: categories = [] } = useCategories();
   const category = categories.find((c) => c.id === habit.categoryId);
-  const status = rowStatus(habit, values, date, week_start);
+  // Yesterday counts as scheduled for a habit that starts today (ENT-6).
+  const status = rowStatus(withYesterday(habit, today), values, date, week_start);
 
   return (
     <li className={`list-row day-habit${status.scheduled ? '' : ' unscheduled'}`}>

@@ -104,13 +104,16 @@ describe('Duties in the daily view and the menu (tasks 22.1, 22.2)', () => {
 
 describe('Duties in Analytics (task 22.3, DUTY-13)', () => {
   it('is hidden without duties', async () => {
-    await open('/analytics');
-    await screen.findByRole('heading', { name: 'Habits' });
-    expect(screen.queryByRole('heading', { name: 'Duties' })).toBeNull();
+    await open('/analytics?tab=duties');
+    // No Duties tab; a link to it falls back to Overview.
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true'),
+    );
+    expect(screen.queryByRole('tab', { name: 'Duties' })).toBeNull();
   });
 
   it('counts on time, late and missed for the period and the previous one, per weekday', async () => {
-    await open('/analytics?period=month', async (r) => {
+    await open('/analytics?period=month&tab=duties', async (r) => {
       const [bath, kitchen] = await r.duties.saveDay(
         'sat',
         [{ title: 'Bathroom' }, { title: 'Kitchen' }],

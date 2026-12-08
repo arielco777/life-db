@@ -694,13 +694,22 @@ Navigation
 └── Drawer menu on narrow windows (docs/v1.7)
         │
         ▼
-V2.0
+V2.0 · released 1.2.0 (2026-12-08)
 Advanced Analytics: long-term statistics and trends
 │
 ├── All-time period, monthly charts
 ├── Habit history: year by year, best and worst months, records
 ├── Trends: rolling averages, up / down / steady
 └── What changed (docs/v2.0)
+        │
+        ▼
+V2.0.1
+Polish
+│
+├── Consistent fonts, spacing and focus; page fixes
+├── Search in the navigation, browse by filters
+├── Grouped navigation
+└── Analytics tabs (docs/v2.0.1)
         │
         ▼
 V2.1

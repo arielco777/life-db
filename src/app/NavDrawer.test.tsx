@@ -118,13 +118,16 @@ describe('navigation drawer on narrow windows (task 25.5)', () => {
     await waitFor(() => expect(menu()).toHaveAccessibleName('Menu, 1 duty left'));
   });
 
-  it('Ctrl/Cmd+K closes the drawer before opening search (NAV-8)', async () => {
+  it('Ctrl/Cmd+K opens the drawer on its search box, or focuses it when open (NAV-8, SRCH-6)', async () => {
     windowWidth(true);
     const { user } = await open('/journal');
-    await user.click(menu());
     await user.keyboard('{Control>}k{/Control}');
-    expect(await screen.findByRole('dialog', { name: 'Search' })).toBeInTheDocument();
-    expect(menu()).toHaveAttribute('aria-expanded', 'false');
+    expect(menu()).toHaveAttribute('aria-expanded', 'true');
+    expect(within(drawer()).getByRole('combobox', { name: 'Search' })).toHaveFocus();
+    within(drawer()).getByRole('link', { name: 'Goals' }).focus();
+    await user.keyboard('{Control>}k{/Control}');
+    expect(menu()).toHaveAttribute('aria-expanded', 'true');
+    expect(within(drawer()).getByRole('combobox', { name: 'Search' })).toHaveFocus();
   });
 
   it('growing the window past 767 px swaps the drawer for the sidebar, closed (NAV-5)', async () => {

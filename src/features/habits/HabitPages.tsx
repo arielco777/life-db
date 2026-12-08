@@ -15,6 +15,7 @@ import { useHabitGoals } from '@/features/goals/hooks';
 import { useSettings, useToday } from '@/features/settings/hooks';
 import { useTags } from '@/features/tags/hooks';
 import { ConfirmDialog } from '@/ui/ConfirmDialog';
+import { BackLink } from '@/ui/BackLink';
 
 /** /habits/* (design §6.3). */
 export function HabitRoutes() {
@@ -35,9 +36,7 @@ function NewHabitPage() {
   const { create } = useHabitActions();
   return (
     <section className="stack">
-      <Link to="/habits" className="small">
-        ← Habits
-      </Link>
+      <BackLink to="/habits">Habits</BackLink>
       <h1 className="page-title">New habit</h1>
       <HabitForm
         initial={draftFrom(undefined, today)}
@@ -77,9 +76,7 @@ function EditHabitPage() {
   if (!habit) return <Missing />;
   return (
     <section className="stack">
-      <Link to={`/habits/${id}`} className="small">
-        ← {habit.name}
-      </Link>
+      <BackLink to={`/habits/${id}`}>{habit.name}</BackLink>
       <h1 className="page-title">Edit habit</h1>
       <HabitForm
         initial={draftFrom(habit, today)}
@@ -102,7 +99,7 @@ function Missing() {
   return (
     <section className="stack">
       <p className="muted">This habit doesn't exist or was deleted.</p>
-      <Link to="/habits">← Habits</Link>
+      <BackLink to="/habits">Habits</BackLink>
     </section>
   );
 }
@@ -142,9 +139,7 @@ function HabitDetail({ habit }: { habit: Habit }) {
 
   return (
     <section className="stack">
-      <Link to="/habits" className="small">
-        ← Habits
-      </Link>
+      <BackLink to="/habits">Habits</BackLink>
       <header className="page-header">
         <h1 className="page-title">
           {habit.name}

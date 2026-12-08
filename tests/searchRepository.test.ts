@@ -164,3 +164,83 @@ describe('search (SRCH)', () => {
     expect((await repos.search.search('100')).tags.map((t) => t.name)).toEqual(['100%', '1000']);
   });
 });
+
+describe('browse: filters without text (SRCH-9, task 33.2)', () => {
+  const key = (h: { type: string; id: string }) => `${h.type}:${h.id}`;
+
+  it('nothing typed and no filter: nothing, without a query', async () => {
+    const { repos } = await setup();
+    await seed(repos);
+    expect(await repos.search.search('')).toEqual({ hits: [], tags: [] });
+    expect(await repos.search.search('   ', {})).toEqual({ hits: [], tags: [] });
+  });
+
+  it('a category alone lists its habits, goals, journal entries and events, newest first', async () => {
+    const { repos } = await setup();
+    const s = await seed(repos);
+    const learning = await repos.journal.create({
+      entryDate: '2026-03-01',
+      body: 'Grammar\nsecond line',
+      categoryId: DEFAULT_CATEGORY_IDS.learning,
+    });
+    const r = await repos.search.search('', { categoryId: DEFAULT_CATEGORY_IDS.learning });
+    expect(r.hits.map(key)).toEqual([
+      `journal_entry:${learning.id}`,
+      `habit:${s.habit.id}`,
+      `goal:${s.goal.id}`,
+    ]);
+    expect(r.tags).toEqual([]); // tags have no category
+    expect(r.counts).toEqual({ journal_entry: 1, habit: 1, goal: 1, life_event: 0 });
+    // No snippet to highlight: the first line of the text.
+    expect(r.hits[0]!.snippet).toBe('Grammar');
+    expect(r.hits[1]).toMatchObject({ title: 'Study French', snippet: 'Duolingo or a podcast' });
+  });
+
+  it('by date range, by tag, by type, and filters together', async () => {
+    const { repos } = await setup();
+    const s = await seed(repos);
+    const summer = await repos.search.search('', { from: '2026-07-01', to: '2026-08-31' });
+    expect(summer.hits.map(key)).toEqual([
+      `journal_entry:${s.recent.id}`,
+      `habit:${s.habit.id}`,
+      `goal:${s.goal.id}`,
+      `life_event:${s.event.id}`,
+    ]);
+    const travel = await repos.search.search('', { tagId: s.travel.id });
+    expect(travel.hits.map(key)).toEqual([`journal_entry:${s.old.id}`, `life_event:${s.event.id}`]);
+    const both = await repos.search.search('', { tagId: s.travel.id, from: '2026-01-01' });
+    expect(both.hits.map(key)).toEqual([`life_event:${s.event.id}`]);
+    // A type alone lists that type; tags are listed when asked for and nothing excludes them.
+    const tagsOnly = await repos.search.search('', { types: ['tag'] });
+    expect(tagsOnly.hits).toEqual([]);
+    expect(tagsOnly.tags.map((t) => t.name)).toEqual(['french', 'frenzy', 'travel']);
+    expect(tagsOnly.counts).toEqual({ tag: 3 });
+    // With a date or category, tags are left out.
+    expect((await repos.search.search('', { types: ['tag'], from: '2026-01-01' })).tags).toEqual([]);
+  });
+
+  it('pages each type on its own (Show more)', async () => {
+    const { repos } = await setup();
+    for (let d = 1; d <= 25; d++)
+      await repos.journal.create({ entryDate: `2026-05-${String(d).padStart(2, '0')}`, body: `Day ${d}` });
+    const first = await repos.search.search('', { types: ['journal_entry'] }, 20);
+    expect(first.hits).toHaveLength(20);
+    expect(first.hits[0]!.date).toBe('2026-05-25');
+    expect(first.counts).toEqual({ journal_entry: 25 });
+    const next = await repos.search.search('', { types: ['journal_entry'] }, 20, { journal_entry: 20 });
+    expect(next.hits.map((h) => h.date)).toEqual([
+      '2026-05-05',
+      '2026-05-04',
+      '2026-05-03',
+      '2026-05-02',
+      '2026-05-01',
+    ]);
+  });
+
+  it('typing narrows the browsed records, ranked as text search (SRCH-10)', async () => {
+    const { repos } = await setup();
+    const s = await seed(repos);
+    const r = await repos.search.search('lyon', { tagId: s.travel.id });
+    expect(r.hits.map(key)).toEqual([`life_event:${s.event.id}`]);
+  });
+});

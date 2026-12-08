@@ -51,7 +51,7 @@ V2.0 ships as **app version 1.2.0** through the updater (V2 is split into V2.0�
 
 ## Phase 30 — V2.0 release
 
-- [ ] 30.1 Version 1.2.0 and `RELEASE_NOTES.md` in the dev PR; the merge to `main` releases it (`docs/RELEASING.md`). [DIST-2]
+- [x] 30.1 Version 1.2.0 and `RELEASE_NOTES.md` in the dev PR; the merge to `main` releases it (`docs/RELEASING.md`). [DIST-2] *(Published 2026-12-08 as v1.2.0 by the automatic release workflow on the merge of #94.)*
 
 **✅ Done when:** 1.2.0 is published.
 

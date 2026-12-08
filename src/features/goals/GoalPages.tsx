@@ -16,6 +16,7 @@ import { parseNumber } from '@/features/habits/inputs/NumberInput';
 import { useFormatDate } from '@/features/settings/hooks';
 import { useTags } from '@/features/tags/hooks';
 import { ConfirmDialog } from '@/ui/ConfirmDialog';
+import { BackLink } from '@/ui/BackLink';
 
 /** /goals/* (design §6.4). */
 export function GoalRoutes() {
@@ -35,9 +36,7 @@ function NewGoalPage() {
   const { create } = useGoalActions();
   return (
     <section className="stack">
-      <Link to="/goals" className="small">
-        ← Goals
-      </Link>
+      <BackLink to="/goals">Goals</BackLink>
       <h1 className="page-title">New goal</h1>
       <GoalForm
         initial={draftFrom()}
@@ -76,9 +75,7 @@ function EditGoalPage() {
   if (!goal) return <Missing />;
   return (
     <section className="stack">
-      <Link to={`/goals/${id}`} className="small">
-        ← {goal.title}
-      </Link>
+      <BackLink to={`/goals/${id}`}>{goal.title}</BackLink>
       <h1 className="page-title">Edit goal</h1>
       <GoalForm
         initial={draftFrom(goal)}
@@ -97,7 +94,7 @@ function Missing() {
   return (
     <section className="stack">
       <p className="muted">This goal doesn't exist or was deleted.</p>
-      <Link to="/goals">← Goals</Link>
+      <BackLink to="/goals">Goals</BackLink>
     </section>
   );
 }
@@ -123,9 +120,7 @@ function GoalDetail({ goal }: { goal: Goal }) {
 
   return (
     <section className="stack">
-      <Link to="/goals" className="small">
-        ← Goals
-      </Link>
+      <BackLink to="/goals">Goals</BackLink>
       <header className="page-header">
         <h1 className="page-title">{goal.title}</h1>
         <Link to="edit" className="button secondary">
