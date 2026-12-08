@@ -56,3 +56,38 @@ it('the two dark blocks (system and chosen) define the same colours', () => {
   // Every colour the light theme sets is overridden for dark.
   expect(Object.keys(darkExplicit).sort()).toEqual(Object.keys(light).sort());
 });
+
+/**
+ * NFR-26: fonts, sizes, spacing and focus come from the role tokens, so UI-2..4 stay true as
+ * pages are added. Checked on `app.css`, comments stripped.
+ */
+describe('app.css uses the role tokens (NFR-26)', () => {
+  const app = readFileSync(fileURLToPath(new URL('./app.css', import.meta.url)), 'utf8').replace(
+    /\/\*[\s\S]*?\*\//g,
+    '',
+  );
+  const values = (prop: string) =>
+    [...app.matchAll(new RegExp(`(?<![\\w-])${prop}:\\s*([^;]+);`, 'g'))].map((m) => m[1]!.trim());
+
+  it('declares no font family; only the code face is set on its own', () => {
+    expect(values('font-family').filter((v) => v !== 'var(--font-mono)')).toEqual([]);
+  });
+
+  it('sets fonts only through a type role (UI-2)', () => {
+    expect(values('font').filter((v) => v !== 'inherit' && !/^var\(--[\w-]+\)$/.test(v))).toEqual([]);
+  });
+
+  it('draws no outlines: focus is a border or a hugging ring (UI-4)', () => {
+    expect(values('outline').filter((v) => v !== 'none')).toEqual([]);
+  });
+
+  it('every role it uses is defined in tokens.css', () => {
+    const used = new Set(
+      [...app.matchAll(/var\(--((?:title|label|meta|body|chart-text|gap|focus|radius)[\w-]*)\)/g)].map(
+        (m) => m[1]!,
+      ),
+    );
+    const defined = new Set([...css.matchAll(/--([\w-]+):/g)].map((m) => m[1]!));
+    expect([...used].filter((name) => !defined.has(name))).toEqual([]);
+  });
+});

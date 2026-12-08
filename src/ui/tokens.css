@@ -37,6 +37,26 @@
   /* One height for text fields, selects and segmented controls, so rows of controls line up. */
   --control-h: 40px;
 
+  /* Roles (V2.0.1, NFR-26). Components use these, never raw fonts, sizes or focus styles. */
+  /* Type roles (UI-2): one style per kind of text. */
+  --body: 400 15px/1.5 var(--font-body);
+  --title-1: 600 28px/1.2 var(--font-display); /* page title */
+  --title-2: 600 20px/1.25 var(--font-display); /* section title */
+  --title-3: 600 16px/1.3 var(--font-display); /* card / dialog title */
+  --label: 600 13px/1.4 var(--font-body); /* every label, legend, th, stat name */
+  --meta: 400 13px/1.4 var(--font-body); /* small muted text */
+  --chart-text: 400 11px/1 var(--font-body); /* chart axis ticks */
+  /* Spacing roles (UI-3). */
+  --gap-label: var(--space-1); /* label → field */
+  --gap-field: var(--space-4); /* field → field */
+  --gap-title: var(--space-6); /* page title → content */
+  --gap-section: var(--space-3); /* section title → content; parts of a section */
+  /* Focus (UI-4): a border on fields, a ring hugging everything else. */
+  --focus-border: var(--focus);
+  --focus-ring: 0 0 0 2px var(--focus);
+  --focus-ring-inset: inset 0 0 0 2px var(--focus);
+  --radius-menu: var(--radius);
+
   color-scheme: light;
 }
 

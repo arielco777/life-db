@@ -20,10 +20,10 @@ V2.0.1 ships as **app version 1.2.1** through the updater, a patch on 1.2.0. The
 
 ## Phase 31 — Look and feel
 
-- [ ] 31.1 Type, spacing, focus and menu-radius role tokens in `tokens.css`. `tokens.test.ts` rejects raw `font-family` and outline focus rules in `app.css`. [NFR-26]
-- [ ] 31.2 Audit `app.css`: every title on a `--title-*` role, every label on `--label`, every title→content and label→field gap on the spacing roles. [UI-2, UI-3]
-- [ ] 31.3 Focus: outlines removed; border focus on fields; a hugging ring on buttons, links, checkboxes, tabs, segmented controls and charts, on keyboard focus only. [UI-4, NFR-7]
-- [ ] 31.4 Dropdowns: `appearance: none` selects with a themed chevron; rounded menus and popovers. [UI-1]
+- [x] 31.1 Type, spacing, focus and menu-radius role tokens in `tokens.css`. `tokens.test.ts` rejects raw `font-family` and outline focus rules in `app.css`. [NFR-26]
+- [x] 31.2 Audit `app.css`: every title on a `--title-*` role, every label on `--label`, every title→content and label→field gap on the spacing roles. [UI-2, UI-3]
+- [x] 31.3 Focus: outlines removed; border focus on fields; a hugging ring on buttons, links, checkboxes, tabs, segmented controls and charts, on keyboard focus only. [UI-4, NFR-7]
+- [x] 31.4 Dropdowns: `appearance: none` selects with a themed chevron; rounded menus and popovers. [UI-1]
 
 **✅ Done when:** on Windows, macOS and Linux, no label differs from another in font, size or weight, focus shows as a border or a hugging ring, and selects have rounded corners.
 
