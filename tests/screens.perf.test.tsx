@@ -20,6 +20,9 @@ const BUDGET = {
   analyticsV2: 300,
   allTime: 500,
   history: 200,
+  connections: 500,
+  connectionsAll: 1500,
+  compare: 100,
 };
 /**
  * Shared CI runners are slower and noisier than a desktop, and these tests run React's
@@ -231,5 +234,42 @@ describe('screen performance on a multi-year dataset (NFR-1, task 9.6)', () => {
     );
     console.info(`habit page with history: ${ms.toFixed(0)} ms`);
     expect(ms).toBeLessThan(BUDGET.history * SLACK);
+  }, 120_000);
+
+  // NFR-27 (V2.1): Connections' strongest list in < 500 ms for 90 days and < 1.5 s for All
+  // time, and a Compare result in < 100 ms after a choice changes.
+  it(`Connections: 90 days < ${BUDGET.connections} ms, All time < ${BUDGET.connectionsAll} ms, Compare < ${BUDGET.compare} ms`, async () => {
+    const app = await openSeeded('/day/2026-08-13');
+    await waitFor(() => expect(screen.getAllByRole('checkbox').length).toBeGreaterThan(0), SLOW);
+    await app.user.click(screen.getByRole('link', { name: 'Analytics' }));
+    await screen.findByRole('tab', { name: 'Connections' }, SLOW);
+    const list = () => screen.getByRole('region', { name: 'Strongest connections' });
+    const ready = () => expect(within(list()).queryByText('Looking for connections…')).toBeNull();
+
+    const recent = await timeUntil(
+      () => app.user.click(screen.getByRole('tab', { name: 'Connections' })),
+      ready,
+    );
+    const all = await timeUntil(() => app.user.click(screen.getByRole('radio', { name: 'All time' })), ready);
+
+    // Compare: a habit against another, then a change of timing.
+    const section = screen.getByRole('region', { name: 'Compare' });
+    await app.user.selectOptions(within(section).getByLabelText('When'), 'Habit 1');
+    const lookAt = within(section).getByLabelText('Look at');
+    const compareMs = await timeUntil(
+      () => app.user.selectOptions(lookAt, 'Habit 2'),
+      () => expect(within(section).getAllByRole('definition')).toHaveLength(2),
+    );
+    const timing = await timeUntil(
+      () => app.user.selectOptions(within(section).getByLabelText('Timing'), 'Next day'),
+      () => expect(within(section).getByText(/^The day after/)).toBeInTheDocument(),
+    );
+    console.info(
+      `connections: 90 days ${recent.toFixed(0)} ms, all time ${all.toFixed(0)} ms, compare ${compareMs.toFixed(0)} ms, timing ${timing.toFixed(0)} ms`,
+    );
+    expect(recent).toBeLessThan(BUDGET.connections * SLACK);
+    expect(all).toBeLessThan(BUDGET.connectionsAll * SLACK);
+    expect(compareMs).toBeLessThan(BUDGET.compare * SLACK);
+    expect(timing).toBeLessThan(BUDGET.compare * SLACK);
   }, 120_000);
 });

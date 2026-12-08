@@ -2283,3 +2283,64 @@ button.tab.active {
 .analytics-category {
   max-width: 280px;
 }
+
+/* ───────── connections (CORR-6..9) ───────── */
+.connection-list li {
+  line-height: 1.5;
+}
+.compare-link {
+  white-space: nowrap;
+}
+.compare-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-field);
+}
+.compare-choices .field {
+  flex: 1 1 180px;
+  max-width: 280px;
+}
+/* Label · bar · value; the value is text, so the bars are only decoration (NFR-29). */
+.compare-bars {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  max-width: 560px;
+}
+.compare-bar-row {
+  display: grid;
+  grid-template-columns: 5rem 1fr;
+  align-items: center;
+  gap: var(--space-3);
+}
+.compare-bar-row dt {
+  font: var(--label);
+}
+.compare-bar-row dd {
+  display: grid;
+  grid-template-columns: minmax(80px, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+}
+.compare-bar {
+  width: 100%;
+  height: 12px;
+  display: block;
+}
+.compare-bar-track {
+  fill: var(--border);
+}
+.compare-bar-fill.with {
+  fill: var(--chart-series);
+}
+.compare-bar-fill.without {
+  fill: var(--ink-muted);
+}
+.compare-bar-value {
+  font: var(--meta);
+  white-space: nowrap;
+}
+.compare-verdict {
+  margin: 0;
+}
