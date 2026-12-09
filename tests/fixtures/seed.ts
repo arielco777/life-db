@@ -9,7 +9,10 @@ export interface SeedOptions {
   habits?: number;
   journalEntries?: number;
   goals?: number;
-  /** Numeric goals, added after the others, with weekly progress history (NFR-30). */
+  /**
+   * Numeric goals, added after the others, with weekly progress history. Only the goal pace
+   * measurements use them (NFR-30); NFR-1's dataset has none.
+   */
   goalsWithHistory?: number;
   /** Years of history each of those has. */
   goalHistoryYears?: number;
@@ -45,8 +48,8 @@ const WORDS =
 /**
  * Inserts a multi-year synthetic dataset straight through SQL (fast), for NFR-1 performance checks.
  * Default: 5 years × 30 habits (~55k entries), 3,000 journal entries, 60 goals (5 milestones,
- * 2 linked habits and 3 months each) and 300 life events. Then (V2.2, NFR-30) 50 active numeric
- * goals with 3 years of weekly progress history and 2 linked habits each.
+ * 2 linked habits and 3 months each) and 300 life events. `goalsWithHistory` adds active numeric
+ * goals with `goalHistoryYears` of weekly progress history and 2 linked habits each (V2.2, NFR-30).
  */
 export async function seedLargeDataset(db: SqlDriver, opts: SeedOptions = {}) {
   const {
@@ -54,7 +57,7 @@ export async function seedLargeDataset(db: SqlDriver, opts: SeedOptions = {}) {
     habits = 30,
     journalEntries = 3000,
     goals = 60,
-    goalsWithHistory = 50,
+    goalsWithHistory = 0,
     goalHistoryYears = 3,
     lifeEvents = 300,
     endDate = '2026-08-31',
