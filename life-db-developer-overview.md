@@ -728,6 +728,12 @@ Advanced Analytics: goals ↔ habits
 └── Linked habits' recent numbers on the goal page (docs/v2.2)
         │
         ▼
+V2.2.1
+Performance patch
+│
+└── Daily view goals section: 5 most relevant, show more; saves re-render only affected rows (docs/v2.2.1)
+        │
+        ▼
 V2.3
 Advanced Analytics: life timeline
 │
