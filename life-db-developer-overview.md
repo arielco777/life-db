@@ -722,7 +722,7 @@ Advanced Analytics: correlations
 └── Connections tab: strongest connections, Compare (docs/v2.1)
         │
         ▼
-V2.2
+V2.2 · released 1.2.3 (2026-12-08)
 Advanced Analytics: goals ↔ habits
 │
 ├── Goal progress history (export format 3)
