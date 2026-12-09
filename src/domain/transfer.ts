@@ -3,14 +3,15 @@ import { isoDate, isoMonth } from './schemas';
 import type { Settings } from './types';
 
 /**
- * The Life DB export file, format 2 (V1.5 design §2.1, EXP-1; duties added in V1.6, DUTY-14). It mirrors the tables, one
+ * The Life DB export file, format 3 (V1.5 design §2.1, EXP-1; duties added in V1.6, DUTY-14;
+ * goal progress history in V2.2, GOAL-8). It mirrors the tables, one
  * array per table with columns in camelCase, so it is lossless and import is plain inserts.
  * Defined once here: export output is typed by it and import parses with it.
  *
  * Deleted rows are **tombstones**: id, timestamps and their reference columns (required
  * foreign keys and natural-ID parts), never names, text, values or notes.
  */
-export const EXPORT_FORMAT = 2;
+export const EXPORT_FORMAT = 3;
 export const EXPORT_APP = 'life-db';
 
 const timestamp = z
@@ -150,6 +151,12 @@ export const EXPORT_TABLES = {
     refs: ['goalId', 'month'],
     booleans: [],
   }),
+  goalProgress: spec({
+    sql: 'goal_progress',
+    columns: { goalId: id, mode: z.enum(['numeric', 'manual']), date: isoDate, value: num },
+    refs: ['goalId', 'mode', 'date'],
+    booleans: [],
+  }),
   journalEntries: spec({
     sql: 'journal_entries',
     columns: { entryDate: isoDate, title: nullable(text), body: text, categoryId: nullable(id) },
@@ -203,6 +210,7 @@ const S = {
   goalMilestones: rowSchemas(EXPORT_TABLES.goalMilestones),
   goalHabits: rowSchemas(EXPORT_TABLES.goalHabits),
   goalMonths: rowSchemas(EXPORT_TABLES.goalMonths),
+  goalProgress: rowSchemas(EXPORT_TABLES.goalProgress),
   journalEntries: rowSchemas(EXPORT_TABLES.journalEntries),
   lifeEvents: rowSchemas(EXPORT_TABLES.lifeEvents),
   entityTags: rowSchemas(EXPORT_TABLES.entityTags),
@@ -251,6 +259,7 @@ export const exportFileSchema = z.object({
   goalMilestones: z.array(S.goalMilestones.row),
   goalHabits: z.array(S.goalHabits.row),
   goalMonths: z.array(S.goalMonths.row),
+  goalProgress: z.array(S.goalProgress.row),
   journalEntries: z.array(S.journalEntries.row),
   lifeEvents: z.array(S.lifeEvents.row),
   entityTags: z.array(S.entityTags.row),
@@ -265,6 +274,14 @@ export type ExportFile = z.infer<typeof exportFileSchema>;
  */
 export function upgradeFormat1To2(raw: Record<string, unknown>): Record<string, unknown> {
   return { ...raw, format: 2, duties: raw.duties ?? [], dutyChecks: raw.dutyChecks ?? [] };
+}
+
+/**
+ * Format 2 (V1.6) → 3 (V2.2): an empty `goalProgress`, so older files' goals use pace's
+ * straight-line fallback (V2.2 design §2.4, PACE-2).
+ */
+export function upgradeFormat2To3(raw: Record<string, unknown>): Record<string, unknown> {
+  return { ...raw, format: 3, goalProgress: raw.goalProgress ?? [] };
 }
 export type ExportRow<T extends ExportTable> = ExportFile[T][number];
 

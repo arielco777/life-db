@@ -19,9 +19,9 @@ V2.2 ships as **app version 1.2.3** through the updater. It has a data migration
 
 ## Phase 39 — Progress history
 
-- [ ] 39.1 Migration `0005_goal_progress.sql`: `goal_progress` table and index; `'goal_progress'` natural ID kind. `backfillGoalProgress` called from `boot.ts` after `migrate()`: one point per numeric or manual goal with an amount and no history, idempotent. Migration and backfill tests. [GOAL-8]
-- [ ] 39.2 `GoalProgressPoint` type; `GoalRepository` records points on `create` and `update` (logical date, one per day, no-op on same value, per mode), `progressHistory`, `progressHistoryFor`; `remove` soft-deletes points. Node-driver repository tests. [GOAL-8, GOAL-4, GOAL-7]
-- [ ] 39.3 Export format 3: `goalProgress` table spec and array, `upgradeFormat2To3`, the 1→2→3 chain in `importFile`. Round-trip, old-format and merge tests. [GOAL-8, EXP]
+- [x] 39.1 Migration `0005_goal_progress.sql`: `goal_progress` table and index; `'goal_progress'` natural ID kind. `backfillGoalProgress` called from `boot.ts` after `migrate()`: one point per numeric or manual goal with an amount and no history, idempotent. Migration and backfill tests. [GOAL-8]
+- [x] 39.2 `GoalProgressPoint` type; `GoalRepository` records points on `create` and `update` (logical date, one per day, no-op on same value, per mode), `progressHistory`, `progressHistoryFor`; `remove` soft-deletes points. Node-driver repository tests. [GOAL-8, GOAL-4, GOAL-7]
+- [x] 39.3 Export format 3: `goalProgress` table spec and array, `upgradeFormat2To3`, the 1→2→3 chain in `importFile`. Round-trip, old-format and merge tests. [GOAL-8, EXP]
 
 **✅ Done when:** editing a goal's current value on two days leaves two points, an export holds them, and a V1.6-era file still imports.
 

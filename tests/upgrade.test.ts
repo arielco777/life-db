@@ -46,8 +46,8 @@ function snapshot(db: ReturnType<typeof createNodeDriver>['db'], only?: string[]
 
 describe('upgrading a V1.0 database to V1.1 (task 15.2, DIST-3)', () => {
   it('leaves the migrations 1.0 shipped untouched', () => {
-    expect(LATEST_SCHEMA_VERSION).toBe(4);
-    expect(MIGRATIONS.map((m) => m.version)).toEqual([1, 2, 3, 4]);
+    expect(LATEST_SCHEMA_VERSION).toBe(5);
+    expect(MIGRATIONS.map((m) => m.version)).toEqual([1, 2, 3, 4, 5]);
     for (const m of UP_TO_V1_5) {
       // Files are read as UTF-8 text; hashing the same bytes git stores.
       const sha = createHash('sha256').update(m.sql, 'utf8').digest('hex');
@@ -144,7 +144,7 @@ describe('upgrading a V1.0 database to V1.1 (task 15.2, DIST-3)', () => {
 });
 
 describe('upgrading a V1.1/V1.5 database to V1.6 (tasks 19.1, 20.1, 24.1, DIST-3)', () => {
-  it('migrates a V1.5 database to schema 4 and changes none of its rows', async () => {
+  it('migrates a V1.5 database to the latest schema and changes none of its rows', async () => {
     const { driver, db, repos, clock } = await setup('2026-11-22T12:00:00', { migrations: UP_TO_V1_5 });
     const run = await repos.habits.create({ name: 'Run', type: 'duration', startDate: '2026-01-01' });
     await repos.entries.set(run.id, '2026-11-20', 30);
@@ -159,23 +159,25 @@ describe('upgrading a V1.1/V1.5 database to V1.6 (tasks 19.1, 20.1, 24.1, DIST-3
     ).map((t) => t.name);
     const before = snapshot(db, old);
     clock.advance(86_400_000);
-    // V1.6 adds the duties tables, with a backup first (NFR-3); nothing else changes.
+    // V1.6 adds the duties tables and V2.2 goal_progress, with a backup first (NFR-3); nothing
+    // else changes.
     const beforeMigrate = vi.fn();
-    expect(await migrate(driver, { clock, beforeMigrate })).toEqual({ from: 3, to: 4 });
-    expect(beforeMigrate).toHaveBeenCalledWith(3, 4);
+    expect(await migrate(driver, { clock, beforeMigrate })).toEqual({ from: 3, to: 5 });
+    expect(beforeMigrate).toHaveBeenCalledWith(3, 5);
     expect(snapshot(db, old)).toEqual({ ...before, schema_migrations: expect.any(Array) });
     expect(db.prepare('SELECT version FROM schema_migrations ORDER BY version').all()).toEqual([
       { version: 1 },
       { version: 2 },
       { version: 3 },
       { version: 4 },
+      { version: 5 },
     ]);
     expect(await repos.duties.list()).toEqual([]);
 
     // What reads the data since V1.5: an export (format 2, with empty duties), and the
     // preview of importing it.
     const file = parseExport(JSON.stringify(await repos.transfer.exportAll({ appVersion: '1.1.6' })));
-    expect(file).toMatchObject({ format: 2, schemaVersion: 4, duties: [], dutyChecks: [] });
+    expect(file).toMatchObject({ format: 3, schemaVersion: 5, duties: [], dutyChecks: [], goalProgress: [] });
     expect(file.goals.map((g) => 'title' in g && g.title)).toEqual(['Run a 10k']);
     const plan = await repos.transfer.plan(file, 'merge');
     for (const c of Object.values(plan.counts)) expect(c).toMatchObject({ add: 0, update: 0, remove: 0 });

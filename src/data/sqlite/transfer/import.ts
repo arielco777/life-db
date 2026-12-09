@@ -204,6 +204,8 @@ function tombstoneFill(table: ExportTable, r: Row): Record<string, unknown> {
       return { weekday: 'mon', title: '-', countsFrom: day };
     case 'dutyChecks':
       return { checkedOn: r.date };
+    case 'goalProgress':
+      return { value: 0 };
     default:
       return {};
   }

@@ -2,7 +2,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import { describeError } from './diagnostics';
 import { afterInteractive } from './startup';
 import type { SqlDriver } from '@/data/driver';
-import { createRepositories, DatabaseTooNewError, migrate } from '@/data/sqlite';
+import { backfillGoalProgress, createRepositories, DatabaseTooNewError, migrate } from '@/data/sqlite';
 import type { Migration } from '@/data/sqlite/migrate';
 import { dbStatus, tauriDriver, type DbStatus } from '@/data/tauriDriver';
 import type { Repositories } from '@/domain/repositories';
@@ -74,6 +74,14 @@ export async function boot(deps: BootDeps = tauriDeps): Promise<BootResult> {
         { kind: 'migration-failed', message: e instanceof Error ? e.message : String(e), backedUp },
         e,
       );
+    }
+
+    // GOAL-8: existing goals' first progress point. Idempotent, so it also finishes a run an
+    // earlier start didn't. Not fatal: without it, pace uses the straight-line fallback.
+    try {
+      await backfillGoalProgress(deps.driver);
+    } catch (e) {
+      deps.platform.log('warn', `Goal progress backfill failed: ${describeError(e)}`);
     }
 
     const repos = createRepositories(deps.driver);
