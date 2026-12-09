@@ -1,11 +1,11 @@
-# Life DB V2.2.1 — Requirements
+# Life DB V1.2.4 — Requirements
 
 > Builds on: [V1 requirements](../v1/requirements.md) (Daily view, DAY; Goals, GOAL; NFR-1) · [V2.2 requirements](../v2.2/requirements.md)
 > Companion docs: [`design.md`](./design.md) · [`tasks.md`](./tasks.md)
 
 ## 1. Purpose
 
-V2.2.1 is a performance patch for the daily view's **goals section** (DAY-1 item 4, GOAL-5).
+V1.2.4 is named after the app version it ships as (see the naming rule in the [roadmap](../../life-db-developer-overview.md#19-roadmap)). It is a performance patch for the daily view's **goals section** (DAY-1 item 4, GOAL-5).
 
 The section lists every active goal linked to a habit active that day, and the whole list re-renders whenever an entry is saved. With many such goals the daily view slows down:
 
@@ -14,7 +14,7 @@ The section lists every active goal linked to a habit active that day, and the w
 | NFR-1 (5 years × 30 habits, 60 goals) | ~60 | 51 ms | 23 ms |
 | NFR-1 + 50 active goals linked to 2 habits each | ~110 | 82 ms | 30 ms locally; 170–185 ms on CI runners |
 
-NFR-1's budget for showing a save is **50 ms**. The 1.2.3 release found this, and PR #121 took the extra goals out of the shared perf seed, so the daily-view budget isn't currently tested with many goals. V2.2.1 fixes the section and puts that case back under test for good (NFR-33).
+NFR-1's budget for showing a save is **50 ms**. The 1.2.3 release found this, and PR #121 took the extra goals out of the shared perf seed, so the daily-view budget isn't currently tested with many goals. V1.2.4 fixes the section and puts that case back under test for good (NFR-33).
 
 It has no data change, no migration and no export change.
 

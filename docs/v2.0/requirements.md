@@ -46,10 +46,10 @@ Everything is computed on the device from the existing data, never stored (ANL-5
 | V2.0.1 | 1.2.1 | Polish: styling, page fixes, search in the navigation, Analytics tabs ([spec](../v2.0.1/requirements.md)) |
 | V2.1 | 1.2.2 | Correlations: for example mood on days with and without exercise, or coffee one day and sleep that night ([spec](../v2.1/requirements.md)) |
 | V2.2 | 1.2.3 | Goals ↔ habits: how consistent a goal's linked habits are, and whether a goal will be reached at its current pace ([spec](../v2.2/requirements.md)) |
-| V2.2.1 | 1.2.4 | Performance: the daily view's goals section with many linked goals ([spec](../v2.2.1/requirements.md)) |
-| V2.3 | 1.2.5 | Life timeline: life events, goals, milestones, habits started and stopped, and the changes V2.0 finds, in one chronology |
+| V1.2.4 | 1.2.4 | Performance: the daily view's goals section with many linked goals ([spec](../v1.2.4/requirements.md)) |
+| V1.2.5 | 1.2.5 | Life timeline: life events, goals, milestones, habits started and stopped, and the changes V2.0 finds, in one chronology |
 
-V2.1 to V2.3 get their own specs when their turn comes.
+V2.1 to V2.3 get their own specs when their turn comes. From 1.2.4 on, specs are named after their app version (roadmap §19), so V2.3 becomes V1.2.5.
 
 ## 3. Glossary
 

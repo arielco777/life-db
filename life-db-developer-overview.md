@@ -654,6 +654,8 @@ The user is paying for cloud infrastructure and additional services rather than 
 
 # 19. Roadmap
 
+**Naming:** from 1.2.4 on, a spec is named after the app version it ships as: the spec for 1.2.4 is **V1.2.4**, in `docs/v1.2.4/`, and its tasks say "ships as **app version 1.2.4**". The spec name and the app version are always the same number. Specs released before that keep their names (V1.5 is 1.1.5, V2.0 is 1.2.0, V2.0.1 is 1.2.1, V2.1 is 1.2.2, V2.2 is 1.2.3). Roadmap stages not yet specced (Money, Health…) get their version name when their spec is written.
+
 Released versions are marked `· released <app version> (<date>)`. The `next-version` skill (`.claude/skills/next-version/`) adds the mark after each release.
 
 ```text
@@ -728,13 +730,13 @@ Advanced Analytics: goals ↔ habits
 └── Linked habits' recent numbers on the goal page (docs/v2.2)
         │
         ▼
-V2.2.1
+V1.2.4
 Performance patch
 │
-└── Daily view goals section: 5 most relevant, show more; saves re-render only affected rows (docs/v2.2.1)
+└── Daily view goals section: 5 most relevant, show more; saves re-render only affected rows (docs/v1.2.4)
         │
         ▼
-V2.3
+V1.2.5
 Advanced Analytics: life timeline
 │
 └── Events, goals, milestones, habits and changes in one chronology

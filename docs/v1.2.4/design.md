@@ -1,4 +1,4 @@
-# Life DB V2.2.1 — Design
+# Life DB V1.2.4 — Design
 
 > Requirements: [`requirements.md`](./requirements.md) · Tasks: [`tasks.md`](./tasks.md)
 > Builds on: [V1 design](../v1/design.md) (daily view) · [V2.2 design](../v2.2/design.md)

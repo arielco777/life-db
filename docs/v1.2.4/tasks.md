@@ -1,4 +1,4 @@
-# Life DB V2.2.1 — Tasks
+# Life DB V1.2.4 — Tasks
 
 > Requirements: [`requirements.md`](./requirements.md) · Design: [`design.md`](./design.md)
 >
@@ -6,7 +6,7 @@
 
 ## Release plan
 
-V2.2.1 ships as **app version 1.2.4** through the updater, a patch on 1.2.3. The life timeline (V2.3) moves to 1.2.5. It has no data migration and no export format change.
+V1.2.4 ships as **app version 1.2.4** through the updater, a patch on 1.2.3. The life timeline (V2.3) moves to 1.2.5 and is named V1.2.5. It has no data migration and no export format change.
 
 | Phases | Contents |
 | --- | --- |
@@ -36,7 +36,7 @@ V2.2.1 ships as **app version 1.2.4** through the updater, a patch on 1.2.3. The
 
 ---
 
-## Phase 45 — V2.2.1 release
+## Phase 45 — V1.2.4 release
 
 - [ ] 45.1 Version 1.2.4 and `RELEASE_NOTES.md` in the dev PR; the merge to `main` releases it (`docs/RELEASING.md`). [DIST-2]
 
