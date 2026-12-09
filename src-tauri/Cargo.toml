@@ -1,6 +1,6 @@
 [package]
 name = "life-db"
-version = "1.2.2"
+version = "1.2.3"
 description = "Life DB — a personal life notebook"
 edition = "2024"
 
