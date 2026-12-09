@@ -712,7 +712,7 @@ Polish
 └── Analytics tabs (docs/v2.0.1)
         │
         ▼
-V2.1
+V2.1 · released 1.2.2 (2026-12-08)
 Advanced Analytics: correlations
 │
 ├── Habits, event names and journal tags compared with habits
@@ -723,7 +723,9 @@ Advanced Analytics: correlations
 V2.2
 Advanced Analytics: goals ↔ habits
 │
-└── Linked-habit consistency, goal pace
+├── Goal progress history (export format 3)
+├── Pace, estimated finish, on-track verdict; overdue milestones
+└── Linked habits' recent numbers on the goal page (docs/v2.2)
         │
         ▼
 V2.3

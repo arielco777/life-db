@@ -3,6 +3,7 @@ import type {
   Duty,
   DutyCheck,
   Goal,
+  GoalProgressPoint,
   GoalStatus,
   Habit,
   HabitEntry,
@@ -237,7 +238,7 @@ export interface GoalRepository {
    * the date (GOAL-2). `tagIds`, `habitIds` and `months` replace the whole set when given.
    */
   update(id: UUID, patch: GoalPatch): Promise<Goal>;
-  /** Soft-deletes the goal with its milestones, habit links, months and tags (GOAL-7). */
+  /** Soft-deletes the goal with its milestones, habit links, months, tags and progress history (GOAL-7). */
   remove(id: UUID): Promise<void>;
   reorder(idsInOrder: UUID[]): Promise<void>;
 
@@ -252,6 +253,14 @@ export interface GoalRepository {
   setHabits(goalId: UUID, habitIds: UUID[]): Promise<void>;
   /** Makes the goal's months exactly `months` (GOAL-6). Rows use natural IDs (FC-5). */
   setMonths(goalId: UUID, months: ISOMonth[]): Promise<void>;
+
+  /**
+   * GOAL-8: live progress points of one goal and mode, oldest first. `create` and `update`
+   * record them: a new amount (or a switch into numeric or manual with one) records today's.
+   */
+  progressHistory(goalId: UUID, mode: GoalProgressPoint['mode']): Promise<GoalProgressPoint[]>;
+  /** Every live point of these goals, both modes, oldest first per goal (one query). */
+  progressHistoryFor(goalIds: UUID[]): Promise<GoalProgressPoint[]>;
 }
 
 // ───────── Life events ─────────

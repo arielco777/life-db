@@ -61,3 +61,28 @@ export function whatChangedSentence(habit: Pick<Habit, 'type' | 'unit' | 'rating
       return `${r} a day on average ${recent}, ${dir} from ${b}.`;
   }
 }
+
+/**
+ * A habit's measure as a short phrase (PACE-7): "done 70% of scheduled days",
+ * "averaged 24 pages", "averaged 32m a day", "averaged 7.2 / 10"; "nothing logged" without one.
+ */
+export function measurePhrase(habit: Pick<Habit, 'type' | 'unit' | 'ratingScale'>, v: number | null): string {
+  if (v === null) return 'nothing logged';
+  const m = measureText(habit, v);
+  switch (habit.type) {
+    case 'boolean':
+      return `done ${m} of scheduled days`;
+    case 'duration':
+      return `averaged ${m} a day`;
+    default:
+      return `averaged ${m}`;
+  }
+}
+
+/** "↘ down from 85%", "↗ up from 20 pages", "→ steady"; null without enough data (PACE-7). */
+export function trendFromText(habit: Pick<Habit, 'type' | 'unit' | 'ratingScale'>, t: Trend): string | null {
+  if (t.status === 'not-enough-data') return null;
+  if (t.status === 'steady') return `${TREND_ARROWS.steady} steady`;
+  const word = t.status === 'up' ? 'up' : 'down';
+  return `${TREND_ARROWS[t.status]} ${word} from ${measureText(habit, t.baseline.measure.value ?? 0)}`;
+}

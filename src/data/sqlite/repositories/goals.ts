@@ -5,7 +5,7 @@ import { DomainError } from '@/domain/errors';
 import { naturalId, newId } from '@/domain/ids';
 import type { GoalFilter, GoalRepository, NewGoal } from '@/domain/repositories';
 import { isoMonth, newGoalSchema, newMilestoneSchema, parseOrThrow } from '@/domain/schemas';
-import type { Goal, ISOMonth, Milestone, UUID } from '@/domain/types';
+import type { Goal, GoalProgressPoint, ISODate, ISOMonth, Milestone, UUID } from '@/domain/types';
 
 interface GoalRow {
   id: string;
@@ -180,6 +180,56 @@ function setMonthsStatements(now: string, goalId: UUID, months: readonly ISOMont
   ];
 }
 
+type ProgressMode = GoalProgressPoint['mode'];
+
+/** The amount a goal has in a progress mode, or undefined (no history in milestone mode). */
+function amountIn(g: { progressCurrent?: number; progressManual?: number }, mode: ProgressMode) {
+  return mode === 'numeric' ? g.progressCurrent : g.progressManual;
+}
+
+/**
+ * GOAL-8: today's point for a goal and mode. The natural ID makes a later change the
+ * same day update the row, and two devices' points for that day merge to one (FC-5).
+ */
+function progressStatement(now: string, goalId: UUID, mode: ProgressMode, date: ISODate, value: number) {
+  return {
+    sql: `INSERT INTO goal_progress (id, goal_id, mode, date, value, created_at, updated_at, deleted_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, NULL)
+          ON CONFLICT(id) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at,
+            deleted_at = NULL`,
+    params: [naturalId('goal_progress', goalId, mode, date), goalId, mode, date, value, now, now],
+  };
+}
+
+/**
+ * The point a change records, if any (design §2.3): the goal is in numeric or manual mode
+ * with an amount, and either the amount changed or the goal just switched into that mode.
+ */
+function changedProgress(
+  before: { progressMode: Goal['progressMode']; progressCurrent?: number; progressManual?: number } | null,
+  after: { progressMode: Goal['progressMode']; progressCurrent?: number; progressManual?: number },
+): { mode: ProgressMode; value: number } | null {
+  const mode = after.progressMode;
+  if (mode !== 'numeric' && mode !== 'manual') return null;
+  const value = amountIn(after, mode);
+  if (value === undefined) return null;
+  if (before && before.progressMode === mode && amountIn(before, mode) === value) return null;
+  return { mode, value };
+}
+
+interface ProgressRow {
+  goal_id: string;
+  mode: ProgressMode;
+  date: string;
+  value: number;
+}
+const toPoint = (r: ProgressRow): GoalProgressPoint => ({
+  goalId: r.goal_id,
+  mode: r.mode,
+  date: r.date,
+  value: r.value,
+});
+
 /** Rejects habit IDs that don't exist (or are deleted), so links never dangle. */
 async function requireHabits(ctx: RepoContext, habitIds: readonly UUID[]) {
   const ids = [...new Set(habitIds)];
@@ -297,9 +347,11 @@ export function createGoalRepository(ctx: RepoContext): GoalRepository {
     async create(input) {
       const g = validate(input);
       await requireHabits(ctx, g.habitIds ?? []);
-      const completedAt = g.status === 'completed' ? await ctx.today() : undefined;
+      const today = await ctx.today();
+      const completedAt = g.status === 'completed' ? today : undefined;
       const id = newId();
       const now = ctx.now();
+      const point = changedProgress(null, g);
       await db.transaction([
         {
           sql: `INSERT INTO goals (id, ${COLUMNS.join(', ')}, sort_order, created_at, updated_at)
@@ -310,6 +362,7 @@ export function createGoalRepository(ctx: RepoContext): GoalRepository {
         ...setTagsStatements(now, 'goal', id, g.tagIds ?? []),
         ...(g.habitIds?.length ? setHabitsStatements(now, id, g.habitIds) : []),
         ...(g.months?.length ? setMonthsStatements(now, id, g.months) : []),
+        ...(point ? [progressStatement(now, id, point.mode, today, point.value)] : []),
       ]);
       return (await get(id))!;
     },
@@ -319,12 +372,11 @@ export function createGoalRepository(ctx: RepoContext): GoalRepository {
       for (const [k, v] of Object.entries(patch)) if (v !== undefined) merged[k] = v === null ? undefined : v;
       const g = validate(merged as unknown as NewGoal);
       if (patch.habitIds) await requireHabits(ctx, patch.habitIds);
+      const point = changedProgress(current, g);
+      const today =
+        point || (g.status === 'completed' && current.status !== 'completed') ? await ctx.today() : '';
       const completedAt =
-        g.status !== 'completed'
-          ? undefined
-          : current.status === 'completed'
-            ? current.completedAt
-            : await ctx.today();
+        g.status !== 'completed' ? undefined : current.status === 'completed' ? current.completedAt : today;
       const now = ctx.now();
       await db.transaction([
         {
@@ -334,6 +386,7 @@ export function createGoalRepository(ctx: RepoContext): GoalRepository {
         ...(patch.tagIds !== undefined ? setTagsStatements(now, 'goal', id, patch.tagIds ?? []) : []),
         ...(patch.habitIds !== undefined ? setHabitsStatements(now, id, patch.habitIds ?? []) : []),
         ...(patch.months !== undefined ? setMonthsStatements(now, id, patch.months ?? []) : []),
+        ...(point ? [progressStatement(now, id, point.mode, today, point.value)] : []),
       ]);
       return (await get(id))!;
     },
@@ -347,6 +400,7 @@ export function createGoalRepository(ctx: RepoContext): GoalRepository {
         soft('goal_milestones'),
         soft('goal_habits'),
         soft('goal_months'),
+        soft('goal_progress'),
         clearTagsStatement(now, 'goal', id),
         {
           sql: 'UPDATE goals SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL',
@@ -428,6 +482,30 @@ export function createGoalRepository(ctx: RepoContext): GoalRepository {
       await requireGoal(goalId);
       for (const m of months) parseOrThrow(isoMonth, m);
       await db.transaction(setMonthsStatements(ctx.now(), goalId, months));
+    },
+
+    async progressHistory(goalId, mode) {
+      const rows = await db.query<ProgressRow>(
+        `SELECT goal_id, mode, date, value FROM goal_progress
+         WHERE goal_id = ? AND mode = ? AND deleted_at IS NULL ORDER BY date`,
+        [goalId, mode],
+      );
+      return rows.map(toPoint);
+    },
+    async progressHistoryFor(goalIds) {
+      const ids = [...new Set(goalIds)];
+      const out: GoalProgressPoint[] = [];
+      for (let i = 0; i < ids.length; i += 500) {
+        const chunk = ids.slice(i, i + 500);
+        const rows = await db.query<ProgressRow>(
+          `SELECT goal_id, mode, date, value FROM goal_progress
+           WHERE deleted_at IS NULL AND goal_id IN (${placeholders(chunk.length)})
+           ORDER BY goal_id, mode, date`,
+          chunk,
+        );
+        out.push(...rows.map(toPoint));
+      }
+      return out;
     },
   };
 }

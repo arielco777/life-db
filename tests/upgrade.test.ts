@@ -1,14 +1,16 @@
 import { createHash } from 'node:crypto';
 import { createNodeDriver } from './nodeDriver';
 import { setup } from './helpers';
-import { LATEST_SCHEMA_VERSION, migrate, MIGRATIONS } from '@/data/sqlite';
-import { DEFAULT_CATEGORY_IDS } from '@/domain/ids';
+import { backfillGoalProgress, LATEST_SCHEMA_VERSION, migrate, MIGRATIONS } from '@/data/sqlite';
+import { DEFAULT_CATEGORY_IDS, naturalId } from '@/domain/ids';
+import { paceOf } from '@/domain/services/pace';
 import { parseExport } from '@/domain/importFile';
 
 /**
  * Upgrades, DIST-3. V1.1 and V1.5 were plain app updates: no migration, and reading an older
  * database with the newer screens changed nothing (tasks 15.2, 19.1). V1.6 adds migration 4
- * (duties): two new tables, and every existing row stays as it was (task 20.1, 24.1). No
+ * (duties): two new tables, and every existing row stays as it was (task 20.1, 24.1). V2.2
+ * (1.2.3) adds migration 5 (goal_progress) and seeds it once at startup (task 42.1). No
  * release ever rewrites a migration an earlier one shipped.
  */
 
@@ -21,6 +23,9 @@ const SHIPPED_IN_1_0 = {
   2: 'f54d59f20273ac7bcad01376b887335d1ddc0589ecf899ec0df2a1e23d5ce7a6',
   3: '728dde80cdc9f63a5c9ecab1d775b5e3834bd9f992e3d03eb2fdccdeeff6d2d7',
 } as const;
+
+/** Migration 4 as released in v1.1.6 and still in v1.2.2. */
+const SHIPPED_IN_1_1_6 = { 4: '3968d7d502a11ad581df0e8f4ef1e7883f6175823772eb59b676b0e15196b168' } as const;
 
 /** Every row of every table (or of `only`), for before/after comparison. */
 function snapshot(db: ReturnType<typeof createNodeDriver>['db'], only?: string[]) {
@@ -46,8 +51,8 @@ function snapshot(db: ReturnType<typeof createNodeDriver>['db'], only?: string[]
 
 describe('upgrading a V1.0 database to V1.1 (task 15.2, DIST-3)', () => {
   it('leaves the migrations 1.0 shipped untouched', () => {
-    expect(LATEST_SCHEMA_VERSION).toBe(4);
-    expect(MIGRATIONS.map((m) => m.version)).toEqual([1, 2, 3, 4]);
+    expect(LATEST_SCHEMA_VERSION).toBe(5);
+    expect(MIGRATIONS.map((m) => m.version)).toEqual([1, 2, 3, 4, 5]);
     for (const m of UP_TO_V1_5) {
       // Files are read as UTF-8 text; hashing the same bytes git stores.
       const sha = createHash('sha256').update(m.sql, 'utf8').digest('hex');
@@ -144,7 +149,7 @@ describe('upgrading a V1.0 database to V1.1 (task 15.2, DIST-3)', () => {
 });
 
 describe('upgrading a V1.1/V1.5 database to V1.6 (tasks 19.1, 20.1, 24.1, DIST-3)', () => {
-  it('migrates a V1.5 database to schema 4 and changes none of its rows', async () => {
+  it('migrates a V1.5 database to the latest schema and changes none of its rows', async () => {
     const { driver, db, repos, clock } = await setup('2026-11-22T12:00:00', { migrations: UP_TO_V1_5 });
     const run = await repos.habits.create({ name: 'Run', type: 'duration', startDate: '2026-01-01' });
     await repos.entries.set(run.id, '2026-11-20', 30);
@@ -159,23 +164,25 @@ describe('upgrading a V1.1/V1.5 database to V1.6 (tasks 19.1, 20.1, 24.1, DIST-3
     ).map((t) => t.name);
     const before = snapshot(db, old);
     clock.advance(86_400_000);
-    // V1.6 adds the duties tables, with a backup first (NFR-3); nothing else changes.
+    // V1.6 adds the duties tables and V2.2 goal_progress, with a backup first (NFR-3); nothing
+    // else changes.
     const beforeMigrate = vi.fn();
-    expect(await migrate(driver, { clock, beforeMigrate })).toEqual({ from: 3, to: 4 });
-    expect(beforeMigrate).toHaveBeenCalledWith(3, 4);
+    expect(await migrate(driver, { clock, beforeMigrate })).toEqual({ from: 3, to: 5 });
+    expect(beforeMigrate).toHaveBeenCalledWith(3, 5);
     expect(snapshot(db, old)).toEqual({ ...before, schema_migrations: expect.any(Array) });
     expect(db.prepare('SELECT version FROM schema_migrations ORDER BY version').all()).toEqual([
       { version: 1 },
       { version: 2 },
       { version: 3 },
       { version: 4 },
+      { version: 5 },
     ]);
     expect(await repos.duties.list()).toEqual([]);
 
     // What reads the data since V1.5: an export (format 2, with empty duties), and the
     // preview of importing it.
     const file = parseExport(JSON.stringify(await repos.transfer.exportAll({ appVersion: '1.1.6' })));
-    expect(file).toMatchObject({ format: 2, schemaVersion: 4, duties: [], dutyChecks: [] });
+    expect(file).toMatchObject({ format: 3, schemaVersion: 5, duties: [], dutyChecks: [], goalProgress: [] });
     expect(file.goals.map((g) => 'title' in g && g.title)).toEqual(['Run a 10k']);
     const plan = await repos.transfer.plan(file, 'merge');
     for (const c of Object.values(plan.counts)) expect(c).toMatchObject({ add: 0, update: 0, remove: 0 });
@@ -188,5 +195,129 @@ describe('upgrading a V1.1/V1.5 database to V1.6 (tasks 19.1, 20.1, 24.1, DIST-3
     await repos.duties.setCheck(mop!.id, '2026-11-29', true, '2026-11-29');
     expect(await repos.duties.checks('2026-11-29', '2026-11-29')).toHaveLength(1);
     expect(snapshot(db, old)).toEqual({ ...before, schema_migrations: expect.any(Array) });
+  });
+});
+
+describe('upgrading a 1.2.2 database to 1.2.3 (V2.2, task 42.1, DIST-3)', () => {
+  it('leaves migration 4 as 1.1.6 shipped it', () => {
+    const m = MIGRATIONS.find((x) => x.version === 4)!;
+    expect(createHash('sha256').update(m.sql, 'utf8').digest('hex')).toBe(SHIPPED_IN_1_1_6[4]);
+  });
+
+  it('keeps every goal and gives each numeric or manual goal its first history point', async () => {
+    // A 1.2.2 database (schema 4). Goals are written as 1.2.2 wrote them: no history table yet.
+    const { driver, db, repos, clock } = await setup('2026-12-09T12:00:00', {
+      migrations: MIGRATIONS.slice(0, 4),
+    });
+    const goal = db.prepare(
+      `INSERT INTO goals (id, title, status, progress_mode, progress_manual, progress_current, progress_target,
+                          progress_unit, start_date, target_date, sort_order, created_at, updated_at)
+       VALUES (?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    const rows = [
+      [
+        'g-books',
+        'Read 20 books',
+        'numeric',
+        null,
+        7,
+        20,
+        'books',
+        '2026-06-01',
+        '2026-12-31',
+        1,
+        '2026-10-15T09:00:00.000Z',
+      ],
+      [
+        'g-garden',
+        'Garden',
+        'manual',
+        40,
+        null,
+        null,
+        null,
+        '2026-03-01',
+        '2027-03-01',
+        2,
+        '2026-11-20T18:30:00.000Z',
+      ],
+      ['g-empty', 'Save up', 'numeric', null, null, 1000, '€', null, null, 3, '2026-09-01T08:00:00.000Z'],
+      [
+        'g-trip',
+        'Trip',
+        'milestones',
+        55,
+        3,
+        10,
+        null,
+        '2026-01-01',
+        '2026-12-01',
+        4,
+        '2026-08-01T08:00:00.000Z',
+      ],
+    ] as const;
+    for (const [id, title, mode, manual, current, target, unit, start, end, order, at] of rows)
+      goal.run(
+        id,
+        title,
+        mode,
+        manual,
+        current,
+        target,
+        unit,
+        start,
+        end,
+        order,
+        '2026-01-05T10:00:00.000Z',
+        at,
+      );
+    db.prepare(
+      `INSERT INTO goal_milestones (id, goal_id, title, completed_at, sort_order, created_at, updated_at)
+       VALUES ('m1', 'g-trip', 'Flights', '2026-05-01', 1, '2026-01-05T10:00:00.000Z', '2026-05-01T10:00:00.000Z')`,
+    ).run();
+    const before = snapshot(db);
+
+    // Startup in 1.2.3: back up, migrate 4 → 5, then the backfill.
+    clock.advance(86_400_000);
+    const beforeMigrate = vi.fn();
+    expect(await migrate(driver, { clock, beforeMigrate })).toEqual({ from: 4, to: 5 });
+    expect(beforeMigrate).toHaveBeenCalledWith(4, 5);
+    expect(await backfillGoalProgress(driver, clock)).toBe(2);
+
+    // Every row that was there is unchanged.
+    const after = snapshot(db, Object.keys(before));
+    expect(after).toEqual({ ...before, schema_migrations: expect.any(Array) });
+
+    // One point each for the numeric and manual goals with an amount, dated their last change.
+    expect(
+      db.prepare('SELECT id, goal_id, mode, date, value FROM goal_progress ORDER BY goal_id').all(),
+    ).toEqual([
+      {
+        id: naturalId('goal_progress', 'g-books', 'numeric', '2026-10-15'),
+        goal_id: 'g-books',
+        mode: 'numeric',
+        date: '2026-10-15',
+        value: 7,
+      },
+      {
+        id: naturalId('goal_progress', 'g-garden', 'manual', '2026-11-20'),
+        goal_id: 'g-garden',
+        mode: 'manual',
+        date: '2026-11-20',
+        value: 40,
+      },
+    ]);
+
+    // A second start changes nothing; the goals read as before, with a pace.
+    expect(await backfillGoalProgress(driver, clock)).toBe(0);
+    const books = (await repos.goals.get('g-books'))!;
+    expect(books).toMatchObject({ title: 'Read 20 books', progressCurrent: 7, progressTarget: 20 });
+    const history = await repos.goals.progressHistory('g-books', 'numeric');
+    expect(paceOf(books, history, '2026-12-10')).toMatchObject({ verdict: 'behind', amount: 7, target: 20 });
+    expect((await repos.goals.list()).map((g) => g.id)).toEqual(['g-books', 'g-garden', 'g-empty', 'g-trip']);
+
+    // And the 1.2.3 repository records new points on the upgraded database.
+    await repos.goals.update('g-books', { progressCurrent: 8 });
+    expect((await repos.goals.progressHistory('g-books', 'numeric')).map((p) => p.value)).toEqual([7, 8]);
   });
 });

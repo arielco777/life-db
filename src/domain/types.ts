@@ -173,6 +173,16 @@ export interface Goal {
   updatedAt: Timestamp;
 }
 
+/** A numeric or manual goal's amount on the day it changed (GOAL-8). */
+export interface GoalProgressPoint {
+  goalId: UUID;
+  mode: 'numeric' | 'manual';
+  /** Logical date of the change (SET-4). */
+  date: ISODate;
+  /** Numeric: the current value; manual: the percentage, 0–100. */
+  value: number;
+}
+
 /** One thing to do on a weekday, every week (DUTY-1). */
 export interface Duty {
   id: UUID;
