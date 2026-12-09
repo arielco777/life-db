@@ -712,7 +712,7 @@ Polish
 └── Analytics tabs (docs/v2.0.1)
         │
         ▼
-V2.1
+V2.1 · released 1.2.2 (2026-12-08)
 Advanced Analytics: correlations
 │
 ├── Habits, event names and journal tags compared with habits
