@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The app version lives in four files; they must agree (the updater compares versions).
+// The app version lives in five files; they must agree (the updater compares versions).
 //   node scripts/version.mjs            prints the version, fails if the files disagree
 //   node scripts/version.mjs check v1.2.0   also fails unless it matches this tag
 //   node scripts/version.mjs set 1.2.0  writes it everywhere
@@ -9,6 +9,19 @@ const files = {
   'package.json': {
     get: (t) => JSON.parse(t).version,
     set: (t, v) => t.replace(/("version":\s*")[^"]+(")/, `$1${v}$2`),
+  },
+  // npm 12 rewrites the lockfile's own version on every install, so keep it in step.
+  'package-lock.json': {
+    get: (t) => {
+      const lock = JSON.parse(t);
+      return lock.packages[''].version === lock.version ? lock.version : undefined;
+    },
+    set: (t, v) => {
+      const lock = JSON.parse(t);
+      lock.version = v;
+      lock.packages[''].version = v;
+      return JSON.stringify(lock, null, 2) + '\n';
+    },
   },
   'src-tauri/tauri.conf.json': {
     get: (t) => JSON.parse(t).version,
