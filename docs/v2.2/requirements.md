@@ -99,10 +99,10 @@ The numbers (90-day window, 14 days, 10%) live in one rule object passed to the 
 
 **PACE-6 Pace section and chart.** The goal page SHALL gain a *Pace* section, for goals with a pace (PACE-1):
 - one sentence with the amount, the pace, the estimated finish and the verdict:
-  - "7 of 20 books · about 1 book every 3 weeks over the last 90 days · at this pace, done around Feb 2027, after your target date (Dec 31, 2026) · **Behind**"
-  - "60% · about 8% a month · done around Sep 2026, before your target date (Dec 31, 2026) · **Ahead**"
+  - "7 of 20 books · about 1.4 books a month over the last 90 days · at this pace, done around Sep 2027, after your target date (Jun 30, 2027) · **Behind**"
+  - "60% · about 1.9% a week · done around May 2027, before your target date (Dec 31, 2027) · **Ahead**"
   - "3 of 8 milestones · about 1 every 5 weeks · done around Jun 2027, after your target date (Mar 1, 2027) · **Behind**"
-- the pace reads in the most natural unit: per day when at least 1 a day, per week when at least 1 a week, per month when at least 1 a month, otherwise "1 every N weeks" or "1 every N months";
+- the pace reads in the most natural unit: per day when at least 1 a day, per week when at least 1 a week, per month when at least 1 a month, otherwise "1 every N weeks" (up to 8 weeks) or "1 every N months". So 1 book every 3 weeks reads "1.4 books a month", and 1 milestone every 5 weeks reads "1 every 5 weeks";
 - a **progress chart**: the amount over time from the goal start to today, with the goal target as a horizontal line and the target date marked. The assumed part before the first history point (PACE-2) is drawn dashed. Hand-drawn SVG, with the table view and keyboard readout V1's charts have.
 
 Goals without a pace that have a progress history still get the chart, without the sentence.
