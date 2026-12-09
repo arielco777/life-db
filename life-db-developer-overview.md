@@ -723,7 +723,9 @@ Advanced Analytics: correlations
 V2.2
 Advanced Analytics: goals ↔ habits
 │
-└── Linked-habit consistency, goal pace
+├── Goal progress history (export format 3)
+├── Pace, estimated finish, on-track verdict; overdue milestones
+└── Linked habits' recent numbers on the goal page (docs/v2.2)
         │
         ▼
 V2.3
