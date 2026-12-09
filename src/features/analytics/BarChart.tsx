@@ -40,7 +40,7 @@ function barPath(x: number, y: number, w: number, h: number) {
 }
 
 /** Tracks an element's width; jsdom and first paint fall back to a sensible default. */
-function useWidth(fallback: number) {
+export function useWidth(fallback: number) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(fallback);
   useEffect(() => {

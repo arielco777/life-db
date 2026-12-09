@@ -155,7 +155,9 @@ describe('Analytics (tasks 13.1–13.3, ANL-1…3)', () => {
         categoryId: DEFAULT_CATEGORY_IDS.health,
       });
     });
-    const table = await screen.findByRole('table', { name: 'Goals with status, progress and target date' });
+    const table = await screen.findByRole('table', {
+      name: 'Goals with status, progress, pace and target date',
+    });
     const titles = () =>
       within(table)
         .queryAllByRole('rowheader')
@@ -166,7 +168,7 @@ describe('Analytics (tasks 13.1–13.3, ANL-1…3)', () => {
       within(french)
         .getAllByRole('cell')
         .map((c) => c.textContent),
-    ).toEqual(['Active', 'No milestones yet', '2026-12-31', 'Learning']);
+    ).toEqual(['Active', 'No milestones yet', '–', '2026-12-31', 'Learning']);
 
     await app.user.selectOptions(screen.getByLabelText('Filter goals by status'), 'all');
     expect(titles()).toEqual(['Learn French', 'Garden', 'Run a 10k']);

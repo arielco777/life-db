@@ -1,22 +1,22 @@
 import { useId, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useGoalActions } from './hooks';
-import { monthOf, monthRange } from '@/domain/services/dates';
-import { restDaysLogged } from '@/domain/services/schedule';
-import { computeStats } from '@/domain/services/stats';
+import { addDays } from '@/domain/services/dates';
+import { measureOf } from '@/domain/services/measure';
 import { valuesByHabit, type ValuesByDate } from '@/domain/services/targets';
+import { RECENT_DAYS, trendOf, trendStart } from '@/domain/services/trends';
 import type { Goal, Habit } from '@/domain/types';
+import { measurePhrase, trendFromText } from '@/features/analytics/trendText';
 import { useEntries } from '@/features/habits/entryHooks';
 import { useHabits } from '@/features/habits/hooks';
-import { monthTitle } from '@/features/month/labels';
-import { summaryLines } from '@/features/month/summary';
 import { useSettings, useToday } from '@/features/settings/hooks';
 
 const EMPTY: ValuesByDate = new Map();
 
 /**
- * Habits that help with the goal (tasks 11.6, GOAL-5), each with its stats for the current
- * month, plus linking and unlinking. A habit can serve several goals.
+ * Habits that help with the goal (tasks 11.6, GOAL-5), plus linking and unlinking. Each
+ * shows its last 30 days and its trend, with a link to its history (PACE-7). Archived
+ * habits come last, marked, without numbers. A habit can serve several goals.
  */
 export function LinkedHabits({ goal }: { goal: Goal }) {
   const ids = useId();
@@ -24,18 +24,23 @@ export function LinkedHabits({ goal }: { goal: Goal }) {
   const { week_start } = useSettings();
   const { data: habits = [] } = useHabits();
   const { setHabits } = useGoalActions();
-  const month = monthOf(today);
-  const range = monthRange(month);
-  const linked = goal.habitIds.map((id) => habits.find((h) => h.id === id)).filter((h): h is Habit => !!h);
+  const linked = goal.habitIds
+    .map((id) => habits.find((h) => h.id === id))
+    .filter((h): h is Habit => !!h)
+    .sort((a, b) => Number(!!a.archivedAt) - Number(!!b.archivedAt));
+  const range = useMemo(() => ({ from: trendStart(today), to: today }), [today]);
   const { data: entries } = useEntries(range, goal.habitIds);
   const byHabit = useMemo(() => valuesByHabit(entries ?? []), [entries]);
   const linkable = habits.filter((h) => !h.archivedAt && !goal.habitIds.includes(h.id));
   const [pick, setPick] = useState('');
 
-  const stats = (h: Habit) => {
+  const recent = { from: addDays(today, -(RECENT_DAYS - 1)), to: today };
+  const numbers = (h: Habit) => {
     const values = byHabit.get(h.id) ?? EMPTY;
-    const s = computeStats(h, values, range, { weekStart: week_start, today });
-    return summaryLines(h, s, undefined, restDaysLogged(h, values, range));
+    const opts = { weekStart: week_start, today };
+    const measure = measurePhrase(h, measureOf(h, values, recent, opts).value);
+    const trend = entries ? trendFromText(h, trendOf(h, values, today, { weekStart: week_start })) : null;
+    return { measure: `${measure} (${RECENT_DAYS} days)`, trend };
   };
 
   return (
@@ -48,18 +53,25 @@ export function LinkedHabits({ goal }: { goal: Goal }) {
       ) : (
         <ul className="plain list" aria-label="Linked habits">
           {linked.map((h) => {
-            const s = stats(h);
+            const n = h.archivedAt ? null : numbers(h);
             return (
               <li key={h.id} className="list-row">
                 <span className="grow stack-xs">
-                  <Link to={`/habits/${h.id}`} className="habit-name">
-                    {h.name}
-                  </Link>
-                  <span className="small muted" aria-label={`${monthTitle(month)}: ${s.label}`}>
-                    {monthTitle(month)}: {[s.main, s.sub].filter(Boolean).join(' · ')}
+                  <span>
+                    <Link to={`/habits/${h.id}`} className="habit-name">
+                      {h.name}
+                    </Link>
+                    {h.archivedAt && <span className="muted"> (archived)</span>}
                   </span>
+                  {n && (
+                    <span className="small muted">{[n.measure, n.trend].filter(Boolean).join(' · ')}</span>
+                  )}
                 </span>
-                {h.archivedAt && <span className="badge">Archived</span>}
+                {n && (
+                  <Link to={`/habits/${h.id}#history`} className="small" aria-label={`${h.name}: history`}>
+                    History →
+                  </Link>
+                )}
                 <button
                   type="button"
                   className="secondary small-button"

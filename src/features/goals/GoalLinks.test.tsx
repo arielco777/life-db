@@ -40,7 +40,7 @@ async function open(route: string, seed?: (repos: Repos) => Promise<unknown>) {
 }
 
 describe('Linked habits (tasks 11.6, GOAL-5)', () => {
-  it('links a habit, shows its stats for this month, and unlinks it', async () => {
+  it('links a habit, shows its last 30 days, and unlinks it', async () => {
     let goalId = '';
     const app = await open('/goals', async (repos) => {
       const study = await repos.habits.create({
@@ -58,8 +58,13 @@ describe('Linked habits (tasks 11.6, GOAL-5)', () => {
 
     const list = await screen.findByRole('list', { name: 'Linked habits' });
     expect(within(list).getByRole('link', { name: 'Study French' })).toBeInTheDocument();
-    // This month's summary, as in the monthly grid: 1 done.
-    expect(within(list).getByText(new RegExp(`^${monthTitle(thisMonth)}: 1/`))).toBeInTheDocument();
+    // Its last 30 days (PACE-7) and a link to its history.
+    // 1 of 30 days done; nothing before, so the change is too small to be a trend.
+    expect(within(list).getByText('done 3% of scheduled days (30 days) · → steady')).toBeInTheDocument();
+    expect(within(list).getByRole('link', { name: 'Study French: history' })).toHaveAttribute(
+      'href',
+      expect.stringMatching(/#history$/),
+    );
     // Already linked habits aren't offered again.
     expect(
       within(screen.getByLabelText('Habit to link')).queryByRole('option', { name: 'Study French' }),

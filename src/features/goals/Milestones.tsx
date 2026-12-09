@@ -18,7 +18,8 @@ import { CSS } from '@dnd-kit/utilities';
 import { useId, useState, type CSSProperties, type FormEvent } from 'react';
 import { useGoalActions } from './hooks';
 import type { Goal, Milestone } from '@/domain/types';
-import { useFormatDate } from '@/features/settings/hooks';
+import { overdueMilestones } from '@/domain/services/pace';
+import { useFormatDate, useToday } from '@/features/settings/hooks';
 
 /** The goal's milestone checklist (tasks 11.5, GOAL-3, GOAL-7): tick, edit, drag reorder, delete, add. */
 export function Milestones({ goal }: { goal: Goal }) {
@@ -68,6 +69,7 @@ function MilestoneRow({
   sortable: boolean;
 }) {
   const formatDate = useFormatDate();
+  const today = useToday();
   const { toggleMilestone, removeMilestone } = useGoalActions();
   const [editing, setEditing] = useState(false);
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } =
@@ -84,6 +86,8 @@ function MilestoneRow({
   }
 
   const note = done ? `Done ${formatDate(m.completedAt!)}` : m.targetDate && `By ${formatDate(m.targetDate)}`;
+  // PACE-5: in words, never color alone. Not on finished goals.
+  const overdue = overdueMilestones(goal, today).some((x) => x.id === m.id);
   return (
     <li
       ref={setNodeRef}
@@ -110,6 +114,7 @@ function MilestoneRow({
         />
         <span>{m.title}</span>
       </label>
+      {overdue && <span className="badge overdue">Overdue</span>}
       {note && <span className="small muted">{note}</span>}
       <span className="row-actions">
         <button

@@ -2061,6 +2061,32 @@ button.icon-btn {
   pointer-events: none;
   z-index: 2;
 }
+/* Goal progress (PACE-6): the amount as a line; the assumed start dashed. */
+.chart-progress {
+  fill: none;
+  stroke: var(--chart-series);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.chart-progress.assumed {
+  stroke-dasharray: 4 4;
+  stroke-opacity: 0.7;
+}
+.chart-dot {
+  fill: var(--chart-series);
+  stroke: var(--paper);
+  stroke-width: 2;
+}
+.chart-dot.active {
+  stroke: var(--ink);
+}
+.chart-target,
+.chart-target-date {
+  stroke: var(--ink-muted);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
 /* UI-8: a clear gap between the chart and its "Show as table". */
 .chart-table {
   margin-top: var(--gap-section);
@@ -2343,4 +2369,16 @@ button.tab.active {
 }
 .compare-verdict {
   margin: 0;
+}
+
+/* ───────── goal pace (PACE-6..8) ───────── */
+.pace-sentence {
+  margin: 0;
+}
+.verdict {
+  font-weight: 600;
+}
+.overdue {
+  font-weight: 600;
+  color: var(--ink);
 }

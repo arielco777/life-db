@@ -38,12 +38,12 @@ V2.2 ships as **app version 1.2.3** through the updater. It has a data migration
 
 ## Phase 41 — Goal page and Goals tab
 
-- [ ] 41.1 `paceText.ts`: rate units, per-mode units, finish wording, behind reasons. Unit tests. [PACE-6]
-- [ ] 41.2 Goal page *Pace* section: the sentence and verdict, `ProgressChart` (dashed assumed part, target line, target-date marker, table view, keyboard readout), the chart alone for goals with history but no pace. [PACE-6, NFR-32]
-- [ ] 41.3 *Overdue* markers on milestones and the count next to the verdict. [PACE-5]
-- [ ] 41.4 Linked habits: 30-day measure, trend chip, *History →*, archived habits last without numbers. [PACE-7]
-- [ ] 41.5 Goals tab: Pace column (verdict, finish, overdue count) and the default order. [PACE-8, ANL-4]
-- [ ] 41.6 Component tests and axe. Perf test: goal page under 200 ms, Goals tab under 300 ms on the seeded dataset with 50 goals' history. [NFR-7, NFR-30, NFR-32]
+- [x] 41.1 `paceText.ts`: rate units, per-mode units, finish wording, behind reasons. Unit tests. [PACE-6]
+- [x] 41.2 Goal page *Pace* section: the sentence and verdict, `ProgressChart` (dashed assumed part, target line, target-date marker, table view, keyboard readout), the chart alone for goals with history but no pace. [PACE-6, NFR-32]
+- [x] 41.3 *Overdue* markers on milestones and the count next to the verdict. [PACE-5]
+- [x] 41.4 Linked habits: 30-day measure, trend chip, *History →*, archived habits last without numbers. [PACE-7]
+- [x] 41.5 Goals tab: Pace column (verdict, finish, overdue count) and the default order. [PACE-8, ANL-4]
+- [x] 41.6 Component tests and axe. Perf test: goal page under 200 ms, Goals tab under 300 ms on the seeded dataset with 50 goals' history. [NFR-7, NFR-30, NFR-32]
 
 **✅ Done when:** a numeric goal with a target date shows how fast it's moving, when it will finish and whether that's in time, with its progress chart and its linked habits' recent numbers, and the Goals tab lists Behind goals first.
 
