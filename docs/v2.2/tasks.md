@@ -29,8 +29,8 @@ V2.2 ships as **app version 1.2.3** through the updater. It has a data migration
 
 ## Phase 40 — Pace engine
 
-- [ ] 40.1 `pace.ts`: `GoalPaceRules` and `DEFAULT_GOAL_PACE_RULES`; `goalStart`, `goalTargetAmount`, `amountSeries` (assumed start), `amountOn`. Unit tests. [PACE-2]
-- [ ] 40.2 `paceOf`: which goals, window, pace, estimated finish, verdicts and reasons. `overdueMilestones`. Unit tests, including custom rules. [PACE-1..5, NFR-31]
+- [x] 40.1 `pace.ts`: `GoalPaceRules` and `DEFAULT_GOAL_PACE_RULES`; `goalStart`, `goalTargetAmount`, `amountSeries` (assumed start), `amountOn`. Unit tests. [PACE-2]
+- [x] 40.2 `paceOf`: which goals, window, pace, estimated finish, verdicts and reasons. `overdueMilestones`. Unit tests, including custom rules. [PACE-1..5, NFR-31]
 
 **✅ Done when:** every rule in design §3 has a passing unit test and the functions return plain data with no UI types.
 
