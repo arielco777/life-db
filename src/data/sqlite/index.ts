@@ -16,6 +16,7 @@ import type { Repositories } from '@/domain/repositories';
 import { systemClock, type Clock } from '@/domain/services/clock';
 
 export { migrate, MIGRATIONS, LATEST_SCHEMA_VERSION, DatabaseTooNewError } from './migrate';
+export { backfillGoalProgress } from './backfill';
 
 /** Builds every repository over one driver (design §5.2). */
 export function createRepositories(driver: SqlDriver, clock: Clock = systemClock): Repositories {

@@ -8,6 +8,7 @@ import {
   EXPORT_TABLE_NAMES,
   exportFileSchema,
   upgradeFormat1To2,
+  upgradeFormat2To3,
   type ExportFile,
   type ExportRow,
   type ExportTable,
@@ -31,6 +32,7 @@ export const TABLE_LABELS: Record<ExportTable, { one: string; many: string }> = 
   goalMilestones: { one: 'milestone', many: 'milestones' },
   goalHabits: { one: 'goal–habit link', many: 'goal–habit links' },
   goalMonths: { one: 'goal month', many: 'goal months' },
+  goalProgress: { one: 'goal progress point', many: 'goal progress points' },
   journalEntries: { one: 'journal entry', many: 'journal entries' },
   lifeEvents: { one: 'life event', many: 'life events' },
   entityTags: { one: 'tag link', many: 'tag links' },
@@ -62,6 +64,7 @@ export const REFERENCES: {
     { column: 'habitId', to: 'habits', required: true },
   ],
   goalMonths: [{ column: 'goalId', to: 'goals', required: true }],
+  goalProgress: [{ column: 'goalId', to: 'goals', required: true }],
   journalEntries: [{ column: 'categoryId', to: 'categories', required: false }],
   lifeEvents: [{ column: 'categoryId', to: 'categories', required: false }],
   entityTags: [
@@ -90,6 +93,8 @@ export function expectedNaturalId(table: ExportTable, r: Record<string, unknown>
       return naturalId('goal_habit', s('goalId'), s('habitId'));
     case 'goalMonths':
       return naturalId('goal_month', s('goalId'), s('month'));
+    case 'goalProgress':
+      return naturalId('goal_progress', s('goalId'), s('mode'), s('date'));
     case 'entityTags':
       return naturalId('entity_tag', s('tagId'), s('entityType'), s('entityId'));
     default:
@@ -145,6 +150,7 @@ export function parseExport(text: string): ExportFile {
     return fail('This export was made by a newer version of Life DB. Update the app, then import it.');
   // Older formats are upgraded in memory first (V1.6 design §5).
   if (format === 1) raw = upgradeFormat1To2(raw as Record<string, unknown>);
+  if (format === 1 || format === 2) raw = upgradeFormat2To3(raw as Record<string, unknown>);
 
   const parsed = exportFileSchema.safeParse(raw);
   if (!parsed.success) {
