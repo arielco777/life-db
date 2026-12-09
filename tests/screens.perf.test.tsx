@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { screen, waitFor, within } from '@testing-library/react';
-import { seedLargeDataset } from './fixtures/seed';
+import { seedLargeDataset, type SeedOptions } from './fixtures/seed';
 import { renderWithApp } from './render';
 import { App } from '@/app/App';
 
@@ -35,10 +35,10 @@ const BUDGET = {
 const SLACK = process.env.CI ? 2 : 1;
 const SLOW = { timeout: 10_000 };
 
-async function openSeeded(route: string) {
+async function openSeeded(route: string, seed?: SeedOptions) {
   return renderWithApp(
     async ({ repos, driver }) => {
-      await seedLargeDataset(driver);
+      await seedLargeDataset(driver, seed);
       await repos.settings.set('onboarding.completed', true);
       return <App />;
     },
@@ -276,9 +276,10 @@ describe('screen performance on a multi-year dataset (NFR-1, task 9.6)', () => {
   }, 120_000);
 
   // NFR-30 (V2.2): a goal page with its pace, chart and linked habits under 200 ms; the Goals
-  // tab with the Pace column under 300 ms. The dataset adds 50 goals with 3 years of history.
+  // tab with the Pace column under 300 ms, on NFR-1's dataset plus 50 goals with 3 years of
+  // history. Only this test adds them, so the other budgets keep measuring NFR-1's dataset.
   it(`goal pace: a goal page < ${BUDGET.goalPage} ms, the Goals tab < ${BUDGET.goalsTab} ms`, async () => {
-    const app = await openSeeded('/goals');
+    const app = await openSeeded('/goals', { goalsWithHistory: 50 });
     await screen.findByRole('list', { name: 'Active goals' }, SLOW);
     const nav = (name: string) => app.user.click(screen.getByRole('link', { name }));
     const openGoal = (n: number) =>
