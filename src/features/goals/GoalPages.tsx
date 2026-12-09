@@ -5,6 +5,7 @@ import { draftFrom, GoalForm } from './GoalForm';
 import { GoalsPage } from './GoalsPage';
 import { useGoal, useGoalActions } from './hooks';
 import { GoalMonths } from './GoalMonths';
+import { GoalPace } from './GoalPace';
 import { LinkedHabits } from './LinkedHabits';
 import { Milestones } from './Milestones';
 import { ProgressBar } from './ProgressBar';
@@ -185,6 +186,7 @@ function GoalDetail({ goal }: { goal: Goal }) {
       </dl>
       {goal.description && <p className="description">{goal.description}</p>}
 
+      <GoalPace goal={goal} />
       <Milestones goal={goal} />
       <LinkedHabits goal={goal} />
       <GoalMonths goal={goal} />

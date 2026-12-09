@@ -9,6 +9,10 @@ export interface SeedOptions {
   habits?: number;
   journalEntries?: number;
   goals?: number;
+  /** Numeric goals, added after the others, with weekly progress history (NFR-30). */
+  goalsWithHistory?: number;
+  /** Years of history each of those has. */
+  goalHistoryYears?: number;
   lifeEvents?: number;
   /** Last day of generated data. */
   endDate?: string;
@@ -27,6 +31,12 @@ function rng(seed: number) {
   };
 }
 
+const addDaysIso = (d: string, n: number) => {
+  const t = new Date(`${d}T12:00:00Z`);
+  t.setUTCDate(t.getUTCDate() + n);
+  return t.toISOString().slice(0, 10);
+};
+
 const WORDS =
   'today felt calm busy tired happy stressed money work family friends walk coffee sleep read french recipe project run gym rain sun meeting call dinner book music trip'.split(
     ' ',
@@ -35,7 +45,8 @@ const WORDS =
 /**
  * Inserts a multi-year synthetic dataset straight through SQL (fast), for NFR-1 performance checks.
  * Default: 5 years × 30 habits (~55k entries), 3,000 journal entries, 60 goals (5 milestones,
- * 2 linked habits and 3 months each) and 300 life events.
+ * 2 linked habits and 3 months each) and 300 life events. Then (V2.2, NFR-30) 50 active numeric
+ * goals with 3 years of weekly progress history and 2 linked habits each.
  */
 export async function seedLargeDataset(db: SqlDriver, opts: SeedOptions = {}) {
   const {
@@ -43,6 +54,8 @@ export async function seedLargeDataset(db: SqlDriver, opts: SeedOptions = {}) {
     habits = 30,
     journalEntries = 3000,
     goals = 60,
+    goalsWithHistory = 50,
+    goalHistoryYears = 3,
     lifeEvents = 300,
     endDate = '2026-08-31',
     seed = 42,
@@ -192,12 +205,62 @@ export async function seedLargeDataset(db: SqlDriver, opts: SeedOptions = {}) {
   }
   await db.transaction(goalStmts);
 
+  // V2.2 (NFR-30): numeric goals with history, after everything else so the data above is
+  // unchanged. Deterministic values, no draws from `rand`.
+  const historyStmts: SqlStatement[] = [];
+  const historyDays = days.slice(-(goalHistoryYears * 365));
+  const lastDay = days.at(-1)!;
+  for (let g = 0; g < goalsWithHistory; g++) {
+    const id = newId();
+    const weeks = historyDays.filter((_, i) => i % 7 === 0);
+    const target = 200 + g * 10;
+    const current = Math.round(target * (0.3 + (g % 7) / 10));
+    historyStmts.push({
+      sql: `INSERT INTO goals (id, title, status, progress_mode, progress_current, progress_target, progress_unit,
+                               start_date, target_date, sort_order, created_at, updated_at)
+            VALUES (?, ?, 'active', 'numeric', ?, ?, 'pages', ?, ?, ?, ?, ?)`,
+      params: [
+        id,
+        `Paced goal ${g + 1}`,
+        current,
+        target,
+        historyDays[0]!,
+        addDaysIso(lastDay, 90 + g * 5),
+        goals + g + 1,
+        now,
+        now,
+      ],
+    });
+    weeks.forEach((date, w) => {
+      historyStmts.push({
+        sql: `INSERT INTO goal_progress (id, goal_id, mode, date, value, created_at, updated_at)
+              VALUES (?, ?, 'numeric', ?, ?, ?, ?)`,
+        params: [
+          naturalId('goal_progress', id, 'numeric', date),
+          id,
+          date,
+          Math.round((current * (w + 1)) / weeks.length),
+          now,
+          now,
+        ],
+      });
+    });
+    for (const h of [habitRows[g % habitRows.length]!, habitRows[(g * 3 + 1) % habitRows.length]!]) {
+      historyStmts.push({
+        sql: 'INSERT OR IGNORE INTO goal_habits (id, goal_id, habit_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+        params: [naturalId('goal_habit', id, h.id), id, h.id, now, now],
+      });
+    }
+  }
+  for (let i = 0; i < historyStmts.length; i += 2000) await db.transaction(historyStmts.slice(i, i + 2000));
+
   return {
     habitIds: habitRows.map((h) => h.id),
     days: days.length,
     entries: entryCount,
     journalEntries,
     goals,
+    goalsWithHistory,
     lifeEvents,
   };
 }

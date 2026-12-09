@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRepositories } from '@/app/RepositoryProvider';
 import type { GoalPatch, MilestonePatch, NewGoal, NewMilestone } from '@/domain/repositories';
-import type { Goal, ISOMonth, UUID } from '@/domain/types';
+import type { Goal, GoalProgressPoint, ISOMonth, UUID } from '@/domain/types';
 import { useToday } from '@/features/settings/hooks';
 import { tagKeys } from '@/features/tags/hooks';
 import { useToast } from '@/ui/Toast';
@@ -12,6 +12,8 @@ export const goalKeys = {
   detail: (id: UUID) => ['goals', 'detail', id] as const,
   forMonth: (month: ISOMonth) => ['goals', 'forMonth', month] as const,
   forHabit: (habitId: UUID) => ['goals', 'forHabit', habitId] as const,
+  progress: (id: UUID, mode: GoalProgressPoint['mode']) => ['goals', 'progress', id, mode] as const,
+  progressFor: (ids: readonly UUID[]) => ['goals', 'progressFor', ids.join(',')] as const,
 };
 
 /** Every goal, in user order, with milestones and links. Filter in the caller. */
@@ -29,6 +31,30 @@ export function useGoal(id: UUID) {
 export function useMonthGoals(month: ISOMonth) {
   const { goals } = useRepositories();
   return useQuery({ queryKey: goalKeys.forMonth(month), queryFn: () => goals.forMonth(month) });
+}
+
+/**
+ * A goal's progress history in its mode (GOAL-8). Under `goals`, so every goal change
+ * refreshes it. Milestone goals have none: their completion dates are the history.
+ */
+export function useGoalProgress(goal: Pick<Goal, 'id' | 'progressMode'>) {
+  const { goals } = useRepositories();
+  const mode = goal.progressMode === 'milestones' ? 'numeric' : goal.progressMode;
+  return useQuery({
+    queryKey: goalKeys.progress(goal.id, mode),
+    queryFn: () => goals.progressHistory(goal.id, mode),
+    enabled: goal.progressMode !== 'milestones',
+  });
+}
+
+/** Every progress point of these goals, one query (the Goals tab, PACE-8). */
+export function useGoalsProgress(ids: readonly UUID[]) {
+  const { goals } = useRepositories();
+  return useQuery({
+    queryKey: goalKeys.progressFor(ids),
+    queryFn: () => goals.progressHistoryFor([...ids]),
+    enabled: ids.length > 0,
+  });
 }
 
 /** Goals a habit is linked to (GOAL-5). */

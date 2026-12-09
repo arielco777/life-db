@@ -23,6 +23,8 @@ const BUDGET = {
   connections: 500,
   connectionsAll: 1500,
   compare: 100,
+  goalPage: 200,
+  goalsTab: 300,
 };
 /**
  * Shared CI runners are slower and noisier than a desktop, and these tests run React's
@@ -271,5 +273,54 @@ describe('screen performance on a multi-year dataset (NFR-1, task 9.6)', () => {
     expect(all).toBeLessThan(BUDGET.connectionsAll * SLACK);
     expect(compareMs).toBeLessThan(BUDGET.compare * SLACK);
     expect(timing).toBeLessThan(BUDGET.compare * SLACK);
+  }, 120_000);
+
+  // NFR-30 (V2.2): a goal page with its pace, chart and linked habits under 200 ms; the Goals
+  // tab with the Pace column under 300 ms. The dataset adds 50 goals with 3 years of history.
+  it(`goal pace: a goal page < ${BUDGET.goalPage} ms, the Goals tab < ${BUDGET.goalsTab} ms`, async () => {
+    const app = await openSeeded('/goals');
+    await screen.findByRole('list', { name: 'Active goals' }, SLOW);
+    const nav = (name: string) => app.user.click(screen.getByRole('link', { name }));
+    const openGoal = (n: number) =>
+      timeUntil(
+        () => app.user.click(screen.getByRole('link', { name: `Paced goal ${n}` })),
+        () => {
+          const pace = screen.getByRole('region', { name: 'Pace' });
+          expect(within(pace).getByText(/^\d+ of \d+ pages ·/)).toBeInTheDocument();
+          expect(within(pace).getByRole('group', { name: /^Paced goal \d+, progress/ })).toBeInTheDocument();
+          expect(
+            within(screen.getByRole('list', { name: 'Linked habits' })).getAllByText(/\(30 days\)/),
+          ).toHaveLength(2);
+        },
+      );
+    // Warm-up, then the median of three.
+    await openGoal(1);
+    const times: number[] = [];
+    for (const n of [2, 3, 4]) {
+      await nav('Goals');
+      await screen.findByRole('list', { name: 'Active goals' }, SLOW);
+      times.push(await openGoal(n));
+    }
+    const goalPage = [...times].sort((a, b) => a - b)[1]!;
+
+    await nav('Analytics');
+    await screen.findByRole('tab', { name: 'Goals' }, SLOW);
+    const goalsTab = await timeUntil(
+      () => app.user.click(screen.getByRole('tab', { name: 'Goals' })),
+      () => {
+        const table = screen.getByRole('table', {
+          name: 'Goals with status, progress, pace and target date',
+        });
+        expect(within(table).getAllByText(/^(Behind|On track|Ahead|Reached)$/).length).toBeGreaterThanOrEqual(
+          50,
+        );
+      },
+    );
+    console.info(
+      `goal page: ${goalPage.toFixed(0)} ms (median of ${times.map((t) => t.toFixed(0)).join(', ')}), ` +
+        `Goals tab: ${goalsTab.toFixed(0)} ms`,
+    );
+    expect(goalPage).toBeLessThan(BUDGET.goalPage * SLACK);
+    expect(goalsTab).toBeLessThan(BUDGET.goalsTab * SLACK);
   }, 120_000);
 });
