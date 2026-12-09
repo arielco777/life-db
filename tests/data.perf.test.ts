@@ -4,7 +4,9 @@ import { dayWindow } from '@/features/day/rowStatus';
 import { buildHabitCsv, buildJournalFiles, buildJsonExport } from '@/features/transfer/build';
 import { parseExport } from '@/domain/importFile';
 import { addDays, eachDay, weekdayOf } from '@/domain/services/dates';
+import { strongestConnections } from '@/domain/services/connections';
 import { dutyStats } from '@/domain/services/duties';
+import { valuesByHabit } from '@/domain/services/targets';
 import { WEEKDAYS } from '@/domain/types';
 
 /**
@@ -178,4 +180,36 @@ describe('performance on a multi-year dataset (NFR-1)', () => {
     const slack = process.env.CI ? 2 : 1;
     for (const ms of [page, year, all]) expect(ms).toBeLessThan(200 * slack);
   }, 60_000);
+});
+
+// NFR-27 (V2.1): the connections engine's share of the Connections tab budgets (500 ms for
+// 90 days, 1.5 s for All time). The UI renders five sentences on top, so most of the budget
+// is the computation.
+describe('connections engine on the multi-year dataset (NFR-27)', () => {
+  it('finds the strongest connections for 90 days and for all time', async () => {
+    const { repos, driver } = await setup('2026-08-31T12:00:00');
+    await seedLargeDataset(driver);
+    const habits = await repos.habits.list({ includeArchived: true });
+    const first = habits.reduce((m, h) => (h.startDate < m ? h.startDate : m), '9999-12-31');
+
+    const run = async (range: { from: string; to: string }) => {
+      const t0 = performance.now();
+      const lead = { from: addDays(range.from, -1), to: range.to };
+      const [entries, events, tagDays] = await Promise.all([
+        repos.entries.forRange(lead),
+        repos.events.overlapping(lead),
+        repos.journal.tagDays(lead),
+      ]);
+      const list = strongestConnections({ habits, values: valuesByHabit(entries), events, tagDays }, range);
+      return { ms: performance.now() - t0, list, events: new Set(events.map((e) => e.name)).size };
+    };
+    const recent = await run({ from: '2026-06-03', to: '2026-08-31' });
+    const all = await run({ from: first, to: '2026-08-31' });
+    console.info(
+      `connections: 90 days ${recent.ms.toFixed(0)} ms (${recent.events} event names), ` +
+        `all time ${all.ms.toFixed(0)} ms (${all.events} event names, ${all.list.length} found)`,
+    );
+    expect(recent.ms).toBeLessThan(300);
+    expect(all.ms).toBeLessThan(1000);
+  }, 120_000);
 });

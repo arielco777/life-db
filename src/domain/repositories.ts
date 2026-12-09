@@ -170,6 +170,12 @@ export interface JournalRepository {
   list(filter?: JournalFilter, page?: { after?: JournalCursor; limit?: number }): Promise<JournalPage>;
   /** Categories and tags in use by entries, for the feed's filters. */
   facets(): Promise<JournalFacets>;
+  /**
+   * CORR-1 (V2.1): one row per date in the range with a journal entry, oldest first, with
+   * the tags of all that day's entries merged. A day whose entries have no tags still has a
+   * row, with an empty list: it is a "without" day for every tag.
+   */
+  tagDays(range: DateRange): Promise<{ date: ISODate; tagIds: UUID[] }[]>;
   get(id: UUID): Promise<JournalEntry | null>;
   create(input: NewJournalEntry): Promise<JournalEntry>;
   update(id: UUID, patch: JournalPatch): Promise<JournalEntry>;

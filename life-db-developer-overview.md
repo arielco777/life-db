@@ -703,7 +703,7 @@ Advanced Analytics: long-term statistics and trends
 └── What changed (docs/v2.0)
         │
         ▼
-V2.0.1
+V2.0.1 · released 1.2.1 (2026-12-08)
 Polish
 │
 ├── Consistent fonts, spacing and focus; page fixes
@@ -715,7 +715,9 @@ Polish
 V2.1
 Advanced Analytics: correlations
 │
-└── Habit ↔ habit, events and tags (with time lags)
+├── Habits, event names and journal tags compared with habits
+├── Same day and next day; "days with X vs without"
+└── Connections tab: strongest connections, Compare (docs/v2.1)
         │
         ▼
 V2.2

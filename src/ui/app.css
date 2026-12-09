@@ -748,6 +748,13 @@ button.danger {
 }
 .dialog {
   width: min(440px, 100%);
+  /* Never taller than the window (the backdrop's padding on each side). A body that is the
+     dialog's own child scrolls between a fixed title and buttons; otherwise the whole
+     dialog scrolls. */
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 2 * var(--space-4));
+  overflow-y: auto;
   background: var(--paper-raised);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -760,6 +767,21 @@ button.danger {
 }
 .dialog-body p {
   margin: var(--space-3) 0 0;
+}
+.dialog > .dialog-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  /* Room for focus rings at the scroll edges, without moving the content. */
+  padding: var(--space-1);
+  margin: calc(-1 * var(--space-1));
+}
+.dialog > .dialog-body > :first-child {
+  margin-top: 0;
+}
+.dialog > h2,
+.dialog > .dialog-actions {
+  flex-shrink: 0;
 }
 /* ───────── app lock (LOCK) ───────── */
 .lock-screen {
@@ -801,8 +823,6 @@ button.danger {
 /* Multi-step dialogs with more to read (import, IMP-6). */
 .dialog-wide {
   width: min(560px, 100%);
-  max-height: calc(100vh - 2 * var(--space-4));
-  overflow-y: auto;
 }
 /* Focused by script when the dialog opens, for screen readers: no ring. */
 .dialog h2:focus {
@@ -2262,4 +2282,65 @@ button.tab.active {
 }
 .analytics-category {
   max-width: 280px;
+}
+
+/* ───────── connections (CORR-6..9) ───────── */
+.connection-list li {
+  line-height: 1.5;
+}
+.compare-link {
+  white-space: nowrap;
+}
+.compare-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-field);
+}
+.compare-choices .field {
+  flex: 1 1 180px;
+  max-width: 280px;
+}
+/* Label · bar · value; the value is text, so the bars are only decoration (NFR-29). */
+.compare-bars {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  max-width: 560px;
+}
+.compare-bar-row {
+  display: grid;
+  grid-template-columns: 5rem 1fr;
+  align-items: center;
+  gap: var(--space-3);
+}
+.compare-bar-row dt {
+  font: var(--label);
+}
+.compare-bar-row dd {
+  display: grid;
+  grid-template-columns: minmax(80px, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+}
+.compare-bar {
+  width: 100%;
+  height: 12px;
+  display: block;
+}
+.compare-bar-track {
+  fill: var(--border);
+}
+.compare-bar-fill.with {
+  fill: var(--chart-series);
+}
+.compare-bar-fill.without {
+  fill: var(--ink-muted);
+}
+.compare-bar-value {
+  font: var(--meta);
+  white-space: nowrap;
+}
+.compare-verdict {
+  margin: 0;
 }

@@ -44,7 +44,7 @@ Everything is computed on the device from the existing data, never stored (ANL-5
 | --- | --- | --- |
 | **V2.0** | 1.2.0 | Long-term statistics and trends (this spec) |
 | V2.0.1 | 1.2.1 | Polish: styling, page fixes, search in the navigation, Analytics tabs ([spec](../v2.0.1/requirements.md)) |
-| V2.1 | 1.2.2 | Correlations: for example mood on days with and without exercise, or coffee one day and sleep that night. Uses V2.0's series |
+| V2.1 | 1.2.2 | Correlations: for example mood on days with and without exercise, or coffee one day and sleep that night ([spec](../v2.1/requirements.md)) |
 | V2.2 | 1.2.3 | Goals ↔ habits: how consistent a goal's linked habits are, and whether a numeric goal will be reached at its current pace |
 | V2.3 | 1.2.4 | Life timeline: life events, goals, milestones, habits started and stopped, and the changes V2.0 finds, in one chronology |
 

@@ -67,7 +67,7 @@ V2.0.1 ships as **app version 1.2.1** through the updater, a patch on 1.2.0. The
 
 ## Phase 35 — V2.0.1 release
 
-- [ ] 35.1 Version 1.2.1 and `RELEASE_NOTES.md` in the dev PR; the merge to `main` releases it (`docs/RELEASING.md`). [DIST-2]
+- [x] 35.1 Version 1.2.1 and `RELEASE_NOTES.md` in the dev PR; the merge to `main` releases it (`docs/RELEASING.md`). [DIST-2]
 
 **✅ Done when:** 1.2.1 is published.
 

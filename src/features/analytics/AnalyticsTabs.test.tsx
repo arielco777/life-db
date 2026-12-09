@@ -70,6 +70,7 @@ describe('Analytics tabs (tasks 34.1, 34.2, ANL-8)', () => {
       expect(screen.getAllByRole('tab').map((t) => [t.textContent, t.getAttribute('aria-selected')])).toEqual(
         [
           ['Overview', 'true'],
+          ['Connections', 'false'],
           ['Habits', 'false'],
           ['Goals', 'false'],
         ],
@@ -89,12 +90,12 @@ describe('Analytics tabs (tasks 34.1, 34.2, ANL-8)', () => {
     const { user } = await open('/analytics', (r) =>
       r.duties.saveDay('sat', [{ title: 'Mop' }], '2026-08-01'),
     );
-    await waitFor(() => expect(screen.getAllByRole('tab')).toHaveLength(4));
+    await waitFor(() => expect(screen.getAllByRole('tab')).toHaveLength(5));
     tab('Overview').focus();
-    await user.keyboard('{ArrowRight}');
+    await user.keyboard('{ArrowRight}{ArrowRight}');
     expect(tab('Habits')).toHaveFocus();
     expect(tab('Habits')).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getAllByRole('tab').map((t) => t.tabIndex)).toEqual([-1, 0, -1, -1]);
+    expect(screen.getAllByRole('tab').map((t) => t.tabIndex)).toEqual([-1, -1, 0, -1, -1]);
     expect(screen.getByRole('tabpanel', { name: 'Habits' })).toBeInTheDocument();
     await user.keyboard('{End}');
     expect(tab('Goals')).toHaveFocus();
@@ -158,7 +159,7 @@ describe('Analytics tabs (tasks 34.1, 34.2, ANL-8)', () => {
     const { user } = await open('/analytics', (r) =>
       r.duties.saveDay('sat', [{ title: 'Mop' }], '2026-08-01'),
     );
-    for (const name of ['Overview', 'Habits', 'Duties', 'Goals']) {
+    for (const name of ['Overview', 'Connections', 'Habits', 'Duties', 'Goals']) {
       await user.click(await screen.findByRole('tab', { name }));
       await waitFor(() => expect(screen.queryByText('Loading…')).toBeNull());
       const r = await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } });
