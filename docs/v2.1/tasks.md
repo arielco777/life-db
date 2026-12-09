@@ -43,7 +43,7 @@ V2.1 ships as **app version 1.2.2** through the updater. It has no data migratio
 
 ## Phase 38 — V2.1 release
 
-- [ ] 38.1 Version 1.2.2 and `RELEASE_NOTES.md` in the dev PR; the merge to `main` releases it (`docs/RELEASING.md`). [DIST-2]
+- [x] 38.1 Version 1.2.2 and `RELEASE_NOTES.md` in the dev PR; the merge to `main` releases it (`docs/RELEASING.md`). [DIST-2]
 
 **✅ Done when:** 1.2.2 is published.
 
