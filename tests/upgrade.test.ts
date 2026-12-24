@@ -27,6 +27,9 @@ const SHIPPED_IN_1_0 = {
 /** Migration 4 as released in v1.1.6 and still in v1.2.2. */
 const SHIPPED_IN_1_1_6 = { 4: '3968d7d502a11ad581df0e8f4ef1e7883f6175823772eb59b676b0e15196b168' } as const;
 
+/** Migration 5 as released in v1.2.3 (`git show v1.2.3:<file> | sha256sum`). */
+const SHIPPED_IN_1_2_3 = { 5: 'fcc884d374ba08461a772cf02ac8e84574f7b641679e4fb25cd18a2d969822ef' } as const;
+
 /** Every row of every table (or of `only`), for before/after comparison. */
 function snapshot(db: ReturnType<typeof createNodeDriver>['db'], only?: string[]) {
   const tables = (
@@ -319,5 +322,13 @@ describe('upgrading a 1.2.2 database to 1.2.3 (V2.2, task 42.1, DIST-3)', () => 
     // And the 1.2.3 repository records new points on the upgraded database.
     await repos.goals.update('g-books', { progressCurrent: 8 });
     expect((await repos.goals.progressHistory('g-books', 'numeric')).map((p) => p.value)).toEqual([7, 8]);
+  });
+});
+
+describe('upgrading a 1.2.3 database to 1.2.4 (V1.2.4, task 45.1, DIST-3)', () => {
+  it('adds no migration and leaves migration 5 as 1.2.3 shipped it', () => {
+    expect(LATEST_SCHEMA_VERSION).toBe(5);
+    const m = MIGRATIONS.find((x) => x.version === 5)!;
+    expect(createHash('sha256').update(m.sql, 'utf8').digest('hex')).toBe(SHIPPED_IN_1_2_3[5]);
   });
 });
