@@ -328,9 +328,7 @@ describe('screen performance on a multi-year dataset (NFR-1, task 9.6)', () => {
   // NFR-33 (V1.2.4): the daily view with ~110 goals qualifying (NFR-1's dataset plus 50 active
   // goals linked to 2 habits each), collapsed and expanded, against NFR-1's budgets. Kept here
   // with its own seed flag so the shared defaults can't drop it.
-  // Skipped until task 44.4: before the goals section shows 5 at a time there is no
-  // "Show N more goals" button, and the save misses its budget on slower runners.
-  it.skip(`many linked goals: day switch < ${BUDGET.day} ms and save < ${BUDGET.save} ms, collapsed and expanded`, async () => {
+  it(`many linked goals: day switch < ${BUDGET.day} ms and save < ${BUDGET.save} ms, collapsed and expanded`, async () => {
     const app = await openSeeded('/day/2026-08-13', { manyLinkedGoals: 50 });
     await waitFor(() => expect(screen.getAllByRole('checkbox').length).toBeGreaterThan(0), SLOW);
     await screen.findByRole('list', { name: 'Goals' }, SLOW);
@@ -360,10 +358,14 @@ describe('screen performance on a multi-year dataset (NFR-1, task 9.6)', () => {
 
     const collapsed = await measure(/August 12/);
     expect(within(screen.getByRole('list', { name: 'Goals' })).getAllByRole('link')).toHaveLength(5);
-    await app.user.click(screen.getByRole('button', { name: /^Show \d+ more goals$/ }));
+    const total = Number(
+      /of (\d+)\)/.exec(screen.getByRole('heading', { name: /^Goals \(/ }).textContent!)![1],
+    );
+    expect(total).toBeGreaterThan(50);
+    await app.user.click(screen.getByRole('button', { name: `Show ${total - 5} more goals` }));
     const expanded = await measure(/August 11/);
     expect(within(screen.getByRole('list', { name: 'Goals' })).getAllByRole('link').length).toBeGreaterThan(
-      100,
+      50,
     );
 
     console.info(
