@@ -38,7 +38,7 @@ V1.2.4 ships as **app version 1.2.4** through the updater, a patch on 1.2.3. The
 
 ## Phase 45 — V1.2.4 release
 
-- [ ] 45.1 Version 1.2.4 and `RELEASE_NOTES.md` in the dev PR; the merge to `main` releases it (`docs/RELEASING.md`). [DIST-2]
+- [x] 45.1 Version 1.2.4 and `RELEASE_NOTES.md` in the dev PR; the merge to `main` releases it (`docs/RELEASING.md`). [DIST-2] *(Published 2026-12-24 as v1.2.4 by the automatic release workflow on the merge of #129.)*
 
 **✅ Done when:** 1.2.4 is published.
 
