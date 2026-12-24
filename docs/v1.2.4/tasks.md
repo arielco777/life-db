@@ -27,10 +27,10 @@ V1.2.4 ships as **app version 1.2.4** through the updater, a patch on 1.2.3. The
 
 ## Phase 44 — Goals section
 
-- [ ] 44.1 `dayGoals.ts`: filter and order (month goals, priority, sort order). Unit tests. [DAY-6]
-- [ ] 44.2 `DayGoals`: list memoised without `valuesByHabit`; first 5 then "Show N more goals" / "Show fewer goals" with `aria-expanded`; the rest unmounted; "(5 of N)" in the title; expansion kept for the session. [DAY-6, DAY-1]
-- [ ] 44.3 `DayGoalRow` memoised with per-row values compared by element, so a save re-renders only rows linking the saved habit. [DAY-7]
-- [ ] 44.4 Component tests and axe, including the render-count test for DAY-7. The Phase 43 perf test passes, collapsed and expanded. [DAY-6, DAY-7, NFR-33]
+- [x] 44.1 `dayGoals.ts`: filter and order (month goals, priority, sort order). Unit tests. [DAY-6]
+- [x] 44.2 `DayGoals`: list memoised without `valuesByHabit`; first 5 then "Show N more goals" / "Show fewer goals" with `aria-expanded`; the rest unmounted; "(5 of N)" in the title; expansion kept for the session. [DAY-6, DAY-1]
+- [x] 44.3 `DayGoalRow` memoised with per-row values compared by element, so a save re-renders only rows linking the saved habit. [DAY-7]
+- [x] 44.4 Component tests and axe, including the render-count test for DAY-7. The Phase 43 perf test passes, collapsed and expanded. [DAY-6, DAY-7, NFR-33]
 
 **✅ Done when:** with 50 extra linked goals, the day switch is under 150 ms and a save shows in under 50 ms (with CI slack), and saving one habit re-renders only the goal rows that link it.
 
