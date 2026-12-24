@@ -51,7 +51,7 @@ V2.2 ships as **app version 1.2.3** through the updater. It has a data migration
 
 ## Phase 42 — V2.2 release
 
-- [ ] 42.1 Version 1.2.3 and `RELEASE_NOTES.md` in the dev PR; the merge to `main` releases it (`docs/RELEASING.md`). The upgrade test covers a 1.2.2 database with goals. [DIST-2]
+- [x] 42.1 Version 1.2.3 and `RELEASE_NOTES.md` in the dev PR; the merge to `main` releases it (`docs/RELEASING.md`). The upgrade test covers a 1.2.2 database with goals. [DIST-2]
 
 **✅ Done when:** 1.2.3 is published, and updating from 1.2.2 keeps every goal and gives each numeric or manual goal its first history point.
 

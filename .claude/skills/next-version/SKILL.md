@@ -100,13 +100,13 @@ Write one, as was done for V1.5, V1.6 and V1.7. **Ask before you write.** Specs 
    - the item's roadmap block and overview section;
    - the newest spec folder, as a model for structure and tone;
    - the code areas it will touch.
-2. **Propose.** If the item is large (V2 and later usually are), first suggest splitting it into smaller spec versions, each shippable on its own (for example V2 → V2.0 *Trends*, V2.1 *Correlations*). Then give the user, in one message:
+2. **Propose.** If the item is large (V2 and later usually are), first suggest splitting it into smaller spec versions, each shippable on its own (for example Money → V1.3.0 *Accounts*, V1.3.1 *Budgets*, each named after its app version). Then give the user, in one message:
    - the scope in a few lines;
    - the decisions that are theirs, each with a recommendation first;
    - what you'd leave out.
 
    Wait for the answers. Expect a few rounds: the Duties spec took four.
-3. **Write** `docs/vX/requirements.md`, `design.md` and `tasks.md`, following the newest spec:
+3. **Name** the spec after the app version it will ship as (roadmap §19 *Naming*): the spec for 1.2.5 is V1.2.5, in `docs/v1.2.5/`. Then **write** `docs/vX/requirements.md`, `design.md` and `tasks.md`, following the newest spec:
    - **Requirements:** purpose; scope with *in scope* and *out of scope* tables; glossary; numbered requirements with a new prefix (`DUTY-1`, `NAV-1`…) and SHALL wording; *Changes to earlier requirements*; non-functional requirements numbered on from the highest existing `NFR-`.
    - **Design:** overview with the layer sketch; data model and migration (the schema version goes up by one), with export format changes (`docs/v1.5/design.md` §2.1); rules; UI with ASCII layouts; testing; open questions.
    - **Tasks:** release plan with the app version (step 2's mapping); phases numbered on from the last spec's, each with checkboxes, requirement IDs and a *Done when*; a release phase; a requirement coverage table.

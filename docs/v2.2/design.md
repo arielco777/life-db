@@ -134,7 +134,7 @@ overdueMilestones(goal, today): Milestone[]            // PACE-5
 
 ### 3.4 Wording (`src/features/goals/paceText.ts`)
 
-- **Rate:** from `perDay`: `≥ 1` → "2.3 a day"; `× 7 ≥ 1` → "1.5 a week"; `× 30 ≥ 1` → "4 a month"; otherwise "1 every N weeks" (N = round(1 / (perDay × 7))) up to 8 weeks, then "1 every N months". Numeric goals add their unit ("1 book every 3 weeks"), manual goals use "%" ("8% a month"), milestone goals say "milestone".
+- **Rate:** from `perDay`: `≥ 1` → "2.3 a day"; `× 7 ≥ 1` → "1.5 a week"; `× 30 ≥ 1` → "4 a month"; otherwise "1 every N weeks" (N = round(1 / (perDay × 7))) up to 8 weeks, then "1 every N months". Numeric goals add their unit ("1.4 books a month", "1 book every 6 weeks"), manual goals use "%" ("1.9% a week"), milestone goals say "milestone".
 - **Finish:** more than 60 days away → "around Feb 2027", otherwise the date. "before / after your target date (…)" follows.
 - **Behind reasons:** "past its target date (Dec 31, 2026)", "no progress in the last 90 days".
 
@@ -143,10 +143,10 @@ overdueMilestones(goal, today): Milestone[]            // PACE-5
 ### 4.1 Goal page
 
 ```text
-Read 20 books                                     Active · target Dec 31, 2026
+Read 20 books                                     Active · target Jun 30, 2027
 Pace
-  7 of 20 books · about 1 book every 3 weeks over the last 90 days ·
-  at this pace, done around Feb 2027, after your target date (Dec 31, 2026) · Behind
+  7 of 20 books · about 1.4 books a month over the last 90 days ·
+  at this pace, done around Sep 2027, after your target date (Jun 30, 2027) · Behind
   ┌──────────────────────────────────────────────┐
   │ - - - - -╱‾‾‾╱‾‾‾‾╱      ┊ target date        │  ── 20 (target)
   └──────────────────────────────────────────────┘

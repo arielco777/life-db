@@ -324,4 +324,57 @@ describe('screen performance on a multi-year dataset (NFR-1, task 9.6)', () => {
     expect(goalPage).toBeLessThan(BUDGET.goalPage * SLACK);
     expect(goalsTab).toBeLessThan(BUDGET.goalsTab * SLACK);
   }, 120_000);
+
+  // NFR-33 (V1.2.4): the daily view with ~110 goals qualifying (NFR-1's dataset plus 50 active
+  // goals linked to 2 habits each), collapsed and expanded, against NFR-1's budgets. Kept here
+  // with its own seed flag so the shared defaults can't drop it.
+  it(`many linked goals: day switch < ${BUDGET.day} ms and save < ${BUDGET.save} ms, collapsed and expanded`, async () => {
+    const app = await openSeeded('/day/2026-08-13', { manyLinkedGoals: 50 });
+    await waitFor(() => expect(screen.getAllByRole('checkbox').length).toBeGreaterThan(0), SLOW);
+    await screen.findByRole('list', { name: 'Goals' }, SLOW);
+
+    /** Day switch back one day, then a save, timed. */
+    const measure = async (heading: RegExp) => {
+      const day = await timeUntil(
+        () => app.user.click(screen.getByRole('link', { name: 'Previous day' })),
+        () => {
+          expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(heading);
+          expect(screen.getByRole('checkbox', { name: /^Habit 29,/ })).toBeInTheDocument();
+          expect(screen.getByRole('list', { name: 'Goals' })).toBeInTheDocument();
+        },
+      );
+      const box = screen.getByRole('checkbox', { name: /^Habit 1,/ });
+      const before = box.getAttribute('aria-checked');
+      const save = await timeUntil(
+        () => app.user.click(box),
+        () =>
+          expect(screen.getByRole('checkbox', { name: /^Habit 1,/ })).not.toHaveAttribute(
+            'aria-checked',
+            before!,
+          ),
+      );
+      return { day, save };
+    };
+
+    const collapsed = await measure(/August 12/);
+    expect(within(screen.getByRole('list', { name: 'Goals' })).getAllByRole('link')).toHaveLength(5);
+    const total = Number(
+      /of (\d+)\)/.exec(screen.getByRole('heading', { name: /^Goals \(/ }).textContent!)![1],
+    );
+    expect(total).toBeGreaterThan(50);
+    await app.user.click(screen.getByRole('button', { name: `Show ${total - 5} more goals` }));
+    const expanded = await measure(/August 11/);
+    expect(within(screen.getByRole('list', { name: 'Goals' })).getAllByRole('link').length).toBeGreaterThan(
+      50,
+    );
+
+    console.info(
+      `many linked goals: collapsed day ${collapsed.day.toFixed(0)} ms, save ${collapsed.save.toFixed(0)} ms; ` +
+        `expanded day ${expanded.day.toFixed(0)} ms, save ${expanded.save.toFixed(0)} ms`,
+    );
+    for (const m of [collapsed, expanded]) {
+      expect(m.day).toBeLessThan(BUDGET.day * SLACK);
+      expect(m.save).toBeLessThan(BUDGET.save * SLACK);
+    }
+  }, 60_000);
 });
