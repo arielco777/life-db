@@ -18,8 +18,8 @@ V1.2.4 ships as **app version 1.2.4** through the updater, a patch on 1.2.3. The
 
 ## Phase 43 — Put the case under test
 
-- [ ] 43.1 `seedLargeDataset` option `manyLinkedGoals`: that many extra active goals, each linked to 2 habits, deterministic, independent of `goalsWithHistory`. [NFR-33]
-- [ ] 43.2 Daily-view perf test on the NFR-1 dataset with `manyLinkedGoals: 50`: day switch and save shown, collapsed and expanded, against NFR-1's budgets. It is expected to fail until Phase 44; mark it `it.fails` (or skip with a link to this task) in the PR that adds it, and flip it in Phase 44. [NFR-33, NFR-1]
+- [x] 43.1 `seedLargeDataset` option `manyLinkedGoals`: that many extra active goals, each linked to 2 habits, deterministic, independent of `goalsWithHistory`. [NFR-33]
+- [x] 43.2 Daily-view perf test on the NFR-1 dataset with `manyLinkedGoals: 50`: day switch and save shown, collapsed and expanded, against NFR-1's budgets. It is expected to fail until Phase 44; mark it `it.fails` (or skip with a link to this task) in the PR that adds it, and flip it in Phase 44. [NFR-33, NFR-1]
 
 **✅ Done when:** the suite reproduces the slow save with many linked goals.
 

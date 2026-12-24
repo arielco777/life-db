@@ -16,6 +16,11 @@ export interface SeedOptions {
   goalsWithHistory?: number;
   /** Years of history each of those has. */
   goalHistoryYears?: number;
+  /**
+   * Extra active goals, each linked to 2 habits, for the daily view's goals section (NFR-33).
+   * Independent of `goalsWithHistory`; NFR-1's dataset has none.
+   */
+  manyLinkedGoals?: number;
   lifeEvents?: number;
   /** Last day of generated data. */
   endDate?: string;
@@ -49,7 +54,8 @@ const WORDS =
  * Inserts a multi-year synthetic dataset straight through SQL (fast), for NFR-1 performance checks.
  * Default: 5 years × 30 habits (~55k entries), 3,000 journal entries, 60 goals (5 milestones,
  * 2 linked habits and 3 months each) and 300 life events. `goalsWithHistory` adds active numeric
- * goals with `goalHistoryYears` of weekly progress history and 2 linked habits each (V2.2, NFR-30).
+ * goals with `goalHistoryYears` of weekly progress history and 2 linked habits each (V2.2, NFR-30);
+ * `manyLinkedGoals` adds active goals linked to 2 habits each (V1.2.4, NFR-33).
  */
 export async function seedLargeDataset(db: SqlDriver, opts: SeedOptions = {}) {
   const {
@@ -59,6 +65,7 @@ export async function seedLargeDataset(db: SqlDriver, opts: SeedOptions = {}) {
     goals = 60,
     goalsWithHistory = 0,
     goalHistoryYears = 3,
+    manyLinkedGoals = 0,
     lifeEvents = 300,
     endDate = '2026-08-31',
     seed = 42,
@@ -257,6 +264,32 @@ export async function seedLargeDataset(db: SqlDriver, opts: SeedOptions = {}) {
   }
   for (let i = 0; i < historyStmts.length; i += 2000) await db.transaction(historyStmts.slice(i, i + 2000));
 
+  // V1.2.4 (NFR-33): active goals linked to 2 habits each, so ~110 goals qualify on a day.
+  // Deterministic: priorities cycle, every fourth goal is marked for the last month.
+  const linkedStmts: SqlStatement[] = [];
+  const priorities = ['high', 'medium', 'low'] as const;
+  const lastMonth = lastDay.slice(0, 7);
+  for (let g = 0; g < manyLinkedGoals; g++) {
+    const id = newId();
+    linkedStmts.push({
+      sql: `INSERT INTO goals (id, title, status, priority, sort_order, created_at, updated_at)
+            VALUES (?, ?, 'active', ?, ?, ?, ?)`,
+      params: [id, `Linked goal ${g + 1}`, priorities[g % 3]!, goals + goalsWithHistory + g + 1, now, now],
+    });
+    for (const h of [habitRows[g % habitRows.length]!, habitRows[(g * 7 + 5) % habitRows.length]!]) {
+      linkedStmts.push({
+        sql: 'INSERT OR IGNORE INTO goal_habits (id, goal_id, habit_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+        params: [naturalId('goal_habit', id, h.id), id, h.id, now, now],
+      });
+    }
+    if (g % 4 === 0)
+      linkedStmts.push({
+        sql: 'INSERT INTO goal_months (id, goal_id, month, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+        params: [naturalId('goal_month', id, lastMonth), id, lastMonth, now, now],
+      });
+  }
+  if (linkedStmts.length) await db.transaction(linkedStmts);
+
   return {
     habitIds: habitRows.map((h) => h.id),
     days: days.length,
@@ -264,6 +297,7 @@ export async function seedLargeDataset(db: SqlDriver, opts: SeedOptions = {}) {
     journalEntries,
     goals,
     goalsWithHistory,
+    manyLinkedGoals,
     lifeEvents,
   };
 }
