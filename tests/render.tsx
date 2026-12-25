@@ -1,10 +1,11 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactElement } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { fakePlatform, type FakePlatform } from './fakePlatform';
 import { setup } from './helpers';
+import { createQueryClient } from '@/app/queryClient';
 import { RepositoryProvider } from '@/app/RepositoryProvider';
 import { PlatformProvider } from '@/platform/PlatformProvider';
 import { ToastProvider } from '@/ui/Toast';
@@ -23,9 +24,7 @@ export async function renderWithApp(
 ) {
   const ctx = await setup();
   const element = typeof ui === 'function' ? await ui(ctx) : ui;
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false, staleTime: Infinity }, mutations: { retry: false } },
-  });
+  const queryClient = createQueryClient();
   const user = userEvent.setup();
   const result = render(
     <RepositoryProvider repos={ctx.repos}>

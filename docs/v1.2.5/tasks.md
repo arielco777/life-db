@@ -28,11 +28,11 @@ V1.2.5 ships as **app version 1.2.5** through the updater, a patch on 1.2.4. The
 
 ## Phase 47 — Ordered writes
 
-- [ ] 47.1 `networkMode: 'always'` for queries and mutations in `src/main.tsx` and `tests/render.tsx`. P7 passes. [SAVE-6]
-- [ ] 47.2 `ENTRY_WRITES` scope on `useSetEntry` and `useClearEntry`; `DUTY_CHECK_WRITES` on `useSetDutyCheck`. [SAVE-2]
-- [ ] 47.3 Entry `onSuccess` upserts (set) or removes (clear) in every covering cache; `onError` invalidates the covering caches; snapshots removed. [SAVE-3, SAVE-4, ENT-1, ENT-2]
-- [ ] 47.4 Duty check `onSuccess` re-applies the written state; `onError` invalidates. [SAVE-3, SAVE-4, DUTY-7]
-- [ ] 47.5 P1–P4 pass. Tests for ten quick toggles, two views sharing the queue, and a failure followed by a queued write. NFR-1 and NFR-33 perf tests still pass. [SAVE-5, NFR-34]
+- [x] 47.1 `networkMode: 'always'` for queries and mutations in `src/main.tsx` and `tests/render.tsx`. P7 passes. [SAVE-6]
+- [x] 47.2 `ENTRY_WRITES` scope on `useSetEntry` and `useClearEntry`; `DUTY_CHECK_WRITES` on `useSetDutyCheck`. [SAVE-2]
+- [x] 47.3 Entry `onSuccess` upserts (set) or removes (clear) in every covering cache; `onError` invalidates the covering caches; snapshots removed. [SAVE-3, SAVE-4, ENT-1, ENT-2]
+- [x] 47.4 Duty check `onSuccess` re-applies the written state; `onError` invalidates. [SAVE-3, SAVE-4, DUTY-7]
+- [x] 47.5 P1–P4 pass. Tests for ten quick toggles, two views sharing the queue, and a failure followed by a queued write. NFR-1 and NFR-33 perf tests still pass. [SAVE-5, NFR-34]
 
 **✅ Done when:** every sequence in the audit's candidates 2 and 3 ends with the screen and the database agreeing on the last action.
 
