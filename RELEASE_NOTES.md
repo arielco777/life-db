@@ -1,6 +1,7 @@
-# Life DB 1.2.4
+# Life DB 1.2.5
 
-**This update keeps the daily view quick when you have many goals.** Nothing about your data changes.
+**This update makes sure what you see is what's saved.** Nothing about your data changes.
 
-- **Goals on the daily view:** the goals section now shows your 5 most relevant goals first: goals you marked for this month, then by priority, then in your Goals page order. Press **Show N more goals** to see the rest. Once you open it, it stays open on other days until you close it or restart the app.
-- **Faster saves:** checking off or logging a habit now only redraws the goals that habit belongs to, so saving stays instant with many goals.
+- **Lock saves first:** locking the app now saves your journal entry and any habit or duty you just checked before it locks. If something can't be saved, the app stays unlocked and tells you, so nothing you typed is lost.
+- **Quick taps always count:** checking and unchecking a habit or a duty several times in a row now saves every change in order, so the last one always wins, and the screen always shows what's saved.
+- **No more waiting for Wi-Fi:** saves never pause when your computer goes offline. Life DB never needed the network to save, and now it never waits for it.

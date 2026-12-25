@@ -325,7 +325,7 @@ describe('upgrading a 1.2.2 database to 1.2.3 (V2.2, task 42.1, DIST-3)', () => 
   });
 });
 
-describe('upgrading a 1.2.3 database to 1.2.4 (V1.2.4, task 45.1, DIST-3)', () => {
+describe('upgrading a 1.2.3 database to 1.2.4 and 1.2.5 (tasks 45.1, 49.1, DIST-3)', () => {
   it('adds no migration and leaves migration 5 as 1.2.3 shipped it', () => {
     expect(LATEST_SCHEMA_VERSION).toBe(5);
     const m = MIGRATIONS.find((x) => x.version === 5)!;
