@@ -19,8 +19,8 @@ V1.2.5 ships as **app version 1.2.5** through the updater, a patch on 1.2.4. The
 
 ## Phase 46 — Proofs first
 
-- [ ] 46.1 `gatedDriver` in `tests/helpers.ts` (from the audit file): hold a matching call, release it later, close the database the way `lock_now` does. [SAVE-5]
-- [ ] 46.2 `tests/writeOrder.test.tsx` (P1–P4, P7) and `tests/lockSaves.test.tsx` (P5, P6), asserting the fixed results in SAVE-5's table. Mark them `it.fails` until the phase that fixes each one, then flip them. [SAVE-5]
+- [x] 46.1 `gatedDriver` in `tests/helpers.ts` (from the audit file): hold a matching call, release it later, close the database the way `lock_now` does. [SAVE-5]
+- [x] 46.2 `tests/writeOrder.test.tsx` (P1–P4, P7) and `tests/lockSaves.test.tsx` (P5, P6), asserting the fixed results in SAVE-5's table. Mark them `it.fails` until the phase that fixes each one, then flip them. [SAVE-5]
 
 **✅ Done when:** the suite holds all seven proofs, and they show the 1.2.4 behaviour.
 
