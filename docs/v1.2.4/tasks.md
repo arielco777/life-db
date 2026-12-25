@@ -6,7 +6,7 @@
 
 ## Release plan
 
-V1.2.4 ships as **app version 1.2.4** through the updater, a patch on 1.2.3. The life timeline (V2.3) moves to 1.2.5 and is named V1.2.5. It has no data migration and no export format change.
+V1.2.4 ships as **app version 1.2.4** through the updater, a patch on 1.2.3. The life timeline (V2.3) moves to 1.2.5 and is named V1.2.5 (later 1.2.6, see V1.2.5). It has no data migration and no export format change.
 
 | Phases | Contents |
 | --- | --- |
