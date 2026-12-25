@@ -1,6 +1,7 @@
 import { createNodeDriver } from './nodeDriver';
 import { createRepositories, migrate } from '@/data/sqlite';
 import type { Migration } from '@/data/sqlite/migrate';
+import type { SqlDriver, SqlParam } from '@/data/driver';
 import type { Clock } from '@/domain/services/clock';
 
 /** A controllable clock; `advance` moves time forward so updated_at values differ. */
@@ -25,4 +26,61 @@ export async function setup(start?: string, { migrations }: { migrations?: Migra
   await migrate(driver, { clock, migrations });
   const repos = createRepositories(driver, clock);
   return { driver, clock, repos, db: driver.db };
+}
+
+interface Hold {
+  match: (kind: string, sql: string) => boolean;
+  used: boolean;
+  fail: boolean;
+  reached: () => void;
+  gate: Promise<void>;
+}
+
+/**
+ * Wraps a driver so chosen calls can be held and released later, in another order (V1.2.5,
+ * SAVE-5, audit 2026-12-25). That is what the Rust side allows: every `db_*` command is async
+ * and they race for one `Mutex<Connection>`, which serves them in no particular order.
+ */
+export function gatedDriver(inner: SqlDriver) {
+  const holds: Hold[] = [];
+  let closed = false;
+  const notOpen = () => new Error('The database is not open.');
+  const pass = async <T>(kind: string, sql: string, run: () => Promise<T>): Promise<T> => {
+    if (closed) throw notOpen();
+    const h = holds.find((x) => !x.used && x.match(kind, sql));
+    if (h) {
+      h.used = true;
+      h.reached();
+      await h.gate;
+      if (h.fail) throw new Error('disk I/O error');
+    }
+    if (closed) throw notOpen();
+    return run();
+  };
+  const driver: SqlDriver = {
+    query: <T>(sql: string, params?: SqlParam[]) => pass('query', sql, () => inner.query<T>(sql, params)),
+    execute: (sql, params) => pass('execute', sql, () => inner.execute(sql, params)),
+    transaction: (statements) =>
+      pass('transaction', statements[0]?.sql ?? '', () => inner.transaction(statements)),
+    runScript: (sql) => inner.runScript(sql),
+  };
+  return {
+    driver,
+    /**
+     * Holds the next call matching `match` until `release()`. `reached` resolves once it's
+     * held. With `fail`, the call fails when released instead of running.
+     */
+    hold(match: Hold['match'], { fail = false } = {}) {
+      let release!: () => void;
+      let reached!: () => void;
+      const reachedP = new Promise<void>((r) => (reached = r));
+      const gate = new Promise<void>((r) => (release = r));
+      holds.push({ match, used: false, fail, reached, gate });
+      return { reached: reachedP, release };
+    },
+    /** What `lock_now` does to the Rust state: every later call fails as not open. */
+    close: () => {
+      closed = true;
+    },
+  };
 }
