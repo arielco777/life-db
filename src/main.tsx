@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { isTauri } from '@tauri-apps/api/core';
 import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -8,6 +8,7 @@ import { boot, type BootResult } from './app/boot';
 import { BootScreen } from './app/BootScreen';
 import { installCloseGuard } from './app/closeGuard';
 import { installErrorLogging } from './app/diagnostics';
+import { createQueryClient } from './app/queryClient';
 import { RepositoryProvider } from './app/RepositoryProvider';
 import { LockScreen } from './features/lock/LockScreen';
 import { PlatformProvider } from './platform/PlatformProvider';
@@ -19,9 +20,7 @@ import './ui/app.css';
 // DIST-6: uncaught errors go to the local log file from the very start.
 if (isTauri()) installErrorLogging(tauriPlatform);
 
-const queryClient = new QueryClient({
-  defaultOptions: { queries: { staleTime: Infinity, refetchOnWindowFocus: false, retry: false } },
-});
+const queryClient = createQueryClient();
 
 function Root() {
   const [result, setResult] = useState<BootResult | null>(null);

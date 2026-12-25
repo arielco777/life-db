@@ -35,44 +35,65 @@ export function usePageChecks(today: ISODate) {
   return useDutyChecks(addDays(today, -8), addDays(today, 6));
 }
 
-type Snapshot = [QueryKey, DutyCheck[] | undefined][];
+/** Duty check writes share one queue (SAVE-2), like habit entries. */
+export const DUTY_CHECK_WRITES = { id: 'duty-checks' } as const;
 
-function patchChecks(
-  qc: ReturnType<typeof useQueryClient>,
-  date: ISODate,
-  patch: (list: DutyCheck[]) => DutyCheck[],
-): Snapshot {
-  const snapshot: Snapshot = [];
+type QC = ReturnType<typeof useQueryClient>;
+
+/** Applies `patch` to every cached checks list that covers `date`. */
+function patchChecks(qc: QC, date: ISODate, patch: (list: DutyCheck[]) => DutyCheck[]) {
   for (const [key, data] of qc.getQueriesData<DutyCheck[]>({ queryKey: dutyKeys.checksAll })) {
-    const [, , from, to] = key as readonly [string, string, string, string];
-    if (!data || date < from || date > to) continue;
-    snapshot.push([key, data]);
-    qc.setQueryData<DutyCheck[]>(key, patch(data));
+    if (data && covers(key, date)) qc.setQueryData<DutyCheck[]>(key, patch(data));
   }
-  return snapshot;
 }
 
-/** Checks or unchecks a duty (DUTY-7): shown at once, saved, rolled back with a toast on failure. */
+const covers = (key: QueryKey, date: ISODate) => {
+  const [, , from, to] = key as readonly [string, string, string, string];
+  return date >= from && date <= to;
+};
+
+/** Makes (duty, date) checked with `check`, or unchecked when it's null. Keeps an existing check. */
+const setTo = (dutyId: UUID, date: ISODate, check: DutyCheck | null) => (list: DutyCheck[]) => {
+  const same = (c: DutyCheck) => c.dutyId === dutyId && c.date === date;
+  const existing = list.find(same);
+  if (!check) return existing ? list.filter((c) => !same(c)) : list;
+  return existing ? list : [...list, check];
+};
+
+/**
+ * Checks or unchecks a duty (DUTY-7): shown at once and saved in order (SAVE-2). On success
+ * every view shows what was written (SAVE-3); on failure they show the database again, with a
+ * toast (SAVE-4).
+ */
 export function useSetDutyCheck() {
   const { duties } = useRepositories();
   const qc = useQueryClient();
   const toast = useToast();
   const today = useToday();
   return useMutation({
+    scope: DUTY_CHECK_WRITES,
     mutationFn: ({ dutyId, date, checked }: { dutyId: UUID; date: ISODate; checked: boolean }) =>
       duties.setCheck(dutyId, date, checked, today),
     onMutate: async ({ dutyId, date, checked }) => {
       await qc.cancelQueries({ queryKey: dutyKeys.checksAll });
-      const snapshot = patchChecks(qc, date, (list) => {
-        const rest = list.filter((c) => !(c.dutyId === dutyId && c.date === date));
-        const existing = list.find((c) => c.dutyId === dutyId && c.date === date);
-        return checked ? [...rest, existing ?? { dutyId, date, checkedOn: today }] : rest;
-      });
-      return { snapshot };
+      patchChecks(qc, date, setTo(dutyId, date, checked ? { dutyId, date, checkedOn: today } : null));
     },
-    onError: (e, _vars, ctx) => {
-      ctx?.snapshot.forEach(([key, data]) => qc.setQueryData(key, data));
+    onSuccess: (_r, { dutyId, date, checked }) =>
+      patchChecks(qc, date, setTo(dutyId, date, checked ? { dutyId, date, checkedOn: today } : null)),
+    onError: async (e, { dutyId, date }) => {
       toast.error(e);
+      try {
+        const saved = (await duties.checks(date, date)).find((c) => c.dutyId === dutyId) ?? null;
+        // An existing check on screen may carry another checkedOn: replace it with the saved one.
+        patchChecks(qc, date, (list) => setTo(dutyId, date, saved)(setTo(dutyId, date, null)(list)));
+      } catch {
+        await qc.invalidateQueries({
+          predicate: (q) =>
+            q.queryKey[0] === dutyKeys.checksAll[0] &&
+            q.queryKey[1] === dutyKeys.checksAll[1] &&
+            covers(q.queryKey, date),
+        });
+      }
     },
   });
 }

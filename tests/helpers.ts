@@ -44,6 +44,7 @@ interface Hold {
 export function gatedDriver(inner: SqlDriver) {
   const holds: Hold[] = [];
   let closed = false;
+  let writes = 0;
   const notOpen = () => new Error('The database is not open.');
   const pass = async <T>(kind: string, sql: string, run: () => Promise<T>): Promise<T> => {
     if (closed) throw notOpen();
@@ -55,7 +56,9 @@ export function gatedDriver(inner: SqlDriver) {
       if (h.fail) throw new Error('disk I/O error');
     }
     if (closed) throw notOpen();
-    return run();
+    const result = await run();
+    if (kind !== 'query') writes++;
+    return result;
   };
   const driver: SqlDriver = {
     query: <T>(sql: string, params?: SqlParam[]) => pass('query', sql, () => inner.query<T>(sql, params)),
@@ -78,6 +81,8 @@ export function gatedDriver(inner: SqlDriver) {
       holds.push({ match, used: false, fail, reached, gate });
       return { reached: reachedP, release };
     },
+    /** How many writes (`execute`, `transaction`) have run. */
+    writes: () => writes,
     /** What `lock_now` does to the Rust state: every later call fails as not open. */
     close: () => {
       closed = true;

@@ -4,12 +4,13 @@
  * (docs/audits/2026-12-25-state-machines.md), asserting the fixed behaviour. Lock now is
  * simulated the way `lock_now` behaves: every later database call fails as not open.
  */
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { fakePlatform } from './fakePlatform';
 import { fakeClock, gatedDriver } from './helpers';
 import { createNodeDriver } from './nodeDriver';
+import { createQueryClient } from '@/app/queryClient';
 import { RepositoryProvider } from '@/app/RepositoryProvider';
 import { createRepositories, migrate } from '@/data/sqlite';
 import { useJournalDraft } from '@/features/journal/useJournalDraft';
@@ -23,9 +24,7 @@ async function world() {
   const g = gatedDriver(inner);
   const repos = createRepositories(g.driver, clock);
   const truth = createRepositories(inner, clock);
-  const qc = new QueryClient({
-    defaultOptions: { queries: { retry: false, staleTime: Infinity }, mutations: { retry: false } },
-  });
+  const qc = createQueryClient();
   const wrapper = ({ children }: { children: ReactNode }) => (
     <RepositoryProvider repos={repos}>
       <QueryClientProvider client={qc}>
