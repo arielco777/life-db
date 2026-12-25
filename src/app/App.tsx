@@ -17,12 +17,14 @@ import { FirstRunGate } from '@/features/onboarding/FirstRun';
 import { SearchProvider, useSearchState } from '@/features/search/SearchProvider';
 import { useApplyTheme } from '@/features/settings/hooks';
 import { SettingsPage } from '@/features/settings/SettingsPage';
+import { useQueuedWritesFlusher } from './queuedWrites';
 import { UpdateNotice } from '@/features/updates/UpdateNotice';
 import { DrawerContext } from '@/ui/drawer';
 import { useMediaQuery } from '@/ui/useMediaQuery';
 
 export function App() {
   useApplyTheme();
+  useQueuedWritesFlusher();
   return (
     <FirstRunGate>
       <Shell />

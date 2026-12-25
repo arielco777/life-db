@@ -136,9 +136,14 @@ export function useJournalDraft({ entry, defaultDate, onCreated }: Options) {
     else timer.current = setTimeout(() => void engine.flush(), AUTOSAVE_MS);
   };
 
-  // Nothing typed is lost: save when the editor goes away and before the app closes.
+  // Nothing typed is lost: save when the editor goes away, and before the app closes or locks.
+  // Before closing or locking, report whether the draft is now saved (SAVE-1).
   useEffect(() => {
-    const off = onAppClose(engine.flush);
+    const off = onAppClose(async () => {
+      await engine.flush();
+      const d = latest.current;
+      return stopped.current || same(d, lastSaved.current) || (!id.current && isBlank(d));
+    });
     return () => {
       off();
       void engine.flush();

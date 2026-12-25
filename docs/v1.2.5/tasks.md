@@ -40,10 +40,10 @@ V1.2.5 ships as **app version 1.2.5** through the updater, a patch on 1.2.4. The
 
 ## Phase 48 — Lock now saves first
 
-- [ ] 48.1 `flushBeforeClose` returns `{ ok }`; flushers may resolve `false`. Closing the window and installing an update keep their behaviour. [SAVE-1]
-- [ ] 48.2 The journal flusher reports whether the draft was saved. [SAVE-1, JRN-4]
-- [ ] 48.3 The app-root flusher waits for the two write scopes. [SAVE-1]
-- [ ] 48.4 `lockNow` flushes first, throws the SAVE-1 message when not ok, ignores a second press while waiting; the Lock button shows "Locking…". P5 and P6 pass. [SAVE-1, LOCK-7]
+- [x] 48.1 `flushBeforeClose` returns `{ ok }`; flushers may resolve `false`. Closing the window and installing an update keep their behaviour. [SAVE-1]
+- [x] 48.2 The journal flusher reports whether the draft was saved. [SAVE-1, JRN-4]
+- [x] 48.3 The app-root flusher waits for the two write scopes. [SAVE-1]
+- [x] 48.4 `lockNow` flushes first, throws the SAVE-1 message when not ok, ignores a second press while waiting; the Lock button shows "Locking…". P5 and P6 pass. [SAVE-1, LOCK-7]
 
 **✅ Done when:** typing a journal line and pressing `Ctrl/Cmd+Shift+L` at once saves the line, then locks.
 
