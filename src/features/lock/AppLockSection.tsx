@@ -1,6 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { NewSecretForm } from './NewSecretForm';
+import { flushBeforeClose } from '@/app/closeGuard';
+import { DomainError } from '@/domain/errors';
 import { checkMessage, secretName } from './secret';
 import { useToday } from '@/features/settings/hooks';
 import { usePlatform } from '@/platform/PlatformProvider';
@@ -16,10 +18,48 @@ export function useLockKind(): LockKind | null | undefined {
   return useQuery({ queryKey: lockKeys.info, queryFn: () => platform.lockInfo() }).data?.kind;
 }
 
-/** Locks now (LOCK-7): the app closes the database and starts again at the lock screen. */
-export async function lockNow(platform: Pick<PlatformService, 'lockNow' | 'reloadApp'>) {
-  await platform.lockNow();
-  platform.reloadApp();
+export const LOCK_NOT_SAVED =
+  "Some changes couldn't be saved, so the app didn't lock. Check the journal entry, then lock again.";
+
+// Whether Lock now is waiting for saves; a second press meanwhile is ignored (SAVE-1).
+let locking = false;
+const lockingListeners = new Set<() => void>();
+function setLocking(value: boolean) {
+  locking = value;
+  for (const l of lockingListeners) l();
+}
+
+/** True while Lock now waits for pending saves. */
+export function useLocking() {
+  return useSyncExternalStore(
+    (onChange) => {
+      lockingListeners.add(onChange);
+      return () => lockingListeners.delete(onChange);
+    },
+    () => locking,
+  );
+}
+
+/**
+ * Locks now (LOCK-7, SAVE-1): saves pending changes first (journal drafts, queued habit and
+ * duty writes), then the app closes the database and starts again at the lock screen. If
+ * something can't be saved within the close guard's limit, it stays unlocked and throws why.
+ */
+export async function lockNow(
+  platform: Pick<PlatformService, 'lockNow' | 'reloadApp'>,
+  { flush = flushBeforeClose }: { flush?: () => Promise<{ ok: boolean }> } = {},
+) {
+  if (locking) return;
+  setLocking(true);
+  try {
+    // The database closes only after the saves settle, so none can lose the race (audit P6).
+    const { ok } = await flush();
+    if (!ok) throw new DomainError('validation', LOCK_NOT_SAVED);
+    await platform.lockNow();
+    platform.reloadApp();
+  } finally {
+    setLocking(false);
+  }
 }
 
 type Dialog = 'on' | 'change' | 'recovery' | 'off' | null;

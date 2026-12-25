@@ -11,10 +11,12 @@ import { fakePlatform } from './fakePlatform';
 import { fakeClock, gatedDriver } from './helpers';
 import { createNodeDriver } from './nodeDriver';
 import { createQueryClient } from '@/app/queryClient';
+import { useQueuedWritesFlusher } from '@/app/queuedWrites';
 import { RepositoryProvider } from '@/app/RepositoryProvider';
 import { createRepositories, migrate } from '@/data/sqlite';
+import { useSetEntry } from '@/features/habits/entryHooks';
 import { useJournalDraft } from '@/features/journal/useJournalDraft';
-import { lockNow } from '@/features/lock/AppLockSection';
+import { LOCK_NOT_SAVED, lockNow } from '@/features/lock/AppLockSection';
 import { ToastProvider } from '@/ui/Toast';
 
 async function world() {
@@ -38,7 +40,7 @@ async function world() {
 }
 
 describe('Lock now saves first (SAVE-1)', () => {
-  it.fails('P5 Lock now during the typing pause: the text is saved, then the app locks', async () => {
+  it('P5 Lock now during the typing pause: the text is saved, then the app locks', async () => {
     const { truth, wrapper, platform } = await world();
     const { result, unmount } = renderHook(() => useJournalDraft({ defaultDate: '2026-08-14' }), { wrapper });
     act(() => result.current.change({ body: 'Today I learned something I must not lose.' }));
@@ -53,7 +55,7 @@ describe('Lock now saves first (SAVE-1)', () => {
     unmount();
   });
 
-  it.fails('P6 Lock now while a save fails: the app stays unlocked and the text stays', async () => {
+  it('P6 Lock now while a save fails: the app stays unlocked and the text stays', async () => {
     const { g, truth, wrapper, platform } = await world();
     const { result, unmount } = renderHook(() => useJournalDraft({ defaultDate: '2026-08-14' }), { wrapper });
     act(() => result.current.change({ body: 'Half a page of notes.' }));
@@ -76,6 +78,61 @@ describe('Lock now saves first (SAVE-1)', () => {
     expect(result.current.status).toBe('error');
     expect(result.current.draft.body).toBe('Half a page of notes.');
     expect((await truth.journal.list()).entries).toEqual([]);
+    unmount();
+  });
+
+  it('waits for a queued habit write, then locks', async () => {
+    const { g, truth, wrapper, platform } = await world();
+    const habit = await truth.habits.create({ name: 'Run', type: 'boolean', startDate: '2026-08-01' });
+    const { result, unmount } = renderHook(
+      () => {
+        useQueuedWritesFlusher();
+        return useSetEntry();
+      },
+      { wrapper },
+    );
+    const write = g.hold((kind, sql) => kind === 'execute' && /INSERT INTO habit_entries/.test(sql));
+    act(() => result.current.mutate({ habit, date: '2026-08-14', value: 1 }));
+    await write.reached;
+
+    let locking!: Promise<void>;
+    act(() => {
+      locking = lockNow(platform);
+    });
+    await act(() => new Promise((r) => setTimeout(r, 20)));
+    expect(platform.lockNow).not.toHaveBeenCalled();
+    write.release();
+    await act(() => locking);
+
+    expect(await truth.entries.forRange({ from: '2026-08-14', to: '2026-08-14' })).toHaveLength(1);
+    expect(platform.lockNow).toHaveBeenCalledOnce();
+    unmount();
+  });
+
+  it('stays unlocked when a queued habit write fails', async () => {
+    const { g, truth, wrapper, platform } = await world();
+    const habit = await truth.habits.create({ name: 'Run', type: 'boolean', startDate: '2026-08-01' });
+    const { result, unmount } = renderHook(
+      () => {
+        useQueuedWritesFlusher();
+        return useSetEntry();
+      },
+      { wrapper },
+    );
+    const write = g.hold((kind, sql) => kind === 'execute' && /INSERT INTO habit_entries/.test(sql), {
+      fail: true,
+    });
+    act(() => result.current.mutate({ habit, date: '2026-08-14', value: 1 }));
+    await write.reached;
+
+    let locking!: Promise<void>;
+    act(() => {
+      locking = lockNow(platform);
+      locking.catch(() => {});
+    });
+    write.release();
+    await act(() => expect(locking).rejects.toThrow(LOCK_NOT_SAVED));
+    expect(platform.lockNow).not.toHaveBeenCalled();
     unmount();
   });
 });
