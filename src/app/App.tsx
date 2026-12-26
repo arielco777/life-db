@@ -17,6 +17,7 @@ import { FirstRunGate } from '@/features/onboarding/FirstRun';
 import { SearchProvider, useSearchState } from '@/features/search/SearchProvider';
 import { useApplyTheme } from '@/features/settings/hooks';
 import { SettingsPage } from '@/features/settings/SettingsPage';
+import { TimelinePage } from '@/features/timeline/TimelinePage';
 import { useQueuedWritesFlusher } from './queuedWrites';
 import { UpdateNotice } from '@/features/updates/UpdateNotice';
 import { DrawerContext } from '@/ui/drawer';
@@ -112,6 +113,7 @@ function Shell() {
                 <Route path="/goals/*" element={<GoalRoutes />} />
                 <Route path="/events/*" element={<EventRoutes />} />
                 <Route path="/analytics" element={<AnalyticsPage />} />
+                <Route path="/timeline" element={<TimelinePage />} />
                 <Route path="/search" element={<SearchRedirect />} />
                 {SHOW_DEBUG && <Route path="/debug" element={<DebugPage />} />}
                 <Route path="*" element={<Navigate to="/day" replace />} />

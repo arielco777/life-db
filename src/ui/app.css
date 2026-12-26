@@ -2310,6 +2310,52 @@ button.tab.active {
   max-width: 280px;
 }
 
+/* ───────── timeline (TIME-1..9) ───────── */
+.timeline-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--gap-field);
+}
+.timeline-kinds {
+  margin: 0;
+}
+.timeline-category {
+  min-width: 180px;
+  max-width: 280px;
+}
+.timeline-year h3 {
+  margin-top: var(--space-2);
+}
+.timeline-list {
+  margin: 0;
+}
+/* Date · kind · sentence; the sentence wraps under itself on narrow screens. */
+.timeline-item {
+  display: grid;
+  grid-template-columns: 6.5em 6.5em 1fr;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
+  line-height: 1.5;
+}
+.timeline-item time,
+.timeline-kind {
+  font: var(--meta);
+  color: var(--ink-muted);
+  padding-top: 0.15em;
+}
+.timeline-sentinel {
+  height: 1px;
+}
+@media (max-width: 560px) {
+  .timeline-item {
+    grid-template-columns: 5.5em 1fr;
+  }
+  .timeline-text {
+    grid-column: 2;
+  }
+}
+
 /* ───────── connections (CORR-6..9) ───────── */
 .connection-list li {
   line-height: 1.5;

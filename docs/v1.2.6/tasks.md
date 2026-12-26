@@ -28,12 +28,12 @@ V1.2.6 ships as **app version 1.2.6** through the updater. It has no data migrat
 
 ## Phase 51 — Timeline page
 
-- [ ] 51.1 `/timeline` route and the Review group's Timeline link, in the sidebar and the drawer. [TIME-1, NAV-9]
-- [ ] 51.2 `useTimeline`: habits (archived included), goals with milestones, events, categories, entries for all lifetimes (the *All time* range); memoised, chunked computation with a loading state. [TIME-9, NFR-35]
-- [ ] 51.3 `timelineText.ts`: a sentence per item type, with units and "toward / away from your target". Unit tests. [TIME-3..7]
-- [ ] 51.4 The page: year and month headings, item lists with kind words and links, the empty state, the first two years then *Show earlier years* and loading on scroll. [TIME-2, TIME-9, NFR-37]
-- [ ] 51.5 Filters: kinds and category, kept in the URL, "Nothing matches these filters.". [TIME-8]
-- [ ] 51.6 Component tests and axe. Perf test: first two years under 500 ms, an older year under 200 ms, a filter change under 100 ms. [NFR-7, NFR-35, NFR-37]
+- [x] 51.1 `/timeline` route and the Review group's Timeline link, in the sidebar and the drawer. [TIME-1, NAV-9]
+- [x] 51.2 `useTimeline`: habits (archived included), goals with milestones, events, categories, entries for all lifetimes (the *All time* range); memoised, chunked computation with a loading state. [TIME-9, NFR-35]
+- [x] 51.3 `timelineText.ts`: a sentence per item type, with units and "toward / away from your target". Unit tests. [TIME-3..7]
+- [x] 51.4 The page: year and month headings, item lists with kind words and links, the empty state, the first two years then *Show earlier years* and loading on scroll. [TIME-2, TIME-9, NFR-37]
+- [x] 51.5 Filters: kinds and category, kept in the URL, "Nothing matches these filters.". [TIME-8]
+- [x] 51.6 Component tests and axe. Perf test: first two years under 500 ms, an older year under 200 ms, a filter change under 100 ms. [NFR-7, NFR-35, NFR-37]
 
 **✅ Done when:** with the seeded dataset, the Timeline shows events, goals, milestones, habits, records and big changes by year and month, filters by kind and category, and loads older years as you scroll.
 
