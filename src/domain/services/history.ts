@@ -70,18 +70,48 @@ export function yearSummaries(habit: HistoryHabit, values: ValuesByDate, opts: O
   return out;
 }
 
+/**
+ * Values split by month, so a month's measure reads only that month instead of the whole
+ * history (the stats scan every value they're given).
+ */
+export function valuesByMonth(values: ValuesByDate): Map<ISOMonth, Map<ISODate, number>> {
+  const out = new Map<ISOMonth, Map<ISODate, number>>();
+  for (const [d, v] of values) {
+    const m = monthOf(d);
+    let bucket = out.get(m);
+    if (!bucket) out.set(m, (bucket = new Map()));
+    bucket.set(d, v);
+  }
+  return out;
+}
+
+/** The values of the months `from` to `to`, from {@link valuesByMonth}. */
+export function valuesOfMonths(
+  byMonth: ReadonlyMap<ISOMonth, ValuesByDate>,
+  from: ISOMonth,
+  to: ISOMonth,
+): ValuesByDate {
+  if (from === to) return byMonth.get(from) ?? EMPTY;
+  const out = new Map<ISODate, number>();
+  for (let m = from; m <= to; m = addMonths(m, 1))
+    for (const [d, v] of byMonth.get(m) ?? EMPTY) out.set(d, v);
+  return out;
+}
+const EMPTY: ValuesByDate = new Map();
+
 /** The measure of every month of the lifetime, oldest first (clipped to the lifetime). */
 export function monthMeasures(
   habit: HistoryHabit,
   values: ValuesByDate,
   opts: Opts,
+  byMonth: ReadonlyMap<ISOMonth, ValuesByDate> = valuesByMonth(values),
 ): { month: ISOMonth; range: DateRange; measure: Measure }[] {
   const life = lifetime(habit, opts.today);
   if (!life) return [];
   const out: { month: ISOMonth; range: DateRange; measure: Measure }[] = [];
   for (let m = monthOf(life.from); m <= monthOf(life.to); m = addMonths(m, 1)) {
     const range = intersect(life, { from: `${m}-01`, to: endOfMonth(`${m}-01`) })!;
-    out.push({ month: m, range, measure: measureOf(habit, values, range, opts) });
+    out.push({ month: m, range, measure: measureOf(habit, byMonth.get(m) ?? EMPTY, range, opts) });
   }
   return out;
 }

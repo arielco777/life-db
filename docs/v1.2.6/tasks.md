@@ -18,9 +18,9 @@ V1.2.6 ships as **app version 1.2.6** through the updater. It has no data migrat
 
 ## Phase 50 — Timeline engine
 
-- [ ] 50.1 `timeline.ts`: `TimelineItem` types; events, goals and milestones, habits; ordering within a day and month items at the end of their month; nothing after today. Unit tests. [TIME-2..5, NFR-36]
-- [ ] 50.2 Records from `history.ts`: longest streak dated at its end, best or highest day by direction, best or highest month. Unit tests. [TIME-6]
-- [ ] 50.3 `monthChanges` and the top 3 per month: 3-month baseline, 10-day minimum, 0.10 threshold, current month excluded, `towardTarget`, ties by habit order, archived habits included. Unit tests. [TIME-7, NFR-36]
+- [x] 50.1 `timeline.ts`: `TimelineItem` types; events, goals and milestones, habits; ordering within a day and month items at the end of their month; nothing after today. Unit tests. [TIME-2..5, NFR-36]
+- [x] 50.2 Records from `history.ts`: longest streak dated at its end, best or highest day by direction, best or highest month. Unit tests. [TIME-6]
+- [x] 50.3 `monthChanges` and the top 3 per month: 3-month baseline, 10-day minimum, 0.10 threshold, current month excluded, `towardTarget`, ties by habit order, archived habits included. Unit tests. [TIME-7, NFR-36]
 
 **✅ Done when:** every rule in design §2 has a passing unit test, and `timelineItems` returns plain data with no UI types.
 
