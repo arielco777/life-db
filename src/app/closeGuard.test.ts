@@ -25,4 +25,26 @@ describe('closeGuard (JRN-4)', () => {
     offStuck();
     offFail();
   });
+
+  it('reports ok only when every flusher saved in time (SAVE-1)', async () => {
+    const offSaved = onAppClose(async () => true);
+    const offVoid = onAppClose(async () => {});
+    expect(await flushBeforeClose(50)).toEqual({ ok: true });
+
+    const offFalse = onAppClose(async () => false);
+    expect(await flushBeforeClose(50)).toEqual({ ok: false });
+    offFalse();
+
+    const offFail = onAppClose(() => Promise.reject(new Error('disk full')));
+    expect(await flushBeforeClose(50)).toEqual({ ok: false });
+    offFail();
+
+    const offStuck = onAppClose(() => new Promise(() => {}));
+    expect(await flushBeforeClose(50)).toEqual({ ok: false });
+    offStuck();
+
+    expect(await flushBeforeClose(50)).toEqual({ ok: true });
+    offSaved();
+    offVoid();
+  });
 });

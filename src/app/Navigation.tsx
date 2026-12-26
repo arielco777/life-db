@@ -2,7 +2,7 @@ import { useEffect, useId } from 'react';
 import { NavLink } from 'react-router-dom';
 import { SHOW_DEBUG } from './features';
 import { useDutiesLeft } from '@/features/duties/hooks';
-import { lockNow, useLockKind } from '@/features/lock/AppLockSection';
+import { lockNow, useLockKind, useLocking } from '@/features/lock/AppLockSection';
 import { NavSearch } from '@/features/search/NavSearch';
 import { useSearchState } from '@/features/search/SearchProvider';
 import { useSettings } from '@/features/settings/hooks';
@@ -77,18 +77,20 @@ export function useLockShortcut(before: () => void) {
 function LockButton() {
   const platform = usePlatform();
   const toast = useToast();
+  const locking = useLocking();
   if (!useLockKind()) return null;
   return (
     <button
       type="button"
       className="nav-link nav-lock"
       aria-keyshortcuts="Control+Shift+L Meta+Shift+L"
+      disabled={locking}
       onClick={() => void lockNow(platform).catch((err: unknown) => toast.error(err))}
     >
       <span className="nav-icon" aria-hidden>
         🔒
       </span>
-      <span className="nav-label">Lock</span>
+      <span className="nav-label">{locking ? 'Locking…' : 'Lock'}</span>
     </button>
   );
 }

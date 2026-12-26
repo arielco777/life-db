@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import axe from 'axe-core';
 import { Route, Routes } from 'react-router-dom';
 import { fakePlatform, type FakePlatform } from '../../../tests/fakePlatform';
 import { renderWithApp } from '../../../tests/render';
+import { LOCK_NOT_SAVED } from './AppLockSection';
 import { App } from '@/app/App';
+import { onAppClose } from '@/app/closeGuard';
 import { SettingsPage } from '@/features/settings/SettingsPage';
 
 vi.mock('@/app/startup', () => ({ afterInteractive: () => {}, markInteractive: () => {} }));
@@ -155,5 +157,40 @@ describe('Lock in the menu (task 18.9, LOCK-7)', () => {
     await waitFor(() => expect(on.lockNow).toHaveBeenCalledTimes(2));
     await user.keyboard('{Meta>}{Shift>}l{/Shift}{/Meta}');
     await waitFor(() => expect(on.lockNow).toHaveBeenCalledTimes(3));
+  });
+
+  it('saves first: shows Locking…, ignores a second press, and locks once (SAVE-1)', async () => {
+    const on = locked();
+    const { user } = await app(on);
+    let finish!: (saved: boolean) => void;
+    const off = onAppClose(() => new Promise<boolean>((r) => (finish = r)));
+    try {
+      await user.click(await screen.findByRole('button', { name: 'Lock' }));
+      const waiting = await screen.findByRole('button', { name: 'Locking…' });
+      expect(waiting).toBeDisabled();
+      await user.keyboard('{Control>}{Shift>}L{/Shift}{/Control}');
+      expect(on.lockNow).not.toHaveBeenCalled();
+
+      act(() => finish(true));
+      await waitFor(() => expect(on.reloadApp).toHaveBeenCalledTimes(1));
+      expect(on.lockNow).toHaveBeenCalledTimes(1);
+    } finally {
+      off();
+    }
+  });
+
+  it('stays unlocked and says why when something can’t be saved (SAVE-1)', async () => {
+    const on = locked();
+    const { user } = await app(on);
+    const off = onAppClose(async () => false);
+    try {
+      await user.click(await screen.findByRole('button', { name: 'Lock' }));
+      expect(await screen.findByText(LOCK_NOT_SAVED)).toBeInTheDocument();
+      expect(on.lockNow).not.toHaveBeenCalled();
+      expect(on.reloadApp).not.toHaveBeenCalled();
+      expect(screen.getByRole('button', { name: 'Lock' })).toBeEnabled();
+    } finally {
+      off();
+    }
   });
 });
