@@ -51,7 +51,7 @@ V1.2.5 ships as **app version 1.2.5** through the updater, a patch on 1.2.4. The
 
 ## Phase 49 — V1.2.5 release
 
-- [ ] 49.1 Version 1.2.5 and `RELEASE_NOTES.md` in the dev PR; the merge to `main` releases it (`docs/RELEASING.md`). [DIST-2]
+- [x] 49.1 Version 1.2.5 and `RELEASE_NOTES.md` in the dev PR; the merge to `main` releases it (`docs/RELEASING.md`). [DIST-2] *(Published 2026-12-25 as v1.2.5 by the automatic release workflow on the merge of #136.)*
 
 **✅ Done when:** 1.2.5 is published.
 

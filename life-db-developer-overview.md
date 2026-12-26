@@ -736,7 +736,7 @@ Performance patch
 └── Daily view goals section: 5 most relevant, show more; saves re-render only affected rows (docs/v1.2.4)
         │
         ▼
-V1.2.5
+V1.2.5 · released 1.2.5 (2026-12-25)
 Write integrity patch (audit: docs/audits/2026-12-25-state-machines.md)
 │
 ├── Lock now saves pending changes first
