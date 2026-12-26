@@ -736,7 +736,7 @@ Performance patch
 └── Daily view goals section: 5 most relevant, show more; saves re-render only affected rows (docs/v1.2.4)
         │
         ▼
-V1.2.5
+V1.2.5 · released 1.2.5 (2026-12-25)
 Write integrity patch (audit: docs/audits/2026-12-25-state-machines.md)
 │
 ├── Lock now saves pending changes first
@@ -747,7 +747,9 @@ Write integrity patch (audit: docs/audits/2026-12-25-state-machines.md)
 V1.2.6
 Advanced Analytics: life timeline
 │
-└── Events, goals, milestones, habits and changes in one chronology
+├── Timeline page in Review: events, goals, milestones, habits
+├── Records and big monthly changes (V2.0's rule)
+└── Kind and category filters, loading by year (docs/v1.2.6)
         │
         ▼
 V3

@@ -69,6 +69,7 @@ describe('Accessibility of every screen (axe)', () => {
     ['/habits/new', 'heading'],
     ['/journal', 'heading'],
     ['/journal/new', 'heading'],
+    ['/timeline', 'heading'],
     ['/settings/general', 'heading'],
     ['/settings/categories', 'heading'],
     ['/settings/tags', 'heading'],
