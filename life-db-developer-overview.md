@@ -747,7 +747,9 @@ Write integrity patch (audit: docs/audits/2026-12-25-state-machines.md)
 V1.2.6
 Advanced Analytics: life timeline
 │
-└── Events, goals, milestones, habits and changes in one chronology
+├── Timeline page in Review: events, goals, milestones, habits
+├── Records and big monthly changes (V2.0's rule)
+└── Kind and category filters, loading by year (docs/v1.2.6)
         │
         ▼
 V3
