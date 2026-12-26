@@ -1,7 +1,7 @@
-# Life DB 1.2.5
+# Life DB 1.2.6
 
-**This update makes sure what you see is what's saved.** Nothing about your data changes.
+**This update adds the Timeline: your life, newest first, on one page.** Nothing about your data changes.
 
-- **Lock saves first:** locking the app now saves your journal entry and any habit or duty you just checked before it locks. If something can't be saved, the app stays unlocked and tells you, so nothing you typed is lost.
-- **Quick taps always count:** checking and unchecking a habit or a duty several times in a row now saves every change in order, so the last one always wins, and the screen always shows what's saved.
-- **No more waiting for Wi-Fi:** saves never pause when your computer goes offline. Life DB never needed the network to save, and now it never waits for it.
+- **Timeline:** a new page under **Review**, after Analytics. It lists your life events, goals you started and completed, milestones you reached, habits you started and stopped, your habit records (longest streaks, best days and best months), and the months when a habit changed a lot compared with the 3 months before.
+- **By year and month:** this year and last show first, and older years appear as you scroll, or with **Show earlier years**. Every item links to its event, goal or habit.
+- **Filters:** show only some kinds (events, goals, habits, records, changes) or one category. The filters stay when you go back to the page.
