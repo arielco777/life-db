@@ -25,6 +25,9 @@ const BUDGET = {
   compare: 100,
   goalPage: 200,
   goalsTab: 300,
+  timeline: 500,
+  timelineYear: 200,
+  timelineFilter: 100,
 };
 /**
  * Shared CI runners are slower and noisier than a desktop, and these tests run React's
@@ -377,4 +380,42 @@ describe('screen performance on a multi-year dataset (NFR-1, task 9.6)', () => {
       expect(m.save).toBeLessThan(BUDGET.save * SLACK);
     }
   }, 60_000);
+  // NFR-35 (V1.2.6): the Timeline's first two years under 500 ms, an older year under 200 ms
+  // and a filter change under 100 ms, on NFR-1's dataset plus 50 goals with history.
+  it(`timeline: first two years < ${BUDGET.timeline} ms, an older year < ${BUDGET.timelineYear} ms, a filter < ${BUDGET.timelineFilter} ms`, async () => {
+    const app = await openSeeded('/day/2026-08-13', { goalsWithHistory: 50 });
+    await waitFor(() => expect(screen.getAllByRole('checkbox').length).toBeGreaterThan(0), SLOW);
+    const years = () => screen.queryAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+    const thisYear = String(new Date().getFullYear());
+    const firstTwo = () => {
+      expect(years()).toEqual([thisYear, String(Number(thisYear) - 1)]);
+      expect(screen.getAllByRole('listitem').length).toBeGreaterThan(10);
+    };
+    // Warm-up visit: first render of the timeline code paths.
+    await app.user.click(screen.getByRole('link', { name: 'Timeline' }));
+    await waitFor(firstTwo, SLOW);
+    await app.user.click(screen.getByRole('link', { name: 'Today' }));
+    await screen.findByRole('heading', { level: 1 }, SLOW);
+
+    const first = await timeUntil(
+      () => app.user.click(screen.getByRole('link', { name: 'Timeline' })),
+      firstTwo,
+    );
+    const older = await timeUntil(
+      () => app.user.click(screen.getByRole('button', { name: 'Show earlier years' })),
+      () => expect(years()).toHaveLength(3),
+    );
+    const events = () => document.querySelectorAll('.timeline-kind.kind-event').length;
+    expect(events()).toBeGreaterThan(0);
+    const filter = await timeUntil(
+      () => app.user.click(screen.getByRole('checkbox', { name: 'Events' })),
+      () => expect(events()).toBe(0),
+    );
+    console.info(
+      `timeline: first two years ${first.toFixed(0)} ms, an older year ${older.toFixed(0)} ms, filter ${filter.toFixed(0)} ms`,
+    );
+    expect(first).toBeLessThan(BUDGET.timeline * SLACK);
+    expect(older).toBeLessThan(BUDGET.timelineYear * SLACK);
+    expect(filter).toBeLessThan(BUDGET.timelineFilter * SLACK);
+  }, 120_000);
 });
