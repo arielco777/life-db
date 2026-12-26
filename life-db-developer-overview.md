@@ -744,7 +744,7 @@ Write integrity patch (audit: docs/audits/2026-12-25-state-machines.md)
 └── Writes never wait for a network (docs/v1.2.5)
         │
         ▼
-V1.2.6
+V1.2.6 · released 1.2.6 (2026-12-25)
 Advanced Analytics: life timeline
 │
 ├── Timeline page in Review: events, goals, milestones, habits
