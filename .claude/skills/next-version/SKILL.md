@@ -46,7 +46,7 @@ git grep -n -F "app version X.Y.Z**" origin/dev -- 'docs/*/tasks.md'
 - **A match** gives the spec folder (`docs/v1.6`) and roadmap name (`V1.6`).
 - **No match** means a fix release (for example 1.1.8 between specs). The roadmap doesn't list fixes: report that, and go to step 4 only if the user asked to carry on.
 
-The mapping, for reference: V1 → 1.0.0 and 1.1.0; later V1.x add-ons → 1.1.x (V1.5 → 1.1.5); V2 → 1.2.0, V3 → 1.3.0, and so on. The app stays on major version 1.
+The mapping, for reference: the app stays on major version 1. From 1.2.4 on, a spec's name **is** its app version (V1.2.6 ships as 1.2.6, the next stage as V1.3.0 or whatever version it ships as). Never call a stage V3, V4 or V5: those names are retired. Specs released before 1.2.4 keep their old names: V1 → 1.0.0 and 1.1.0, V1.5 → 1.1.5, V2.0 → 1.2.0, V2.0.1 → 1.2.1, V2.1 → 1.2.2, V2.2 → 1.2.3.
 
 ## 3. Make sure the docs record it
 

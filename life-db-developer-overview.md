@@ -526,7 +526,7 @@ Repository / Domain layer
 SQLite
 ```
 
-This abstraction is important because a later version (V5) will introduce synchronization.
+This abstraction is important because a later stage (Cloud) will introduce synchronization.
 
 ---
 
@@ -572,9 +572,9 @@ The exact schema should be finalized separately through a dedicated backend/sche
 
 ---
 
-# 17. V5 — Cloud Sync (last)
+# 17. Cloud Sync (last)
 
-Cloud comes **last**. Running servers, accounts and paid storage only makes sense once there are enough users to need them and pay for them, so everything that depends on a backend waits until after V4. Until then Life DB stays fully local, and moving data between devices goes through export/import (V1.5).
+Cloud comes **last**. Running servers, accounts and paid storage only makes sense once there are enough users to need them and pay for them, so everything that depends on a backend waits until after the Local AI Companion. Until then Life DB stays fully local, and moving data between devices goes through export/import (V1.5).
 
 V1 already keeps the cheap groundwork, so sync can be added without reshaping the data: UUIDs, `updated_at` on every write, soft deletes, natural IDs for records two devices could create independently, and the repository layer where change tracking can slot in.
 
@@ -619,7 +619,7 @@ SQLite remains useful locally.
 
 # 18. Free vs Premium Concept
 
-Premium is the cloud, so it arrives with V5. Until then every feature is free and local.
+Premium is the cloud, so it arrives with the Cloud stage. Until then every feature is free and local.
 
 Pricing, and exactly which features are free or premium, will be decided later and iteratively, based on real use. What follows is a starting concept, not a commitment.
 
@@ -644,7 +644,7 @@ The business model, once the cloud exists, can be:
 - Multi-device access
 - AI features, on every device
 
-AI becomes a premium feature once the cloud exists. Not every phone can run a local model, so AI on mobile needs a hosted model, and that has a running cost. Until then, V4's AI runs locally on desktop through Ollama.
+AI becomes a premium feature once the cloud exists. Not every phone can run a local model, so AI on mobile needs a hosted model, and that has a running cost. Until then, the AI companion runs locally on desktop through Ollama.
 
 This avoids artificially restricting the core Life DB.
 
@@ -654,7 +654,7 @@ The user is paying for cloud infrastructure and additional services rather than 
 
 # 19. Roadmap
 
-**Naming:** from 1.2.4 on, a spec is named after the app version it ships as: the spec for 1.2.4 is **V1.2.4**, in `docs/v1.2.4/`, and its tasks say "ships as **app version 1.2.4**". The spec name and the app version are always the same number. Specs released before that keep their names (V1.5 is 1.1.5, V2.0 is 1.2.0, V2.0.1 is 1.2.1, V2.1 is 1.2.2, V2.2 is 1.2.3). Roadmap stages not yet specced (Money, Health…) get their version name when their spec is written.
+**Naming:** from 1.2.4 on, a spec is named after the app version it ships as: the spec for 1.2.4 is **V1.2.4**, in `docs/v1.2.4/`, and its tasks say "ships as **app version 1.2.4**". The spec name and the app version are always the same number. Specs released before that keep their names (V1.5 is 1.1.5, V2.0 is 1.2.0, V2.0.1 is 1.2.1, V2.1 is 1.2.2, V2.2 is 1.2.3). Roadmap stages not yet specced have no V-number: they're listed by name with the app version they're planned for (Money, planned 1.3.x), and get their name (for example **V1.3.0**) when their spec is written. The old stage names V3, V4 and V5 are retired, because they don't match the app version they ship as.
 
 Released versions are marked `· released <app version> (<date>)`. The `next-version` skill (`.claude/skills/next-version/`) adds the mark after each release.
 
@@ -752,7 +752,7 @@ Advanced Analytics: life timeline
 └── Kind and category filters, loading by year (docs/v1.2.6)
         │
         ▼
-V3
+Planned (1.3.x)
 Money
 │
 ├── Accounts
@@ -764,7 +764,7 @@ Money
 └── Net Worth
         │
         ▼
-V4
+Planned (1.4.x)
 Local AI Companion (Ollama)
 │
 ├── Ollama on the user's computer
@@ -773,7 +773,7 @@ Local AI Companion (Ollama)
 └── Optional: any OpenAI-compatible endpoint
         │
         ▼
-V5 (last, once there are enough users)
+Planned (1.5.x, last, once there are enough users)
 Cloud
 │
 ├── Authentication
@@ -846,9 +846,9 @@ Life Events
 
 and identify meaningful relationships.
 
-### How V4 works: local AI via Ollama
+### How the AI companion works: local AI via Ollama
 
-The AI companion runs **locally**, through [Ollama](https://ollama.com) on the user's own computer. Journal entries and habit data never leave the device, there is no server or account, and it costs nothing to run. This keeps V4 independent of the cloud (V5). Later, with the cloud, AI becomes a premium feature backed by a hosted model, so it also works on phones that can't run one locally (see §18).
+The AI companion runs **locally**, through [Ollama](https://ollama.com) on the user's own computer. Journal entries and habit data never leave the device, there is no server or account, and it costs nothing to run. This keeps the AI companion independent of the cloud. Later, with the cloud, AI becomes a premium feature backed by a hosted model, so it also works on phones that can't run one locally (see §18).
 
 **Setup.** Ollama is a separate install, and models (2–5 GB) are too large to bundle with Life DB. The app detects Ollama at `localhost:11434`, shows in Settings → AI whether a model is available, and guides the user through installing one. AI is optional: every other feature works without it.
 
@@ -868,7 +868,7 @@ This makes V2 a prerequisite: its analytics are the engine the AI relies on.
 **Limits.**
 
 - Needs roughly 8 GB of RAM; answers take a few seconds on machines without a good GPU.
-- Desktop only: Ollama does not run on phones, and not every phone can run a model. AI on mobile waits for the hosted, premium AI in V5.
+- Desktop only: Ollama does not run on phones, and not every phone can run a model. AI on mobile waits for the hosted, premium AI that comes with the cloud.
 - Calls go through the Rust side of the app, not the webview, like the database.
 
 ---
