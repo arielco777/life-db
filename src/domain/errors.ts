@@ -16,7 +16,7 @@ export const isDomainError = (e: unknown, code?: DomainErrorCode): e is DomainEr
 /** MNY-5: an account that transactions or recurring items use can't be deleted, only archived. */
 export class AccountInUseError extends DomainError {
   constructor() {
-    super('conflict', 'Accounts in use by transactions or recurring items can be archived instead.');
+    super('conflict', 'Accounts in use by transactions, recurring items or goals can be archived instead.');
     this.name = 'AccountInUseError';
   }
 }

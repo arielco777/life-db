@@ -42,10 +42,10 @@ V1.3.2 ships as **app version 1.3.2** through the updater. It has a data migrati
 
 ## Phase 65 — Recurring transfers and debt UI
 
-- [ ] 65.1 Recurring dialog and tab: transfer type, Transfers table and monthly line; Due list and record mode for transfers. [MNY-20, MNY-21, MNY-15..17]
-- [ ] 65.2 Account dialog: loan and mortgage, APR and monthly payment for debts; *owed* wording. [DEBT-1, DEBT-2, MNY-3]
-- [ ] 65.3 Account page Payoff section and *Pay more*, with every message. [DEBT-3, DEBT-4]
-- [ ] 65.4 Component tests and axe. [NFR-40]
+- [x] 65.1 Recurring dialog and tab: transfer type, Transfers table and monthly line; Due list and record mode for transfers. [MNY-20, MNY-21, MNY-15..17]
+- [x] 65.2 Account dialog: loan and mortgage, APR and monthly payment for debts; *owed* wording. [DEBT-1, DEBT-2, MNY-3]
+- [x] 65.3 Account page Payoff section and *Pay more*, with every message. [DEBT-3, DEBT-4]
+- [x] 65.4 Component tests and axe. [NFR-40]
 
 **✅ Done when:** in the running app you can add a car loan with an APR, set up its payment as a recurring transfer, record it, and see its payoff date move with *Pay more*.
 
