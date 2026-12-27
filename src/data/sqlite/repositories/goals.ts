@@ -1,6 +1,5 @@
 import type { SqlParam, SqlStatement } from '../../driver';
 import { n, placeholders, u, type RepoContext } from '../context';
-import { MOVES } from './accounts';
 import { accountGoalSeries } from '@/domain/services/accountGoal';
 import { addDays } from '@/domain/services/dates';
 import { clearTagsStatement, loadTagIds, setTagsStatements } from './tags';
@@ -297,12 +296,18 @@ export function createGoalRepository(ctx: RepoContext): GoalRepository {
   const accountBalances = async (accountIds: UUID[]): Promise<Map<UUID, number>> => {
     const ids = [...new Set(accountIds)];
     if (ids.length === 0) return new Map();
+    // MNY-4 balances, filtered by account in each branch so the account indexes are used.
     const rows = await db.query<{ id: string; balance: number }>(
-      `WITH ${MOVES}
-       SELECT a.id, a.opening_balance_cents + coalesce(sum(m.delta), 0) AS balance
-         FROM accounts a LEFT JOIN moves m ON m.account = a.id AND m.date >= a.opening_date
-        WHERE a.id IN (${placeholders(ids.length)})
-        GROUP BY a.id`,
+      `SELECT a.id, a.opening_balance_cents + coalesce((
+                SELECT sum(CASE type WHEN 'income' THEN amount_cents ELSE -amount_cents END)
+                  FROM transactions
+                 WHERE deleted_at IS NULL AND account_id = a.id AND date >= a.opening_date), 0)
+              + coalesce((
+                SELECT sum(amount_cents)
+                  FROM transactions
+                 WHERE deleted_at IS NULL AND to_account_id = a.id AND date >= a.opening_date), 0) AS balance
+         FROM accounts a
+        WHERE a.id IN (${placeholders(ids.length)})`,
       ids,
     );
     return new Map(rows.map((r) => [r.id, r.balance]));
@@ -316,17 +321,30 @@ export function createGoalRepository(ctx: RepoContext): GoalRepository {
     const saving = goals.filter((g) => g.progressMode === 'account');
     if (saving.length === 0) return [];
     const today = await ctx.today();
+    const startOf = (g: Goal) => g.startDate ?? addDays(g.createdAt.slice(0, 10), -1);
+    const from = saving.map(startOf).reduce((min, d) => (d < min ? d : min));
+    const ids = [...new Set(saving.flatMap((g) => g.accountIds))];
+    // One query for every goal: each account's change per day after the earliest start, using
+    // the account indexes (MNY-4: nothing before an account's starting date counts).
+    const rows = await db.query<{ account: string; date: string; cents: number }>(
+      `SELECT m.account, m.date, sum(m.delta) AS cents FROM (
+         SELECT account_id AS account, date,
+                CASE type WHEN 'income' THEN amount_cents ELSE -amount_cents END AS delta
+           FROM transactions
+          WHERE deleted_at IS NULL AND account_id IN (${placeholders(ids.length)}) AND date > ?
+         UNION ALL
+         SELECT to_account_id, date, amount_cents
+           FROM transactions
+          WHERE deleted_at IS NULL AND to_account_id IN (${placeholders(ids.length)}) AND date > ?
+       ) m JOIN accounts a ON a.id = m.account AND m.date >= a.opening_date
+       GROUP BY m.account, m.date`,
+      [...ids, from, ...ids, from],
+    );
     const out: GoalProgressPoint[] = [];
     for (const g of saving) {
-      const start = g.startDate ?? addDays(g.createdAt.slice(0, 10), -1);
-      const changes = await db.query<{ date: string; cents: number }>(
-        `WITH ${MOVES}
-         SELECT m.date, sum(m.delta) AS cents
-           FROM moves m JOIN accounts a ON a.id = m.account AND m.date >= a.opening_date
-          WHERE m.date > ? AND m.account IN (${placeholders(g.accountIds.length)})
-          GROUP BY m.date`,
-        [start, ...g.accountIds],
-      );
+      const start = startOf(g);
+      const mine = new Set(g.accountIds);
+      const changes = rows.filter((r) => mine.has(r.account) && r.date > start);
       out.push(...accountGoalSeries(g.id, g.accountBalanceCents ?? 0, changes, start, today));
     }
     return out;

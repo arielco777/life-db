@@ -312,6 +312,12 @@ export interface MoneySeedOptions {
   seed?: number;
   /** Budgets (V1.3.1, NFR-42): the total and category budgets, 8 years of amount changes. */
   budgets?: number;
+  /** Loans (V1.3.2, NFR-45), opened 8 years before `endDate`, each paid monthly by transfer. */
+  loans?: number;
+  /** Savings goals (V1.3.2) over the 4 asset accounts. */
+  savingsGoals?: number;
+  /** Recurring transfers (V1.3.2), into savings and the loans. */
+  recurringTransfers?: number;
 }
 
 /**
@@ -323,6 +329,10 @@ export interface MoneySeedOptions {
  * Budgets (V1.3.1, NFR-42): by default 40, the total and 39 category budgets, each with an
  * amount change every quarter for 8 years up to the month after `endDate`; carry over on for
  * every other one.
+ *
+ * Savings and debt (V1.3.2, NFR-45): by default 3 loans with an APR and payment, opened 8 years
+ * before `endDate` and paid every month by a transfer from the first account; 5 savings goals
+ * over the 4 asset accounts; 10 recurring transfers.
  */
 export async function seedMoney(db: SqlDriver, opts: MoneySeedOptions = {}) {
   const {
@@ -332,6 +342,9 @@ export async function seedMoney(db: SqlDriver, opts: MoneySeedOptions = {}) {
     endDate = '2026-08-14',
     seed = 7,
     budgets = 40,
+    loans = 3,
+    savingsGoals = 5,
+    recurringTransfers = 10,
   } = opts;
   const rand = rng(seed);
   const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rand() * xs.length)]!;
@@ -456,5 +469,82 @@ export async function seedMoney(db: SqlDriver, opts: MoneySeedOptions = {}) {
       });
   }
   if (budgetRows.length) await db.transaction(budgetRows);
+
+  // Savings and debt (V1.3.2).
+  const debt: SqlStatement[] = [];
+  const loanIds: string[] = [];
+  const loanStart = addMonthsIso(endDate.slice(0, 7), -8 * 12);
+  for (let l = 0; l < loans; l++) {
+    const id = newId();
+    loanIds.push(id);
+    debt.push({
+      sql: `INSERT INTO accounts (id, name, kind, opening_balance_cents, opening_date, apr_bps, monthly_payment_cents,
+                                  sort_order, created_at, updated_at)
+            VALUES (?, ?, 'loan', ?, ?, ?, ?, ?, ?, ?)`,
+      params: [
+        id,
+        `Loan ${l + 1}`,
+        -(3_000_000 + l * 2_000_000),
+        `${loanStart}-01`,
+        450 + l * 125,
+        30000 + l * 15000,
+        10 + l,
+        now,
+        now,
+      ],
+    });
+    for (let m = addMonthsIso(loanStart, 1); m <= endDate.slice(0, 7); m = addMonthsIso(m, 1))
+      debt.push({
+        sql: `INSERT INTO transactions (id, type, amount_cents, date, account_id, to_account_id, created_at, updated_at)
+              VALUES (?, 'transfer', ?, ?, ?, ?, ?, ?)`,
+        params: [newId(), 30000 + l * 15000, `${m}-05`, accounts[0]!.id, id, now, now],
+      });
+  }
+  const savingsTargets = [accounts[1]!, ...loanIds.map((id) => ({ id }))];
+  for (let t = 0; t < recurringTransfers; t++) {
+    const next = addDaysIso(endDate, 3 + t);
+    debt.push({
+      sql: `INSERT INTO recurring_items (id, name, type, amount_cents, account_id, to_account_id, frequency, first_date,
+                                         next_due, sort_order, created_at, updated_at)
+            VALUES (?, ?, 'transfer', ?, ?, ?, 'monthly', ?, ?, ?, ?, ?)`,
+      params: [
+        newId(),
+        `Transfer ${t + 1}`,
+        5000 + t * 1000,
+        accounts[0]!.id,
+        savingsTargets[t % savingsTargets.length]!.id,
+        next,
+        next,
+        recurringItems + t + 1,
+        now,
+        now,
+      ],
+    });
+  }
+  const assets = accounts.filter((a) => a.kind !== 'credit_card');
+  for (let g = 0; g < savingsGoals; g++) {
+    const id = newId();
+    debt.push({
+      sql: `INSERT INTO goals (id, title, status, progress_mode, progress_target, progress_unit, start_date, target_date,
+                               sort_order, created_at, updated_at)
+            VALUES (?, ?, 'active', 'numeric', ?, '$', ?, ?, ?, ?, ?)`,
+      params: [
+        id,
+        `Savings goal ${g + 1}`,
+        50_000 + g * 25_000,
+        addDaysIso(endDate, -365 * (g + 1)),
+        addDaysIso(endDate, 365 * (g + 1)),
+        1000 + g,
+        now,
+        now,
+      ],
+    });
+    for (const a of [assets[g % assets.length]!, assets[(g + 1) % assets.length]!])
+      debt.push({
+        sql: 'INSERT INTO goal_accounts (id, goal_id, account_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+        params: [naturalId('goal_account', id, a.id), id, a.id, now, now],
+      });
+  }
+  if (debt.length) await db.transaction(debt);
   return { accountIds: accounts.map((a) => a.id), recurringItems: items.length, transactions };
 }
