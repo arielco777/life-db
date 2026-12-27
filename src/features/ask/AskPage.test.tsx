@@ -52,7 +52,7 @@ async function open(
   platform.aiStatus = {
     running: true,
     version: '0.6.2',
-    models: [{ name: 'qwen2.5:3b', sizeBytes: 1.9e9 }],
+    models: [{ name: 'qwen2.5:3b', sizeBytes: 1.9e9, kind: 'chat' }],
   };
   let start = '';
   const app = await renderWithApp(
@@ -225,7 +225,11 @@ describe('Ask page (AI-5, AI-6)', () => {
 
 it('works with the real runner: ask, notice, try again, answer', async () => {
   const platform = fakePlatform();
-  platform.aiStatus = { running: true, version: '0.6.2', models: [{ name: 'qwen2.5:3b', sizeBytes: 1.9e9 }] };
+  platform.aiStatus = {
+    running: true,
+    version: '0.6.2',
+    models: [{ name: 'qwen2.5:3b', sizeBytes: 1.9e9, kind: 'chat' }],
+  };
   const app = await renderWithApp(
     async ({ repos }) => {
       await repos.settings.set('ai.enabled', true);

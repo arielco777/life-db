@@ -68,7 +68,10 @@ export function fakePlatform(info: Partial<DataInfo> = {}) {
         stopIfAborted(signal);
         onProgress(f);
       }
-      const models = [...state.aiStatus.models, { name: model, sizeBytes: 1_900_000_000 }];
+      const models = [
+        ...state.aiStatus.models,
+        { name: model, sizeBytes: 1_900_000_000, kind: 'chat' as const },
+      ];
       state.aiStatus = { ...state.aiStatus, models };
     }),
     route: vi.fn(
