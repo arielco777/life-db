@@ -301,3 +301,107 @@ export async function seedLargeDataset(db: SqlDriver, opts: SeedOptions = {}) {
     lifeEvents,
   };
 }
+
+export interface MoneySeedOptions {
+  transactions?: number;
+  recurringItems?: number;
+  years?: number;
+  /** Last day of generated data. */
+  endDate?: string;
+  seed?: number;
+}
+
+/**
+ * The Money dataset (V1.3.0, NFR-38): 5 accounts (one credit card), recurring items (a few
+ * due on `endDate`, a few coming up), and by default 10,000 transactions over 5 years: about
+ * 70% expenses, 20% incomes and 10% transfers, a sixth of the expenses linked to an item. Uses
+ * the seeded spending categories.
+ */
+export async function seedMoney(db: SqlDriver, opts: MoneySeedOptions = {}) {
+  const { transactions = 10_000, recurringItems = 20, years = 5, endDate = '2026-08-14', seed = 7 } = opts;
+  const rand = rng(seed);
+  const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rand() * xs.length)]!;
+  const now = '2026-08-14T12:00:00.000Z';
+  const end = new Date(`${endDate}T12:00:00`);
+  const start = new Date(end);
+  start.setFullYear(start.getFullYear() - years);
+  const days: string[] = [];
+  for (const d = new Date(start); d <= end; d.setDate(d.getDate() + 1)) days.push(toISODate(d));
+
+  const kinds = ['checking', 'savings', 'cash', 'credit_card', 'checking'] as const;
+  const accounts = kinds.map((kind, i) => ({ id: newId(), kind, name: `Account ${i + 1}` }));
+  const expense = (
+    await db.query<{ id: string }>("SELECT id FROM money_categories WHERE kind = 'expense'")
+  ).map((r) => r.id);
+  const income = (
+    await db.query<{ id: string }>("SELECT id FROM money_categories WHERE kind = 'income'")
+  ).map((r) => r.id);
+  const stmts: SqlStatement[] = accounts.map((a, i) => ({
+    sql: `INSERT INTO accounts (id, name, kind, opening_balance_cents, opening_date, sort_order, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    params: [a.id, a.name, a.kind, a.kind === 'credit_card' ? -50000 : 500000, days[0]!, i + 1, now, now],
+  }));
+  const items: string[] = [];
+  for (let i = 0; i < recurringItems; i++) {
+    const id = newId();
+    items.push(id);
+    // Every fourth one is due today or earlier, every fourth from the second coming up.
+    const next =
+      i % 4 === 0
+        ? addDaysIso(endDate, -(i % 9))
+        : i % 4 === 1
+          ? addDaysIso(endDate, 1 + (i % 6))
+          : addDaysIso(endDate, 10 + i);
+    stmts.push({
+      sql: `INSERT INTO recurring_items (id, name, type, amount_cents, account_id, category_id, frequency, first_date,
+                                         next_due, sort_order, created_at, updated_at)
+            VALUES (?, ?, 'expense', ?, ?, ?, 'monthly', ?, ?, ?, ?, ?)`,
+      params: [
+        id,
+        `Bill ${i + 1}`,
+        1000 + i * 731,
+        accounts[i % 2]!.id,
+        pick(expense),
+        next,
+        next,
+        i + 1,
+        now,
+        now,
+      ],
+    });
+  }
+  await db.transaction(stmts);
+
+  for (let i = 0; i < transactions; i += 1000) {
+    const batch: SqlStatement[] = [];
+    for (let j = i; j < Math.min(i + 1000, transactions); j++) {
+      const r = rand();
+      const type = r < 0.7 ? 'expense' : r < 0.9 ? 'income' : 'transfer';
+      const from = pick(accounts);
+      const to = type === 'transfer' ? pick(accounts.filter((a) => a.id !== from.id)) : null;
+      const category =
+        type === 'expense' ? (rand() < 0.9 ? pick(expense) : null) : type === 'income' ? pick(income) : null;
+      const recurring = type === 'expense' && rand() < 1 / 6 ? pick(items) : null;
+      batch.push({
+        sql: `INSERT INTO transactions (id, type, amount_cents, date, account_id, to_account_id, category_id, recurring_id,
+                                        description, created_at, updated_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        params: [
+          newId(),
+          type,
+          type === 'income' ? 100000 + Math.floor(rand() * 300000) : 100 + Math.floor(rand() * 20000),
+          pick(days),
+          from.id,
+          to?.id ?? null,
+          category,
+          recurring,
+          type === 'transfer' ? null : `${pick(WORDS)} ${pick(WORDS)}`,
+          now,
+          now,
+        ],
+      });
+    }
+    await db.transaction(batch);
+  }
+  return { accountIds: accounts.map((a) => a.id), recurringItems: items.length, transactions };
+}
