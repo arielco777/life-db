@@ -12,6 +12,7 @@ import { WEEKDAYS } from '@/domain/types';
 import { buildFacts, companionRepositories } from '@/domain/services/ai/facts';
 import { resolvePeriod } from '@/domain/services/ai/resolve';
 import { companionTagDays } from '@/features/ask/companionJournal';
+import { normalize, topK, type Match } from '@/domain/services/ai/vectors';
 
 /** Shared CI runners are slower and noisier (as in screens.perf.test.tsx). */
 const SLACK = process.env.CI ? 2 : 1;
@@ -254,4 +255,30 @@ describe('companion facts on the multi-year dataset with Money (NFR-50)', () => 
       );
     }
   }, 120_000);
+});
+
+// NFR-55 (V1.4.1): comparing a query with the whole index in under 50 ms: 6,000 chunks of
+// 1,024 dimensions (3,000 entries, two chunks each), best chunk per entry, 20 candidates.
+describe('search by meaning over a full index (NFR-55)', () => {
+  it('finds the closest entries in 6,000 × 1,024 vectors in under 50 ms', async () => {
+    const dims = 1024;
+    const rows = 6000;
+    let seed = 1;
+    const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
+    const index = new Float32Array(rows * dims);
+    for (let r = 0; r < rows; r++) {
+      const row = index.subarray(r * dims, (r + 1) * dims);
+      row.set(normalize(Float32Array.from({ length: dims }, random)));
+    }
+    const groups = Int32Array.from({ length: rows }, (_, r) => r >> 1);
+    const query = normalize(Float32Array.from({ length: dims }, random));
+    let found: Match[] = [];
+    await expectQuick('meaning search: top 20 of 6,000 × 1,024', 50, () =>
+      timeOf(() => {
+        found = topK(query, index, dims, 20, { groups });
+      }),
+    );
+    expect(found).toHaveLength(20);
+    expect(new Set(found.map((m) => groups[m.row])).size).toBe(20);
+  });
 });
