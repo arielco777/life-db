@@ -1,5 +1,6 @@
 import { seedLargeDataset, seedMoney } from './fixtures/seed';
 import { setup } from './helpers';
+import { expectQuick, timeOf } from './timing';
 import { dayWindow } from '@/features/day/rowStatus';
 import { buildHabitCsv, buildJournalFiles, buildJsonExport } from '@/features/transfer/build';
 import { parseExport } from '@/domain/importFile';
@@ -12,9 +13,13 @@ import { buildFacts, companionRepositories } from '@/domain/services/ai/facts';
 import { resolvePeriod } from '@/domain/services/ai/resolve';
 import { companionTagDays } from '@/features/ask/companionJournal';
 
+/** Shared CI runners are slower and noisier (as in screens.perf.test.tsx). */
+const SLACK = process.env.CI ? 2 : 1;
+
 /**
  * Data-layer share of the NFR-1 budgets on 5y × 30 habits + 3k journal entries.
  * UI rendering adds on top of this, so the data layer must stay well below the budgets.
+ * Every step is judged by the median of three runs, with one retry (NFR-58, tests/timing.ts).
  */
 describe('performance on a multi-year dataset (NFR-1)', () => {
   it('month, day and journal queries stay fast', async () => {
@@ -22,51 +27,47 @@ describe('performance on a multi-year dataset (NFR-1)', () => {
     const seeded = await seedLargeDataset(driver);
     expect(seeded.entries).toBeGreaterThan(30_000);
 
-    const time = async (fn: () => Promise<unknown>) => {
-      const t0 = performance.now();
-      await fn();
-      return performance.now() - t0;
-    };
     const aug = { from: '2026-08-01', to: '2026-08-31' };
-
-    const month = await time(async () => {
-      const habits = await repos.habits.activeOn(aug);
-      await repos.entries.forRange(
-        aug,
-        habits.map((h) => h.id),
-      );
-    });
-    // The daily view's queries (useDay): habits for the date, entries for its week + month
-    // window (dayWindow), and its journal entries, issued in parallel.
-    const day = await time(() =>
-      Promise.all([
-        repos.habits.activeOn({ from: '2026-08-14', to: '2026-08-14' }),
-        repos.entries.forRange(dayWindow('2026-08-14', 'mon')),
-        repos.journal.forDate('2026-08-14'),
-      ]),
-    );
-    const journal = await time(() => repos.journal.list({}, { limit: 50 }));
-
-    // Search (SRCH-5): a common word, a prefix while typing, and a filtered search.
-    const word = await time(() => repos.search.search('walk'));
-    const prefix = await time(() => repos.search.search('wa'));
-    const filtered = await time(() =>
-      repos.search.search('walk', { types: ['journal_entry'], from: '2026-01-01', to: '2026-08-31' }),
-    );
-    // Browsing without text (SRCH-9, NFR-25): by one category, and by a one-year range.
     const [category] = await repos.categories.list();
-    const byCategory = await time(() => repos.search.search('', { categoryId: category!.id }, 20));
-    const byYear = await time(() => repos.search.search('', { from: '2025-09-01', to: '2026-08-31' }, 20));
-
-    expect(month).toBeLessThan(100);
-    expect(day).toBeLessThan(75);
-    expect(journal).toBeLessThan(75);
-    // NFR-1 allows 300 ms for results; the data layer keeps well under it.
-    expect(word).toBeLessThan(150);
-    expect(prefix).toBeLessThan(150);
-    expect(filtered).toBeLessThan(150);
-    expect(byCategory).toBeLessThan(150);
-    expect(byYear).toBeLessThan(150);
+    const steps: [string, number, () => Promise<unknown>][] = [
+      [
+        'month query',
+        100,
+        async () => {
+          const habits = await repos.habits.activeOn(aug);
+          await repos.entries.forRange(
+            aug,
+            habits.map((h) => h.id),
+          );
+        },
+      ],
+      // The daily view's queries (useDay): habits for the date, entries for its week + month
+      // window (dayWindow), and its journal entries, issued in parallel.
+      [
+        'day queries',
+        75,
+        () =>
+          Promise.all([
+            repos.habits.activeOn({ from: '2026-08-14', to: '2026-08-14' }),
+            repos.entries.forRange(dayWindow('2026-08-14', 'mon')),
+            repos.journal.forDate('2026-08-14'),
+          ]),
+      ],
+      ['journal list', 75, () => repos.journal.list({}, { limit: 50 })],
+      // Search (SRCH-5): a common word, a prefix while typing, and a filtered search. NFR-1
+      // allows 300 ms for results; the data layer keeps well under it.
+      ['search: a word', 150, () => repos.search.search('walk')],
+      ['search: a prefix', 150, () => repos.search.search('wa')],
+      [
+        'search: filtered',
+        150,
+        () => repos.search.search('walk', { types: ['journal_entry'], from: '2026-01-01', to: '2026-08-31' }),
+      ],
+      // Browsing without text (SRCH-9, NFR-25): by one category, and by a one-year range.
+      ['browse: a category', 150, () => repos.search.search('', { categoryId: category!.id }, 20)],
+      ['browse: a year', 150, () => repos.search.search('', { from: '2025-09-01', to: '2026-08-31' }, 20)],
+    ];
+    for (const [label, limit, fn] of steps) await expectQuick(label, limit, () => timeOf(fn));
   }, 60_000);
 
   // NFR-12 (V1.5): each export of the whole dataset in under 5 s, building the file's text.
@@ -74,27 +75,32 @@ describe('performance on a multi-year dataset (NFR-1)', () => {
   it('exports the whole dataset within NFR-12', async () => {
     const { repos, driver } = await setup('2026-08-31T12:00:00');
     await seedLargeDataset(driver);
-    const timed = async <T>(fn: () => Promise<T>) => {
-      const t0 = performance.now();
-      const out = await fn();
-      return [performance.now() - t0, out] as const;
-    };
-    const [json, text] = await timed(() => buildJsonExport(repos, '1.1.5'));
-    const [csv, sheet] = await timed(() =>
-      buildHabitCsv(repos, { layout: 'long', includeArchived: true, dates: {} }),
+    let text = '';
+    let entries = 0;
+    let files = 0;
+    await expectQuick('export: JSON', 5000, () =>
+      timeOf(async () => {
+        text = await buildJsonExport(repos, '1.1.5');
+      }),
     );
-    const [wide] = await timed(() =>
-      buildHabitCsv(repos, { layout: 'wide', includeArchived: true, dates: {} }),
+    await expectQuick('export: CSV', 5000, () =>
+      timeOf(async () => {
+        entries = (await buildHabitCsv(repos, { layout: 'long', includeArchived: true, dates: {} })).entries;
+      }),
     );
-    const [md, files] = await timed(() => buildJournalFiles(repos, {}));
+    await expectQuick('export: wide CSV', 5000, () =>
+      timeOf(() => buildHabitCsv(repos, { layout: 'wide', includeArchived: true, dates: {} })),
+    );
+    await expectQuick('export: Markdown', 5000, () =>
+      timeOf(async () => {
+        files = (await buildJournalFiles(repos, {})).length;
+      }),
+    );
     console.info(
-      `export: JSON ${json.toFixed(0)} ms (${(text.length / 1e6).toFixed(1)} MB), ` +
-        `CSV ${csv.toFixed(0)} ms (${sheet.entries} entries), wide ${wide.toFixed(0)} ms, ` +
-        `Markdown ${md.toFixed(0)} ms (${files.length} files)`,
+      `export: JSON ${(text.length / 1e6).toFixed(1)} MB, CSV ${entries} entries, ${files} journal files`,
     );
-    expect(sheet.entries).toBeGreaterThan(30_000);
-    expect(files).toHaveLength(3000);
-    for (const ms of [json, csv, wide, md]) expect(ms).toBeLessThan(5000);
+    expect(entries).toBeGreaterThan(30_000);
+    expect(files).toBe(3000);
   }, 60_000);
 
   // NFR-13 (V1.5): reading and previewing an export of the dataset in under 5 s; replacing
@@ -103,33 +109,42 @@ describe('performance on a multi-year dataset (NFR-1)', () => {
     const a = await setup('2026-08-31T12:00:00');
     await seedLargeDataset(a.driver);
     const text = await buildJsonExport(a.repos, '1.1.5');
-    const timed = async <T>(fn: () => Promise<T> | T) => {
-      const t0 = performance.now();
-      const out = await fn();
-      return [performance.now() - t0, out] as const;
+    const fresh = () => setup('2026-08-31T12:00:00');
+    // A second, different dataset (other IDs, same tag and category names) to merge into.
+    const other = async () => {
+      const c = await fresh();
+      await seedLargeDataset(c.driver, { seed: 7 });
+      return c;
     };
 
-    const b = await setup('2026-08-31T12:00:00');
-    const [preview, plan] = await timed(() => b.repos.transfer.plan(parseExport(text), 'replace'));
-    const [replace] = await timed(() => b.repos.transfer.apply(plan));
-    expect((await b.repos.search.search('walk')).hits.length).toBeGreaterThan(0);
+    const b = await fresh();
+    await expectQuick('import: preview', 5000, () =>
+      timeOf(() => b.repos.transfer.plan(parseExport(text), 'replace')),
+    );
+    // Replacing and merging change the database, so each run gets its own.
+    let replaced = b;
+    await expectQuick('import: replace', 10_000, async () => {
+      replaced = await fresh();
+      const plan = await replaced.repos.transfer.plan(parseExport(text), 'replace');
+      return timeOf(() => replaced.repos.transfer.apply(plan));
+    });
+    expect((await replaced.repos.search.search('walk')).hits.length).toBeGreaterThan(0);
 
-    // A second, different dataset (other IDs, same tag and category names) to merge into.
-    const c = await setup('2026-08-31T12:00:00');
-    await seedLargeDataset(c.driver, { seed: 7 });
-    const [mergePreview, mergePlan] = await timed(() => c.repos.transfer.plan(parseExport(text), 'merge'));
-    const [merge] = await timed(() => c.repos.transfer.apply(mergePlan));
+    const c = await other();
+    const mergePlan = await c.repos.transfer.plan(parseExport(text), 'merge');
+    await expectQuick('import: merge preview', 5000, () =>
+      timeOf(() => c.repos.transfer.plan(parseExport(text), 'merge')),
+    );
+    await expectQuick('import: merge', 10_000, async () => {
+      const d = await other();
+      const plan = await d.repos.transfer.plan(parseExport(text), 'merge');
+      return timeOf(() => d.repos.transfer.apply(plan));
+    });
     console.info(
-      `import: preview ${preview.toFixed(0)} ms, replace ${replace.toFixed(0)} ms, ` +
-        `merge preview ${mergePreview.toFixed(0)} ms, merge ${merge.toFixed(0)} ms ` +
-        `(${mergePlan.counts.habitEntries.add} entries added, ${mergePlan.combined.tags} tags combined)`,
+      `import: ${mergePlan.counts.habitEntries.add} entries added, ${mergePlan.combined.tags} tags combined`,
     );
     expect(mergePlan.counts.habitEntries.add).toBeGreaterThan(30_000);
-    expect(preview).toBeLessThan(5000);
-    expect(mergePreview).toBeLessThan(5000);
-    expect(replace).toBeLessThan(10_000);
-    expect(merge).toBeLessThan(10_000);
-  }, 120_000);
+  }, 300_000);
 
   // NFR-17 (V1.6): with 7 duty days × 20 duties and 5 years of checks, the data behind the
   // Duties page and the analytics section (a year, and the whole history) in under 200 ms.
@@ -159,29 +174,24 @@ describe('performance on a multi-year dataset (NFR-1)', () => {
       await driver.execute(
         `INSERT INTO duty_checks (id, duty_id, date, checked_on, created_at, updated_at) VALUES ${rows.slice(i, i + 500).join(', ')}`,
       );
-    const time = async <T>(fn: () => Promise<T> | T) => {
-      const t0 = performance.now();
-      const out = await fn();
-      return [performance.now() - t0, out] as const;
-    };
-    const [page] = await time(() =>
-      Promise.all([repos.duties.list(), repos.duties.checks(addDays(today, -8), addDays(today, 6))]),
-    );
-    const [year, yearStats] = await time(async () => {
-      const checks = await repos.duties.checks('2024-09-01', today);
-      return dutyStats(duties, checks, { from: '2025-09-01', to: today }, today);
-    });
-    const [all] = await time(async () =>
-      dutyStats(duties, await repos.duties.checks(from, today), { from, to: today }, today),
-    );
-    console.info(
-      `duties: page ${page.toFixed(0)} ms, analytics year ${year.toFixed(0)} ms, 5 years ${all.toFixed(0)} ms (${rows.length} checks)`,
-    );
     expect(rows.length).toBeGreaterThan(25_000);
-    expect(yearStats.total.occurrences).toBeGreaterThan(360);
-    // Shared CI runners are slower and noisier (as in screens.perf.test.tsx).
-    const slack = process.env.CI ? 2 : 1;
-    for (const ms of [page, year, all]) expect(ms).toBeLessThan(200 * slack);
+    await expectQuick('duties: page', 200 * SLACK, () =>
+      timeOf(() =>
+        Promise.all([repos.duties.list(), repos.duties.checks(addDays(today, -8), addDays(today, 6))]),
+      ),
+    );
+    await expectQuick('duties: analytics year', 200 * SLACK, () =>
+      timeOf(async () => {
+        const checks = await repos.duties.checks('2024-09-01', today);
+        const stats = dutyStats(duties, checks, { from: '2025-09-01', to: today }, today);
+        expect(stats.total.occurrences).toBeGreaterThan(360);
+      }),
+    );
+    await expectQuick(`duties: 5 years (${rows.length} checks)`, 200 * SLACK, () =>
+      timeOf(async () =>
+        dutyStats(duties, await repos.duties.checks(from, today), { from, to: today }, today),
+      ),
+    );
   }, 60_000);
 });
 
@@ -196,24 +206,20 @@ describe('connections engine on the multi-year dataset (NFR-27)', () => {
     const first = habits.reduce((m, h) => (h.startDate < m ? h.startDate : m), '9999-12-31');
 
     const run = async (range: { from: string; to: string }) => {
-      const t0 = performance.now();
       const lead = { from: addDays(range.from, -1), to: range.to };
       const [entries, events, tagDays] = await Promise.all([
         repos.entries.forRange(lead),
         repos.events.overlapping(lead),
         repos.journal.tagDays(lead),
       ]);
-      const list = strongestConnections({ habits, values: valuesByHabit(entries), events, tagDays }, range);
-      return { ms: performance.now() - t0, list, events: new Set(events.map((e) => e.name)).size };
+      return strongestConnections({ habits, values: valuesByHabit(entries), events, tagDays }, range);
     };
-    const recent = await run({ from: '2026-06-03', to: '2026-08-31' });
-    const all = await run({ from: first, to: '2026-08-31' });
-    console.info(
-      `connections: 90 days ${recent.ms.toFixed(0)} ms (${recent.events} event names), ` +
-        `all time ${all.ms.toFixed(0)} ms (${all.events} event names, ${all.list.length} found)`,
+    await expectQuick('connections: 90 days', 300, () =>
+      timeOf(() => run({ from: '2026-06-03', to: '2026-08-31' })),
     );
-    expect(recent.ms).toBeLessThan(300);
-    expect(all.ms).toBeLessThan(1000);
+    await expectQuick('connections: all time', 1000, () =>
+      timeOf(() => run({ from: first, to: '2026-08-31' })),
+    );
   }, 120_000);
 });
 
@@ -233,7 +239,6 @@ describe('companion facts on the multi-year dataset with Money (NFR-50)', () => 
       tagDays: companionTagDays(repos, { 'ai.journal_access': true }),
     };
     const habits = await repos.habits.list();
-    const ms: Record<string, number> = {};
     for (const type of ['habit', 'what_changed', 'connections', 'goals', 'money', 'period'] as const) {
       const q = {
         type,
@@ -244,16 +249,9 @@ describe('companion facts on the multi-year dataset with Money (NFR-50)', () => 
         period: resolvePeriod(undefined, type, today),
         words: [],
       };
-      const t0 = performance.now();
-      const facts = await buildFacts(companion, q, ctx);
-      ms[type] = performance.now() - t0;
-      expect(facts.length).toBeGreaterThan(0);
+      await expectQuick(`facts: ${type}`, 500, () =>
+        timeOf(async () => expect((await buildFacts(companion, q, ctx)).length).toBeGreaterThan(0)),
+      );
     }
-    console.info(
-      `facts: ${Object.entries(ms)
-        .map(([k, v]) => `${k} ${v.toFixed(0)} ms`)
-        .join(', ')}`,
-    );
-    for (const v of Object.values(ms)) expect(v).toBeLessThan(500);
   }, 120_000);
 });
