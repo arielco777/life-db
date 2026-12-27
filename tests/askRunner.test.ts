@@ -165,6 +165,17 @@ describe('ask runner (task 74.2, AI-6..13)', () => {
     expect(w.requestText()).not.toContain('already see');
   });
 
+  it('looks in the journal when the model takes a feeling for a period', async () => {
+    const w = await world({ journalAccess: true });
+    w.platform.aiRoutes.push(route({ type: 'period', words: ['moved'], period: { kind: 'all' } }));
+    w.platform.aiAnswers.push('You moved on Aug 2 [1].');
+    const chatId = await w.runner.ask(null, 'Times I felt moved');
+    await w.settled();
+    const a = (await w.messages(chatId))[1]!;
+    expect(a).toMatchObject({ content: 'You moved on Aug 2 [1].', sources: [], route: { type: 'journal' } });
+    expect(a.excerpts.map((x) => x.entryId)).toEqual([w.move.id]);
+  });
+
   it('asks which record is meant, and answers once a button is chosen', async () => {
     const w = await world();
     w.platform.aiRoutes.push(route({ type: 'habit', habits: ['slee'] }));

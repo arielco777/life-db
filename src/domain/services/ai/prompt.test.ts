@@ -82,6 +82,17 @@ describe('the route prompt (task 72.1, AI-7, AI-9)', () => {
 });
 
 describe('the answer prompt (task 72.5, AI-12)', () => {
+  it('sends questions about feelings to the journal', () => {
+    const text = routeMessages(
+      '2026-08-14',
+      { habits: [], goals: [], categories: [], accounts: [], events: [] },
+      [],
+      'When did I feel lonely?',
+    )[0]!.content;
+    expect(text).toContain('when they felt, thought or experienced something');
+    expect(text).toMatch(/"When did I feel anxious\?" → \{"type":"journal",.*"words":\["anxious"\]\}/);
+  });
+
   it('numbers facts first, then journal excerpts, and states the rules', () => {
     const facts = [
       'Sleep: 6.4 h a night in the last 30 days, down from 7.1 h',
