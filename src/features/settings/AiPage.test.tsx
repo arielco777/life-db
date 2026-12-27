@@ -103,26 +103,30 @@ describe('Settings → AI (AI-1…3, AI-8, AI-14)', () => {
     expect(within(dialog).getAllByRole('listitem')[0]).toHaveTextContent(
       /^qwen2\.5:7bRecommended4\.7 GB · Best answers/,
     );
-    await app.user.click(within(dialog).getByRole('button', { name: 'Download qwen2.5:3b' }));
+    await app.user.click(within(dialog).getByRole('button', { name: 'Download qwen2.5:7b' }));
     expect(await screen.findByLabelText('Downloading… 42%')).toHaveAttribute('value', '0.42');
     // Escape doesn't throw the download away.
     await app.user.keyboard('{Escape}');
-    expect(screen.getByRole('dialog', { name: 'Downloading qwen2.5:3b' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Downloading qwen2.5:7b' })).toBeInTheDocument();
 
     finish();
-    expect(await screen.findByText('Ollama is running with qwen2.5:3b.')).toBeInTheDocument();
+    expect(await screen.findByText('Ollama is running with qwen2.5:7b.')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect((await app.saved())['ai.model']).toBe('qwen2.5:3b');
+    expect((await app.saved())['ai.model']).toBe('qwen2.5:7b');
   });
 
   it('a second download keeps the chosen model', async () => {
-    const app = await open(withModels(QWEN), { 'ai.enabled': true, 'ai.model': 'qwen2.5:3b' });
+    const chosen = { ...QWEN, name: 'qwen2.5:7b' };
+    const platform = withModels(chosen);
+    platform.aiStatus.version = '0.13.1';
+    const app = await open(platform, { 'ai.enabled': true, 'ai.model': 'qwen2.5:7b' });
     await app.user.click(await button('Download a model'));
-    expect(screen.queryByRole('button', { name: 'Download qwen2.5:3b' })).not.toBeInTheDocument();
-    await app.user.click(await button('Download qwen2.5:7b'));
+    expect(screen.getByText('Downloaded')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Download qwen2.5:7b' })).not.toBeInTheDocument();
+    await app.user.click(await button('Download ministral-3:3b'));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(await screen.findByRole('option', { name: /^qwen2\.5:7b/ })).toBeInTheDocument();
-    expect((await app.saved())['ai.model']).toBe('qwen2.5:3b');
+    expect(await screen.findByRole('option', { name: /^ministral-3:3b/ })).toBeInTheDocument();
+    expect((await app.saved())['ai.model']).toBe('qwen2.5:7b');
   });
 
   it('says when Ollama is too old for a model, without downloading it', async () => {
@@ -153,17 +157,17 @@ describe('Settings → AI (AI-1…3, AI-8, AI-14)', () => {
       });
     app.platform.aiError = new AiError('unreachable');
     await app.user.click(await button('Download a model'));
-    await app.user.click(await button('Download qwen2.5:3b'));
+    await app.user.click(await button('Download qwen2.5:7b'));
     expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't reach Ollama. Is it still running?");
 
     app.platform.ai.pull.mockImplementation(hang);
-    await app.user.click(await button('Download qwen2.5:3b'));
+    await app.user.click(await button('Download qwen2.5:7b'));
     await app.user.click(await button('Cancel'));
     expect(signals[0]!.aborted).toBe(true);
-    expect(await button('Download qwen2.5:3b')).toBeInTheDocument();
+    expect(await button('Download qwen2.5:7b')).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 
-    await app.user.click(await button('Download qwen2.5:3b'));
+    await app.user.click(await button('Download qwen2.5:7b'));
     app.unmount();
     expect(signals[1]!.aborted).toBe(true);
   });
