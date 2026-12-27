@@ -3,6 +3,7 @@ import { Route, Routes, useSearchParams } from 'react-router-dom';
 import { AccountDialog } from './AccountDialog';
 import { AccountPage } from './AccountPage';
 import { useAccounts } from './hooks';
+import { MonthsTab } from './MonthsTab';
 import { Overview } from './Overview';
 import { RecurringDialog } from './RecurringDialog';
 import { RecurringTab } from './RecurringTab';
@@ -11,11 +12,12 @@ import { TRANSACTION_PARAMS, TransactionsTab } from './TransactionsTab';
 import type { ISODate, RecurringItem, Transaction } from '@/domain/types';
 import { Tabs, type TabDef } from '@/ui/Tabs';
 
-type Tab = 'overview' | 'transactions' | 'recurring';
+type Tab = 'overview' | 'transactions' | 'recurring' | 'months';
 const TABS: TabDef<Tab>[] = [
   { key: 'overview', label: 'Overview' },
   { key: 'transactions', label: 'Transactions' },
   { key: 'recurring', label: 'Recurring' },
+  { key: 'months', label: 'Months' },
 ];
 
 /** `/money` and `/money/accounts/:id` (MNY-1, MNY-5). */
@@ -51,7 +53,8 @@ export function MoneyPage() {
       const out = new URLSearchParams(p);
       if (next === 'overview') out.delete('tab');
       else out.set('tab', next);
-      if (next !== 'transactions') for (const k of TRANSACTION_PARAMS) out.delete(k);
+      // Each tab's own params (filters, the selected month) go when the tab changes.
+      if (next !== tab) for (const k of TRANSACTION_PARAMS) out.delete(k);
       return out;
     });
   const open = (transaction: Transaction) => setDialog({ kind: 'transaction', transaction });
@@ -85,6 +88,21 @@ export function MoneyPage() {
             />
           )}
           {tab === 'transactions' && <TransactionsTab onOpen={open} />}
+          {tab === 'months' && (
+            <MonthsTab
+              selected={params.get('month') ?? undefined}
+              onSelect={(m) =>
+                setParams(
+                  (p) => {
+                    const out = new URLSearchParams(p);
+                    out.set('month', m);
+                    return out;
+                  },
+                  { replace: true },
+                )
+              }
+            />
+          )}
           {tab === 'recurring' && (
             <RecurringTab
               onAdd={() => setDialog({ kind: 'recurring' })}

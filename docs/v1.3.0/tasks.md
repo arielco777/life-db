@@ -78,10 +78,10 @@ V1.3.0 ships as **app version 1.3.0** through the updater. It has a data migrati
 
 ## Phase 58 — Income and expenses UI
 
-- [ ] 58.1 Months tab: the last 12 months' income, expenses split into recurring and other, and net, the selected month in the URL. [MNY-11, MNY-18]
-- [ ] 58.2 Month breakdown: recurring by item and other spending, then expenses and incomes by category, shares, text bars, links to the filtered Transactions tab. [MNY-12, MNY-18, NFR-40]
-- [ ] 58.3 *Manage categories* dialog: add, rename, reorder, archive/restore, delete with the usage count. [MNY-10]
-- [ ] 58.4 Component tests and axe. Perf tests on the Money dataset (added to `tests/fixtures/seed.ts`): Overview (due items included), Months and the first 100 transactions under 300 ms, a filter change under 200 ms, totals after a save under 100 ms. [NFR-38, NFR-40]
+- [x] 58.1 Months tab: the last 12 months' income, expenses split into recurring and other, and net, the selected month in the URL. [MNY-11, MNY-18]
+- [x] 58.2 Month breakdown: recurring by item and other spending, then expenses and incomes by category, shares, text bars, links to the filtered Transactions tab. [MNY-12, MNY-18, NFR-40]
+- [x] 58.3 *Manage categories* dialog: add, rename, reorder, archive/restore, delete with the usage count. [MNY-10]
+- [x] 58.4 Component tests and axe. Perf tests on the Money dataset (added to `tests/fixtures/seed.ts`): Overview (due items included), Months and the first 100 transactions under 300 ms, a filter change under 200 ms, totals after a save under 100 ms. [NFR-38, NFR-40]
 
 **✅ Done when:** with the seeded Money dataset, the Months tab shows a year of income and expenses with recurring and other apart, each month's breakdown, and every NFR-38 limit passes.
 

@@ -3,6 +3,7 @@ import { useRepositories } from '@/app/RepositoryProvider';
 import type {
   AccountPatch,
   NewAccount,
+  NewMoneyCategory,
   NewRecurringItem,
   NewTransaction,
   RecurringItemPatch,
@@ -194,4 +195,45 @@ export function useDueList() {
 /** MNY-17, NAV-7: how many recurring items are due today or earlier, for the badges. */
 export function useMoneyDue(): number {
   return useDueList().overdue.length;
+}
+
+/** MNY-12: one month's totals per kind and category. */
+export function useCategoryTotals(month: ISOMonth) {
+  const { transactions } = useRepositories();
+  return useQuery({
+    queryKey: ['money', 'categoryTotals', month],
+    queryFn: () => transactions.categoryTotals(month),
+  });
+}
+
+/** MNY-12: one month's recurring expenses per item, largest first. */
+export function useRecurringTotals(month: ISOMonth) {
+  const { transactions } = useRepositories();
+  return useQuery({
+    queryKey: ['money', 'recurringTotals', month],
+    queryFn: () => transactions.recurringTotals(month),
+  });
+}
+
+/** Spending categories (MNY-10). */
+export function useMoneyCategoryActions() {
+  const { moneyCategories } = useRepositories();
+  return {
+    create: useMoneyMutation((input: NewMoneyCategory) => moneyCategories.create(input)),
+    rename: useMoneyMutation(({ id, name }: { id: UUID; name: string }) => moneyCategories.rename(id, name)),
+    reorder: useMoneyMutation((ids: UUID[]) => moneyCategories.reorder(ids)),
+    archive: useMoneyMutation((id: UUID) => moneyCategories.archive(id)),
+    restore: useMoneyMutation((id: UUID) => moneyCategories.restore(id)),
+    remove: useMoneyMutation((id: UUID) => moneyCategories.remove(id)),
+  };
+}
+
+/** Transactions using a spending category (MNY-10's delete question). */
+export function useMoneyCategoryUsage(id: UUID | null) {
+  const { moneyCategories } = useRepositories();
+  return useQuery({
+    queryKey: ['money', 'categoryUsage', id],
+    queryFn: () => moneyCategories.usage(id!),
+    enabled: id !== null,
+  });
 }

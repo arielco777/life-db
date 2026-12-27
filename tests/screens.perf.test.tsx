@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { screen, waitFor, within } from '@testing-library/react';
-import { seedLargeDataset, type SeedOptions } from './fixtures/seed';
+import { seedLargeDataset, seedMoney, type SeedOptions } from './fixtures/seed';
 import { renderWithApp } from './render';
 import { App } from '@/app/App';
 
@@ -28,6 +28,9 @@ const BUDGET = {
   timeline: 500,
   timelineYear: 200,
   timelineFilter: 100,
+  money: 300,
+  moneyFilter: 200,
+  moneySave: 100,
 };
 /**
  * Shared CI runners are slower and noisier than a desktop, and these tests run React's
@@ -38,10 +41,11 @@ const BUDGET = {
 const SLACK = process.env.CI ? 2 : 1;
 const SLOW = { timeout: 10_000 };
 
-async function openSeeded(route: string, seed?: SeedOptions) {
+async function openSeeded(route: string, seed?: SeedOptions, money = false) {
   return renderWithApp(
     async ({ repos, driver }) => {
       await seedLargeDataset(driver, seed);
+      if (money) await seedMoney(driver);
       await repos.settings.set('onboarding.completed', true);
       return <App />;
     },
@@ -417,5 +421,85 @@ describe('screen performance on a multi-year dataset (NFR-1, task 9.6)', () => {
     expect(first).toBeLessThan(BUDGET.timeline * SLACK);
     expect(older).toBeLessThan(BUDGET.timelineYear * SLACK);
     expect(filter).toBeLessThan(BUDGET.timelineFilter * SLACK);
+  }, 120_000);
+
+  it(`Money: Overview, Months and 100 transactions < ${BUDGET.money} ms, a filter < ${BUDGET.moneyFilter} ms, a save < ${BUDGET.moneySave} ms (NFR-38)`, async () => {
+    // The Money dataset's today, so its due items are due and a save dated today is allowed.
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 7, 14, 12, 0) });
+    try {
+      const app = await openSeeded('/day/2026-08-13', {}, true);
+      await waitFor(() => expect(screen.getAllByRole('checkbox').length).toBeGreaterThan(0), SLOW);
+      const overviewReady = () => {
+        expect(screen.getByRole('list', { name: 'Due now' })).toBeInTheDocument();
+        expect(screen.getByRole('list', { name: 'Latest transactions' }).children).toHaveLength(10);
+        expect(screen.getByRole('table').textContent).toMatch(/Total\$/);
+        expect(screen.getByRole('table').textContent).not.toContain('…');
+      };
+      // Warm-up visits: first render of the Money code paths.
+      await app.user.click(screen.getByRole('link', { name: /^Money/ }));
+      await waitFor(overviewReady, SLOW);
+      await app.user.click(screen.getByRole('link', { name: 'Today' }));
+      await screen.findByRole('heading', { level: 1 }, SLOW);
+
+      const overview = await timeUntil(
+        () => app.user.click(screen.getByRole('link', { name: /^Money/ })),
+        overviewReady,
+      );
+      const months = await timeUntil(
+        () => app.user.click(screen.getByRole('tab', { name: 'Months' })),
+        () => {
+          expect(
+            screen.getByRole('table', { name: 'Income and expenses by month' }).querySelectorAll('tbody tr'),
+          ).toHaveLength(12);
+          expect(screen.getByRole('list', { name: 'Expenses by category' }).children.length).toBeGreaterThan(
+            5,
+          );
+        },
+      );
+      const rows = () => screen.queryAllByRole('button', { name: /, [−+]?\$[\d,]+\.\d\d$/ }).length;
+      const list = await timeUntil(
+        () => app.user.click(screen.getByRole('tab', { name: 'Transactions' })),
+        () => {
+          expect(rows()).toBe(100);
+          expect(screen.getByText(/^Showing 100 of /)).toBeInTheDocument();
+        },
+      );
+      const before = screen.getByText(/^Showing 100 of /).textContent;
+      const filter = await timeUntil(
+        () => app.user.selectOptions(screen.getByLabelText('Type'), 'Transfers'),
+        () => {
+          expect(screen.getByText(/^Showing 100 of /).textContent).not.toBe(before);
+          expect(screen.queryAllByRole('button', { name: /^\w+ \d+, Transfer, / }).length).toBe(100);
+        },
+      );
+
+      // A save: from Save until the Overview's balances and month show it.
+      await app.user.click(screen.getByRole('tab', { name: 'Overview' }));
+      await waitFor(overviewReady, SLOW);
+      const cell = () => screen.getAllByRole('row')[1]!.querySelectorAll('td')[2]!.textContent;
+      const balance = cell();
+      await app.user.click(screen.getByRole('button', { name: '+ Add transaction' }));
+      const dialog = screen.getByRole('dialog');
+      await app.user.click(within(dialog).getByRole('radio', { name: 'Expense' }));
+      await app.user.type(within(dialog).getByLabelText('Amount'), '12.34');
+      await app.user.selectOptions(within(dialog).getByLabelText('Account'), 'Account 1');
+      const save = await timeUntil(
+        () => app.user.click(within(dialog).getByRole('button', { name: 'Save' })),
+        () => {
+          expect(screen.queryByRole('dialog')).toBeNull();
+          expect(cell()).not.toBe(balance);
+        },
+      );
+      console.info(
+        `money: overview ${overview.toFixed(0)} ms, months ${months.toFixed(0)} ms, transactions ${list.toFixed(0)} ms, filter ${filter.toFixed(0)} ms, save ${save.toFixed(0)} ms`,
+      );
+      expect(overview).toBeLessThan(BUDGET.money * SLACK);
+      expect(months).toBeLessThan(BUDGET.money * SLACK);
+      expect(list).toBeLessThan(BUDGET.money * SLACK);
+      expect(filter).toBeLessThan(BUDGET.moneyFilter * SLACK);
+      expect(save).toBeLessThan(BUDGET.moneySave * SLACK);
+    } finally {
+      vi.useRealTimers();
+    }
   }, 120_000);
 });
