@@ -320,7 +320,7 @@ describe('Account page (MNY-5)', () => {
     const del = screen.getByRole('button', { name: 'Delete' });
     await waitFor(() => expect(del).toBeDisabled());
     expect(del).toHaveAccessibleDescription(
-      'Accounts in use by transactions or recurring items can be archived instead.',
+      'Accounts in use by transactions, recurring items or goals can be archived instead.',
     );
     expect((await axe.run(container)).violations).toEqual([]);
 

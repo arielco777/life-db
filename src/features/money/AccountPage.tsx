@@ -9,20 +9,23 @@ import {
   useAccounts,
   useBalances,
 } from './hooks';
+import { aprText } from './debtText';
 import { balanceText, KIND_LABELS } from './labels';
+import { PayoffSection } from './PayoffSection';
 import { TransactionDialog } from './TransactionDialog';
 import { TransactionRows } from './TransactionRows';
-import type { Transaction, UUID } from '@/domain/types';
+import { formatAmount } from '@/domain/services/money';
+import { isDebtKind, type Transaction, type UUID } from '@/domain/types';
 import { useFormatDate } from '@/features/settings/hooks';
 import { BackLink } from '@/ui/BackLink';
 import { ConfirmDialog } from '@/ui/ConfirmDialog';
 
-const IN_USE = 'Accounts in use by transactions or recurring items can be archived instead.';
+const IN_USE = 'Accounts in use by transactions, recurring items or goals can be archived instead.';
 
 /**
  * `/money/accounts/:id` (MNY-5, design §4.7): the balance, details with Edit, Archive or
- * Restore, Delete only when nothing uses the account, then its transactions with the running
- * balance, 100 at a time.
+ * Restore, Delete only when nothing uses the account, a debt's Payoff (DEBT-3), then its
+ * transactions with the running balance, 100 at a time.
  */
 export function AccountPage() {
   const { id = '' } = useParams<{ id: UUID }>();
@@ -70,11 +73,23 @@ export function AccountPage() {
           <dd>{balanceText(account.kind, balance ?? account.openingBalanceCents)}</dd>
         </div>
         <div>
-          <dt>{account.kind === 'credit_card' ? 'Owed at the start' : 'Starting balance'}</dt>
+          <dt>{isDebtKind(account.kind) ? 'Owed at the start' : 'Starting balance'}</dt>
           <dd>
             {balanceText(account.kind, account.openingBalanceCents)} on {fmt(account.openingDate)}
           </dd>
         </div>
+        {account.aprBps !== undefined && (
+          <div>
+            <dt>APR</dt>
+            <dd>{aprText(account.aprBps)}</dd>
+          </div>
+        )}
+        {account.monthlyPaymentCents !== undefined && (
+          <div>
+            <dt>Monthly payment</dt>
+            <dd>{formatAmount(account.monthlyPaymentCents)}</dd>
+          </div>
+        )}
         {account.note && (
           <div>
             <dt>Note</dt>
@@ -109,6 +124,9 @@ export function AccountPage() {
         <p id="account-in-use" className="small muted">
           {IN_USE}
         </p>
+      )}
+      {isDebtKind(account.kind) && balance !== undefined && (
+        <PayoffSection account={account} balance={balance} onEdit={() => setEditing(true)} />
       )}
       <section className="stack-sm" aria-labelledby="account-tx">
         <h2 id="account-tx">Transactions</h2>
