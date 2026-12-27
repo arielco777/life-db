@@ -217,6 +217,12 @@ pub fn app_log_file(app: AppHandle) -> Result<String> {
         .to_string())
 }
 
+/// Whether this is the developers' test copy (DIST-7).
+#[tauri::command]
+pub fn app_is_test_copy(app: AppHandle) -> bool {
+    crate::identity::is_test_copy(&app.config().identifier)
+}
+
 // ───────── exports (V1.5 design §2.4) ─────────
 // Passwords and export text are never logged (SEC-3, NFR-16).
 
@@ -465,6 +471,18 @@ pub async fn ai_route(
 ) -> AiResult<String> {
     let route = ai.client()?.route(&model, &messages, &schema);
     ai.requests.run(request_id, route).await
+}
+
+/// A vector for each text, in the same order (SEM-1).
+#[tauri::command]
+pub async fn ai_embed(
+    ai: State<'_, Ai>,
+    request_id: String,
+    model: String,
+    inputs: Vec<String>,
+) -> AiResult<Vec<Vec<f32>>> {
+    let embed = ai.client()?.embed(&model, &inputs);
+    ai.requests.run(request_id, embed).await
 }
 
 /// Streams an answer (AI-6). Returns how many tokens were sent: a channel keeps their order,

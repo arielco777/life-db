@@ -1,9 +1,11 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { ISSUES_URL, issueUrl } from '@/app/diagnostics';
+import { useRepositories } from '@/app/RepositoryProvider';
+import { useIsTestCopy } from '@/platform/useIsTestCopy';
 import { usePlatform } from '@/platform/PlatformProvider';
 import { toISODate } from '@/domain/services/clock';
-import { useFormatDate, useSetSetting, useSettings } from './hooks';
+import { useFormatDate, useSetSetting, useSettings, useToday } from './hooks';
 import { useCheckForUpdates } from '@/features/updates/updates';
 import { useToast } from '@/ui/Toast';
 
@@ -11,6 +13,7 @@ import { useToast } from '@/ui/Toast';
 export function AboutPage() {
   const platform = usePlatform();
   const toast = useToast();
+  const testCopy = useIsTestCopy();
   const info = useQuery({ queryKey: ['platform', 'app-info'], queryFn: () => platform.appInfo() });
 
   const report = () => {
@@ -73,7 +76,17 @@ export function AboutPage() {
         </p>
       </section>
 
-      <UpdatesSection />
+      {testCopy ? (
+        <>
+          <section className="card stack" aria-labelledby="about-updates">
+            <h2 id="about-updates">Updates</h2>
+            <p>Updates are off in the test copy.</p>
+          </section>
+          <SampleDataSection />
+        </>
+      ) : (
+        <UpdatesSection />
+      )}
 
       <section className="card stack" aria-labelledby="about-support">
         <h2 id="about-support">Problems and ideas</h2>
@@ -94,6 +107,50 @@ export function AboutPage() {
           over the log before attaching it.
         </p>
       </section>
+    </section>
+  );
+}
+
+/** The test copy only (DIST-7): a made-up history, into an empty notebook. */
+function SampleDataSection() {
+  const repos = useRepositories();
+  const platform = usePlatform();
+  const today = useToday();
+  const qc = useQueryClient();
+  const empty = useQuery({
+    queryKey: ['sample-data', 'empty'],
+    queryFn: async () => (await import('@/dev/sampleData')).isNotebookEmpty(repos),
+    // Anything may have been added since this page was last open.
+    refetchOnMount: 'always',
+  });
+  const fill = useMutation({
+    mutationFn: async () => (await import('@/dev/sampleData')).fillWithSampleData(repos, platform, today),
+    onSettled: () => qc.invalidateQueries(),
+  });
+
+  return (
+    <section className="card stack" aria-labelledby="about-sample">
+      <h2 id="about-sample">Made-up data</h2>
+      <p>Adds about a year of made-up habits, goals, journal entries and money, to try things with.</p>
+      <div className="row">
+        <button type="button" onClick={() => fill.mutate()} disabled={!empty.data || fill.isPending}>
+          {fill.isPending ? 'Filling…' : 'Fill with made-up data'}
+        </button>
+      </div>
+      <p className="small muted" role="status">
+        {fill.isPending
+          ? 'This can take a minute.'
+          : fill.isSuccess
+            ? 'Made-up data added.'
+            : empty.data === false
+              ? 'Only an empty test copy can be filled.'
+              : ''}
+      </p>
+      {fill.isError && (
+        <p className="error" role="alert">
+          The made-up data couldn’t be added: {fill.error.message}
+        </p>
+      )}
     </section>
   );
 }

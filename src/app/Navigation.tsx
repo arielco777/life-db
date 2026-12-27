@@ -9,6 +9,7 @@ import { NavSearch } from '@/features/search/NavSearch';
 import { useSearchState } from '@/features/search/SearchProvider';
 import { useSettings } from '@/features/settings/hooks';
 import { usePlatform } from '@/platform/PlatformProvider';
+import { useIsTestCopy } from '@/platform/useIsTestCopy';
 import { useToast } from '@/ui/Toast';
 
 interface NavItem {
@@ -186,10 +187,12 @@ export function NavContents({
   onNavigate?: () => void;
 }) {
   const name = useSettings()['profile.display_name'];
+  const testCopy = useIsTestCopy();
   const search = useSearchState();
   const resultsInPlace = variant === 'drawer' && search.open && search.active;
   return (
     <>
+      {testCopy && <p className="nav-test-copy">Test copy: separate data.</p>}
       <div className="nav-brand">
         Life DB
         {name && <span className="nav-name">{name}</span>}

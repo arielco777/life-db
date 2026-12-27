@@ -51,6 +51,23 @@ describe('Update notice (task 10.3, DIST-2)', () => {
     expect(platform.checkForUpdate).not.toHaveBeenCalled();
   });
 
+  it('never checks in the test copy, also when the connection comes back (DIST-7)', async () => {
+    const platform = fakePlatform();
+    platform.testCopy = true;
+    await renderWithApp(<UpdateNotice />, { platform });
+    await waitFor(() => expect(platform.isTestCopy).toHaveResolved());
+    window.dispatchEvent(new Event('online'));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(platform.checkForUpdate).not.toHaveBeenCalled();
+  });
+
+  it('still checks when the app can’t say whether it is the test copy', async () => {
+    const platform = fakePlatform();
+    platform.isTestCopy.mockRejectedValue(new Error('no such command'));
+    await renderWithApp(<UpdateNotice />, { platform });
+    await waitFor(() => expect(platform.checkForUpdate).toHaveBeenCalledOnce());
+  });
+
   it('does not check again within a day', async () => {
     const platform = fakePlatform();
     await renderWithApp(
