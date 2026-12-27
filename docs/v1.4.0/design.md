@@ -111,9 +111,10 @@ interface AiChatRepository {
 }
 ```
 
-- **Removing chats blanks them:** `remove`, `removeAll` and `removeOlderThan` soft-delete the chat, its messages and their excerpt rows, and blank `content`, `sources`, `route`, `options` and excerpt `text`/`title` in the same transaction. The chat's `title` stays because of its CHECK.
+- **Removing chats blanks them:** `remove`, `removeAll` and `removeOlderThan` soft-delete the chat, its messages and their excerpt rows, and blank `content`, `sources`, `route`, `options` and excerpt `text`/`title` in the same transaction. The chat's `title`, which is the first question, is set to the fixed `'Deleted chat'` (it must pass the CHECK).
 
-- `JournalRepository` gains `setKeepFromAi(id, on)`, and its entry type gains `keepFromAi`. `remove` (already one `db.transaction([...])`) and `setKeepFromAi(id, true)` add one statement: clear that entry's `ai_message_excerpts` rows (§2.1).
+- `JournalRepository` gains `setKeepFromAi(id, on)`, and its entry type gains `keepFromAi`. **`setKeepFromAi` is the only way `keep_from_ai` is written**: journal `create`/`update` never write it. `remove` (already one `db.transaction([...])`) and `setKeepFromAi(id, true)` add one statement: clear that entry's `ai_message_excerpts` rows (§2.1).
+- **No excerpts for an entry cleared mid-answer:** an answer can finish seconds after its entry was deleted or kept from the companion. `finishMessage` inserts each excerpt row only if its entry is still live and not kept: `INSERT … SELECT … WHERE EXISTS (SELECT 1 FROM journal_entries WHERE id = ? AND deleted_at IS NULL AND keep_from_ai = 0)`.
 - `SearchRepository` (SRCH) gets an option `excludeKeptFromAi`, applied in the journal branch of its SQL, used only by `companionJournal` (§4.5). Browsing with no words, `types: ['journal']` and a date range already lists newest first (SRCH-9), so it also serves "the newest entries in the period".
 - **Cleanup** (AI-8): `afterInteractive` at startup, when `ai.chats_keep_days > 0`, calls `removeOlderThan(now − days)`.
 
@@ -342,12 +343,12 @@ Everything runs on this computer. Life DB talks only to Ollama at 127.0.0.1:1143
 
 ### 5.3 Journal editor
 
-- A **Keep from companion** checkbox (a `check-row`) under the category picker, saved with the entry (autosave, JRN-4). Its hint: "The AI companion never reads this entry."
+- A **Keep from companion** checkbox (a `check-row`) under the category picker. It calls `setKeepFromAi` at once, outside the draft autosave (JRN-4), so ticking it clears saved excerpts straight away. For a new entry not yet saved, it's applied right after the first save. Its hint: "The AI companion never reads this entry."
 - The journal list shows a small *Private* label on these entries.
 
 ## 6. Testing
 
-- **Migration 8 → 9; export format 7** round trip and upgrade; tombstones without content; deleting a journal entry, or marking it *Keep from companion*, clears its excerpt rows (text blanked) and leaves the answer text; removing chats blanks their messages.
+- **Migration 8 → 9; export format 7** round trip and upgrade; tombstones without content; deleting a journal entry, or marking it *Keep from companion*, clears its excerpt rows (text blanked) and leaves the answer text; ticking the box in the editor clears existing excerpts; `finishMessage` writes no excerpt for an entry deleted or kept mid-answer; removing chats blanks their messages and sets the title to 'Deleted chat'.
 - **Rust (`life_db_core`):** the URL guard refuses other hosts; status parsing and semver check (with pre-release suffixes); NDJSON split across chunks; a `TcpListener` mock server; cancel, including an unknown ID; the read timeout (with a short test value); `model_missing` from a 404.
 - **`resolve.test.ts`:** each matching step, ties to clarify, archived records, periods and defaults, clamping to today.
 - **`facts/*.test.ts`:** each type against the same seeded data as the pages' tests, so the numbers agree (AI-11); the 20-fact cap; insufficient data.

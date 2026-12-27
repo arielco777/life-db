@@ -97,7 +97,7 @@ with **OK** and **Open settings**. It isn't shown again after either button.
 
 **AI-7 Follow-ups.** Questions in the same chat SHALL be understood in context: "What about last year?" after a sleep question asks about sleep last year. The last 3 questions and answers of the chat are used for this.
 
-**AI-8 Chats.** Each chat SHALL be saved as it goes. Its title is its first question, cut to 60 characters, and can be renamed. A chat can be deleted (after confirming). With *Delete chats older than* set, chats whose last message is older are deleted when the app starts. Chats are kept in the encrypted database like everything else.
+**AI-8 Chats.** Each chat SHALL be saved as it goes. Its title is its first question, cut to 60 characters, and can be renamed. A chat can be deleted (after confirming); a deleted chat's questions, answers and title are blanked, not just hidden. With *Delete chats older than* set, chats whose last message is older are deleted when the app starts. Chats are kept in the encrypted database like everything else.
 
 ### 4.3 How a question is answered
 

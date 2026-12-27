@@ -23,7 +23,7 @@ V1.4.0 ships as **app version 1.4.0** through the updater. It has a data migrati
 
 - [ ] 70.1 `0009_ai.sql`: `ai_chats`, `ai_messages`, `ai_message_excerpts`, `journal_entries.keep_from_ai`. Migration test 8 → 9. [AI-8, AI-15, DIST-3]
 - [ ] 70.2 AI settings keys and defaults. [AI-1, AI-4, AI-8, AI-14]
-- [ ] 70.3 `AiChatRepository` (removal blanks messages); `JournalRepository.setKeepFromAi`, and clearing excerpt rows on delete and on keep-from-companion; `SearchRepository` `excludeKeptFromAi`; startup cleanup. Repository tests. [AI-8, AI-15, AI-16]
+- [ ] 70.3 `AiChatRepository` (removal blanks messages and the title; `finishMessage` skips excerpts of entries deleted or kept meanwhile); `JournalRepository.setKeepFromAi` as the only writer of `keep_from_ai`, and clearing excerpt rows on delete and on keep-from-companion; `SearchRepository` `excludeKeptFromAi`; startup cleanup. Repository tests. [AI-8, AI-15, AI-16]
 - [ ] 70.4 Export format 7, `upgradeFormat6To7`, tombstones. Tests. [AI-17, EXP-1, IMP-2]
 
 **✅ Done when:** a test database at schema 9 saves chats and messages, cleans up old ones, and keeps entries marked *Keep from companion* out of the companion's search.
@@ -56,7 +56,7 @@ V1.4.0 ships as **app version 1.4.0** through the updater. It has a data migrati
 
 - [ ] 73.1 Settings → AI tab: on/off, status with *Check again* and *Open ollama.com*, model list, download dialog with progress and cancel, chat cleanup and *Delete all chats*. [AI-1..3, AI-8]
 - [ ] 73.2 Journal access switch with its confirmation. [AI-14]
-- [ ] 73.3 *Keep from companion* in the journal editor and the *Private* label in the list. [AI-15, JRN-1]
+- [ ] 73.3 *Keep from companion* in the journal editor, saved at once through `setKeepFromAi` (not the draft autosave), with a test that ticking it clears existing excerpts; the *Private* label in the list. [AI-15, JRN-1]
 - [ ] 73.4 Privacy statement text. Component tests and axe. [AI-18, DIST-5, NFR-54]
 
 **✅ Done when:** in the running app you can turn the companion on, see Ollama's status, download and choose a model, and control journal access, including single entries.
