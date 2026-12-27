@@ -6,7 +6,7 @@ import {
   migrate,
   MIGRATIONS,
 } from '@/data/sqlite/migrate';
-import { DEFAULT_CATEGORY_IDS } from '@/domain/ids';
+import { DEFAULT_CATEGORY_IDS, DEFAULT_MONEY_CATEGORY_IDS } from '@/domain/ids';
 
 describe('migrations', () => {
   it('apply from scratch and record every version', async () => {
@@ -88,6 +88,26 @@ describe('migrations', () => {
       'Leisure',
     ]);
     expect(cats.map((c) => c.id)).toEqual(Object.values(DEFAULT_CATEGORY_IDS));
+    expect(cats.every((c) => c.is_default === 1)).toBe(true);
+  });
+
+  it('5 → 6 adds Money with the 13 spending categories and keeps existing data (V1.3.0, task 53.1)', async () => {
+    const driver = createNodeDriver();
+    await migrate(driver, { migrations: MIGRATIONS.filter((m) => m.version <= 5) });
+    await driver.execute(
+      "INSERT INTO habits (id, name, type, start_date, created_at, updated_at) VALUES ('h1', 'Run', 'boolean', '2026-01-01', 'n', 'n')",
+    );
+    expect(await migrate(driver)).toEqual({ from: 5, to: 6 });
+    expect(await driver.query('SELECT id, name FROM habits')).toEqual([{ id: 'h1', name: 'Run' }]);
+    for (const t of ['accounts', 'money_categories', 'recurring_items', 'transactions'])
+      expect(
+        await driver.query(`SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name = ?`, [t]),
+      ).toEqual([{ n: 1 }]);
+    const cats = await driver.query<{ id: string; kind: string; is_default: number }>(
+      'SELECT id, kind, is_default FROM money_categories ORDER BY sort_order',
+    );
+    expect(cats.map((c) => c.id)).toEqual(Object.values(DEFAULT_MONEY_CATEGORY_IDS));
+    expect(cats.map((c) => c.kind)).toEqual([...Array(11).fill('expense'), 'income', 'income']);
     expect(cats.every((c) => c.is_default === 1)).toBe(true);
   });
 

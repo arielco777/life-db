@@ -1,6 +1,12 @@
 import { useMutation } from '@tanstack/react-query';
 import { useId, useState } from 'react';
-import { buildHabitCsv, buildJournalFiles, buildJsonExport, type DateLimits } from './build';
+import {
+  buildHabitCsv,
+  buildJournalFiles,
+  buildJsonExport,
+  buildTransactionsCsv,
+  type DateLimits,
+} from './build';
 import { useRepositories } from '@/app/RepositoryProvider';
 import type { CsvLayout } from '@/domain/services/csvExport';
 import { journalFolderName } from '@/domain/services/markdownExport';
@@ -15,7 +21,8 @@ export const MIN_PASSWORD = 8;
 
 /**
  * Settings → Data → Export (task 16.7): everything as JSON, optionally password-protected
- * (EXP-1, EXP-8); habit history as CSV (EXP-2); the journal as Markdown files (EXP-3).
+ * (EXP-1, EXP-8); habit history as CSV (EXP-2); transactions as CSV (MNY-14); the journal as
+ * Markdown files (EXP-3).
  */
 export function ExportSection() {
   return (
@@ -27,6 +34,7 @@ export function ExportSection() {
       </p>
       <JsonExport />
       <CsvExport />
+      <TransactionsCsvExport />
       <MarkdownExport />
     </section>
   );
@@ -99,7 +107,7 @@ function JsonExport() {
     <section className="stack-sm" aria-labelledby={`${ids}-h`}>
       <h3 id={`${ids}-h`}>Everything (JSON)</h3>
       <p className="small muted">
-        Habits and their history, goals, journal, events, categories, tags and your preferences.
+        Habits and their history, goals, journal, events, money, categories, tags and your preferences.
       </p>
       <label className="row check-row">
         <input type="checkbox" checked={protect} onChange={(e) => setProtect(e.target.checked)} />
@@ -276,6 +284,53 @@ function CsvExport() {
         </button>
       </div>
       {run.data && <Saved what="Habit history saved to" path={run.data} />}
+    </section>
+  );
+}
+
+function TransactionsCsvExport() {
+  const ids = useId();
+  const platform = usePlatform();
+  const repos = useRepositories();
+  const toast = useToast();
+  const today = useToday();
+  const [dates, setDates] = useState<DateLimits>({});
+
+  const run = useMutation({
+    mutationFn: async (): Promise<string | null> => {
+      const chosen = await platform.pickSavePath({
+        title: 'Save transactions',
+        defaultName: `life-db-transactions-${today}.csv`,
+        filters: [{ name: 'CSV spreadsheet', extensions: ['csv'] }],
+      });
+      if (!chosen) return null;
+      const path = withExtension(chosen, 'csv');
+      const { text } = await buildTransactionsCsv(repos, dates);
+      await platform.writeExport(path, text);
+      return path;
+    },
+    onError: (e) => toast.error(e),
+  });
+
+  return (
+    <section className="stack-sm" aria-labelledby={`${ids}-h`}>
+      <h3 id={`${ids}-h`}>Transactions (CSV)</h3>
+      <p className="small muted">
+        One row per transaction, oldest first. Amounts are in dollars, negative for expenses.
+      </p>
+      <DateLimitsFields idPrefix={`${ids}-tx`} value={dates} onChange={setDates} />
+      <p className="small muted">{READABLE_WARNING}</p>
+      <div className="row">
+        <button
+          type="button"
+          className="secondary"
+          disabled={run.isPending || !validDates(dates)}
+          onClick={() => run.mutate()}
+        >
+          {run.isPending ? 'Exporting…' : 'Export transactions…'}
+        </button>
+      </div>
+      {run.data && <Saved what="Transactions saved to" path={run.data} />}
     </section>
   );
 }

@@ -2,6 +2,7 @@ import { useEffect, useId } from 'react';
 import { NavLink } from 'react-router-dom';
 import { SHOW_DEBUG } from './features';
 import { useDutiesLeft } from '@/features/duties/hooks';
+import { useMoneyDue } from '@/features/money/hooks';
 import { lockNow, useLockKind, useLocking } from '@/features/lock/AppLockSection';
 import { NavSearch } from '@/features/search/NavSearch';
 import { useSearchState } from '@/features/search/SearchProvider';
@@ -25,6 +26,7 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   },
   { label: 'Plan', items: [item('/habits', 'Habits', '✓'), item('/goals', 'Goals', '◎')] },
   { label: 'Write', items: [item('/journal', 'Journal', '✎'), item('/events', 'Events', '✦')] },
+  { label: 'Money', items: [item('/money', 'Money', '$')] },
   { label: 'Review', items: [item('/analytics', 'Analytics', '∿'), item('/timeline', 'Timeline', '⋮')] },
 ];
 /** App controls, pinned at the foot of the navigation (with Lock and, in development, Debug). */
@@ -47,6 +49,40 @@ export function DutiesBadge() {
     <span className="nav-badge">
       <span aria-hidden>{count}</span>
       <span className="sr-only">, {count === 1 ? '1 duty left' : `${count} duties left`}</span>
+    </span>
+  );
+}
+
+/** MNY-17: how many recurring items are due today or earlier, on *Money*. */
+export function MoneyBadge() {
+  const count = useMoneyDue();
+  if (count === 0) return null;
+  return (
+    <span className="nav-badge">
+      <span aria-hidden>{count}</span>
+      <span className="sr-only">, {dueText(count)}</span>
+    </span>
+  );
+}
+
+const dueText = (n: number) => (n === 1 ? '1 recurring item due' : `${n} recurring items due`);
+
+/**
+ * NAV-7: the menu button's badge, duties left plus recurring items due, labelled with both:
+ * "Menu, 3 duties left, 2 recurring items due".
+ */
+export function MenuBadge() {
+  const duties = useDutiesLeft().count;
+  const due = useMoneyDue();
+  if (duties + due === 0) return null;
+  const parts = [
+    duties > 0 && (duties === 1 ? '1 duty left' : `${duties} duties left`),
+    due > 0 && dueText(due),
+  ];
+  return (
+    <span className="nav-badge">
+      <span aria-hidden>{duties + due}</span>
+      <span className="sr-only">, {parts.filter(Boolean).join(', ')}</span>
     </span>
   );
 }
@@ -103,6 +139,7 @@ function Link({ n, onNavigate }: { n: NavItem; onNavigate?: () => void }) {
       </span>
       <span className="nav-label">{n.label}</span>
       {n.to === '/duties' && <DutiesBadge />}
+      {n.to === '/money' && <MoneyBadge />}
     </NavLink>
   );
 }

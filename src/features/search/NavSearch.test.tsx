@@ -75,7 +75,7 @@ const optionTitles = (group: string) =>
     .map((o) => o.firstElementChild?.textContent ?? o.textContent);
 
 describe('grouped navigation (task 33.1, NAV-9, NAV-10)', () => {
-  it('groups the links under Days, Plan, Write and Review, Settings at the foot, no Search link', async () => {
+  it('groups the links under Days, Plan, Write, Money and Review, Settings at the foot, no Search link', async () => {
     windowWidth(false);
     await open();
     const nav = screen.getByRole('navigation', { name: 'Main' });
@@ -92,6 +92,7 @@ describe('grouped navigation (task 33.1, NAV-9, NAV-10)', () => {
       ['Days', 'Today', 'Month', 'Duties'],
       ['Plan', 'Habits', 'Goals'],
       ['Write', 'Journal', 'Events'],
+      ['Money', 'Money'],
       ['Review', 'Analytics', 'Timeline'],
     ]);
     expect(nav.querySelector('.nav-bottom')).toHaveTextContent('Settings');
@@ -109,7 +110,7 @@ describe('grouped navigation (task 33.1, NAV-9, NAV-10)', () => {
       within(nav)
         .getAllByRole('group')
         .map((g) => g.querySelector('.nav-group-title')!.textContent),
-    ).toEqual(['Days', 'Plan', 'Write', 'Review']);
+    ).toEqual(['Days', 'Plan', 'Write', 'Money', 'Review']);
     const review = within(nav).getAllByRole('group').at(-1)!;
     expect(
       within(review)

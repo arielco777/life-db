@@ -41,7 +41,7 @@ V1.2.6 ships as **app version 1.2.6** through the updater. It has no data migrat
 
 ## Phase 52 — V1.2.6 release
 
-- [ ] 52.1 Version 1.2.6 and `RELEASE_NOTES.md` in the dev PR; the merge to `main` releases it (`docs/RELEASING.md`). [DIST-2]
+- [x] 52.1 Version 1.2.6 and `RELEASE_NOTES.md` in the dev PR; the merge to `main` releases it (`docs/RELEASING.md`). [DIST-2] *(Published 2026-12-25 as v1.2.6 by the automatic release workflow on the merge of #142.)*
 
 **✅ Done when:** 1.2.6 is published.
 

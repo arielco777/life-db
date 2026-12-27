@@ -9,6 +9,7 @@ import {
   exportFileSchema,
   upgradeFormat1To2,
   upgradeFormat2To3,
+  upgradeFormat3To4,
   type ExportFile,
   type ExportRow,
   type ExportTable,
@@ -36,6 +37,10 @@ export const TABLE_LABELS: Record<ExportTable, { one: string; many: string }> = 
   journalEntries: { one: 'journal entry', many: 'journal entries' },
   lifeEvents: { one: 'life event', many: 'life events' },
   entityTags: { one: 'tag link', many: 'tag links' },
+  accounts: { one: 'account', many: 'accounts' },
+  moneyCategories: { one: 'spending category', many: 'spending categories' },
+  recurringItems: { one: 'recurring item', many: 'recurring items' },
+  transactions: { one: 'transaction', many: 'transactions' },
 };
 
 /** Table an `entityTags.entityType` points into. */
@@ -70,6 +75,16 @@ export const REFERENCES: {
   entityTags: [
     { column: 'tagId', to: 'tags', required: true },
     { column: 'entityId', to: 'byEntityType', required: true },
+  ],
+  recurringItems: [
+    { column: 'accountId', to: 'accounts', required: true },
+    { column: 'categoryId', to: 'moneyCategories', required: false },
+  ],
+  transactions: [
+    { column: 'accountId', to: 'accounts', required: true },
+    { column: 'toAccountId', to: 'accounts', required: false },
+    { column: 'categoryId', to: 'moneyCategories', required: false },
+    { column: 'recurringId', to: 'recurringItems', required: false },
   ],
 };
 
@@ -151,6 +166,7 @@ export function parseExport(text: string): ExportFile {
   // Older formats are upgraded in memory first (V1.6 design §5).
   if (format === 1) raw = upgradeFormat1To2(raw as Record<string, unknown>);
   if (format === 1 || format === 2) raw = upgradeFormat2To3(raw as Record<string, unknown>);
+  if (format === 1 || format === 2 || format === 3) raw = upgradeFormat3To4(raw as Record<string, unknown>);
 
   const parsed = exportFileSchema.safeParse(raw);
   if (!parsed.success) {
@@ -233,7 +249,9 @@ export interface ImportPlan {
   file: ExportFile;
   counts: Record<ExportTable, TableCounts>;
   /** Merge: the file's tags and categories combined with the app's of the same name. */
-  combined: { tags: number; categories: number };
+  combined: { tags: number; categories: number; moneyCategories: number };
+  /** Merge: the file's accounts renamed because the app has a different one of the same name. */
+  renamedAccounts: number;
   /** Deletions dropped because the record they deleted isn't anywhere (nothing to delete). */
   droppedDeletions: number;
 }

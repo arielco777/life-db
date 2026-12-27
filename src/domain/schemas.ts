@@ -121,6 +121,68 @@ export const dutyTitleSchema = z
 /** DUTY-1: at most this many duties in one weekday. */
 export const MAX_DUTIES_PER_DAY = 50;
 
+// ───────── Money (V1.3.0, design §2.2) ─────────
+
+const MAX_CENTS = 99_999_999_999;
+const AMOUNT_MESSAGE = 'Enter an amount between $0.01 and $999,999,999.99.';
+/** A positive amount in whole cents (MNY-6, NFR-39). */
+export const amountCents = z
+  .number()
+  .int(AMOUNT_MESSAGE)
+  .min(1, AMOUNT_MESSAGE)
+  .max(MAX_CENTS, AMOUNT_MESSAGE);
+const moneyNote = z.string().trim().max(1_000, 'Keep a note under 1,000 characters').optional();
+
+export const newAccountSchema = z.object({
+  name: z.string().trim().min(1, 'Name is required').max(80, 'Keep the name under 80 characters'),
+  kind: z.enum(['cash', 'checking', 'savings', 'credit_card']),
+  openingBalanceCents: z.number().int().min(-MAX_CENTS).max(MAX_CENTS),
+  openingDate: isoDate,
+  note: moneyNote,
+});
+
+export const newMoneyCategorySchema = z.object({
+  name: z.string().trim().min(1, 'Name is required').max(60, 'Keep the name under 60 characters'),
+  kind: z.enum(['expense', 'income']),
+});
+
+export const newRecurringItemSchema = z.object({
+  name: z.string().trim().min(1, 'Name is required').max(80, 'Keep the name under 80 characters'),
+  type: z.enum(['expense', 'income']),
+  amountCents,
+  accountId: uuid,
+  categoryId: uuid.optional(),
+  frequency: z.enum(['weekly', 'monthly', 'yearly']),
+  firstDate: isoDate,
+  nextDue: isoDate.optional(),
+  note: moneyNote,
+});
+
+export const newTransactionSchema = z
+  .object({
+    type: z.enum(['expense', 'income', 'transfer']),
+    amountCents,
+    date: isoDate,
+    accountId: uuid,
+    toAccountId: uuid.optional(),
+    categoryId: uuid.optional(),
+    recurringId: uuid.optional(),
+    description: z.string().trim().max(200, 'Keep the description under 200 characters').optional(),
+    note: moneyNote,
+  })
+  .refine((t) => (t.type === 'transfer') === (t.toAccountId !== undefined), {
+    message: 'A transfer needs a to account, and only a transfer has one',
+    path: ['toAccountId'],
+  })
+  .refine((t) => t.toAccountId === undefined || t.toAccountId !== t.accountId, {
+    message: 'Pick two different accounts',
+    path: ['toAccountId'],
+  })
+  .refine((t) => t.type !== 'transfer' || (t.categoryId === undefined && t.recurringId === undefined), {
+    message: 'Transfers have no category or recurring item',
+    path: ['categoryId'],
+  });
+
 /** Parses with a zod schema and converts failures into a DomainError('validation'). */
 export function parseOrThrow<S extends z.ZodType>(schema: S, input: unknown): z.output<S> {
   const r = schema.safeParse(input);

@@ -3,7 +3,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { ErrorBoundary } from './ErrorBoundary';
 import { SHOW_DEBUG } from './features';
 import { DRAWER_ID, NavDrawer } from './NavDrawer';
-import { DutiesBadge, NavContents, sectionName, useLockShortcut } from './Navigation';
+import { MenuBadge, NavContents, sectionName, useLockShortcut } from './Navigation';
 import { AnalyticsPage } from '@/features/analytics/AnalyticsPage';
 import { DebugPage } from '@/features/debug/DebugPage';
 import { DayRoute } from '@/features/day/DayPage';
@@ -12,6 +12,7 @@ import { EventRoutes } from '@/features/events/EventPages';
 import { GoalRoutes } from '@/features/goals/GoalPages';
 import { HabitRoutes } from '@/features/habits/HabitPages';
 import { JournalRoutes } from '@/features/journal/JournalPages';
+import { MoneyRoutes } from '@/features/money/MoneyPage';
 import { MonthRoute } from '@/features/month/MonthPage';
 import { FirstRunGate } from '@/features/onboarding/FirstRun';
 import { SearchProvider, useSearchState } from '@/features/search/SearchProvider';
@@ -90,7 +91,7 @@ function Shell() {
               >
                 <span aria-hidden>☰</span>
                 <span className="sr-only">Menu</span>
-                <DutiesBadge />
+                <MenuBadge />
               </button>
               <span className="topbar-title">{sectionName(pathname)}</span>
             </header>
@@ -112,6 +113,7 @@ function Shell() {
                 <Route path="/settings/*" element={<SettingsPage />} />
                 <Route path="/goals/*" element={<GoalRoutes />} />
                 <Route path="/events/*" element={<EventRoutes />} />
+                <Route path="/money/*" element={<MoneyRoutes />} />
                 <Route path="/analytics" element={<AnalyticsPage />} />
                 <Route path="/timeline" element={<TimelinePage />} />
                 <Route path="/search" element={<SearchRedirect />} />

@@ -1,5 +1,8 @@
 import type {
+  Account,
+  AccountKind,
   Category,
+  Cents,
   Duty,
   DutyCheck,
   Goal,
@@ -15,16 +18,23 @@ import type {
   JournalEntry,
   LifeEvent,
   Milestone,
+  MoneyCategory,
+  MoneyCategoryKind,
   Priority,
   ProgressMode,
   RatingScale,
   Settings,
   Tag,
   TaggableType,
+  Transaction,
+  TransactionType,
+  RecurringItem,
+  Frequency,
   UUID,
   Weekday,
 } from './types';
 import type { ImportMode, ImportPlan } from './importFile';
+import type { CategoryTotal, MonthTotal } from './services/money';
 import type { ExportFile } from './transfer';
 
 export interface DateRange {
@@ -402,6 +412,150 @@ export interface DutyRepository {
   setCheck(dutyId: UUID, date: ISODate, checked: boolean, today: ISODate): Promise<void>;
 }
 
+// ───────── Money (V1.3.0, design §2.3) ─────────
+
+/** `null` clears an optional field in a patch. */
+type Patch<T> = { [K in keyof T]?: T[K] | null };
+
+export interface NewAccount {
+  name: string;
+  kind: AccountKind;
+  /** Signed: a credit card's debt is negative (MNY-3). */
+  openingBalanceCents: Cents;
+  /** Defaults to the logical today. */
+  openingDate?: ISODate;
+  note?: string;
+}
+export type AccountPatch = Patch<NewAccount>;
+
+export interface AccountRepository {
+  /** Live accounts in user order; archived ones only when asked. */
+  list(opts?: { includeArchived?: boolean }): Promise<Account[]>;
+  get(id: UUID): Promise<Account | null>;
+  create(input: NewAccount): Promise<Account>;
+  update(id: UUID, patch: AccountPatch): Promise<Account>;
+  reorder(idsInOrder: UUID[]): Promise<void>;
+  archive(id: UUID): Promise<void>;
+  restore(id: UUID): Promise<void>;
+  /** Live transactions and recurring items (stopped included) that use the account. */
+  usage(id: UUID): Promise<number>;
+  /** Throws AccountInUseError when anything uses it (MNY-5). */
+  remove(id: UUID): Promise<void>;
+  /** MNY-4: every live account's balance (archived included), in one query. */
+  balances(): Promise<Map<UUID, Cents>>;
+}
+
+export interface NewMoneyCategory {
+  name: string;
+  kind: MoneyCategoryKind;
+}
+
+export interface MoneyCategoryRepository {
+  list(opts?: { includeArchived?: boolean }): Promise<MoneyCategory[]>;
+  create(input: NewMoneyCategory): Promise<MoneyCategory>;
+  /** Renames it; the kind never changes. */
+  rename(id: UUID, name: string): Promise<MoneyCategory>;
+  reorder(idsInOrder: UUID[]): Promise<void>;
+  archive(id: UUID): Promise<void>;
+  restore(id: UUID): Promise<void>;
+  /** Live transactions using it (MNY-10's question). */
+  usage(id: UUID): Promise<number>;
+  /** Deletes it and makes its transactions and recurring items uncategorized, in one transaction. */
+  remove(id: UUID): Promise<void>;
+}
+
+export interface NewRecurringItem {
+  name: string;
+  type: MoneyCategoryKind;
+  amountCents: Cents;
+  accountId: UUID;
+  categoryId?: UUID;
+  frequency: Frequency;
+  firstDate: ISODate;
+  /** An occurrence of the schedule; by default the first one on or after today (MNY-15). */
+  nextDue?: ISODate;
+  note?: string;
+}
+export type RecurringItemPatch = Patch<NewRecurringItem>;
+
+export interface RecurringItemRepository {
+  /** Live items in user order; stopped and deleted ones (for old links' names) only when asked. */
+  list(opts?: { includeStopped?: boolean; includeDeleted?: boolean }): Promise<RecurringItem[]>;
+  get(id: UUID): Promise<RecurringItem | null>;
+  create(input: NewRecurringItem): Promise<RecurringItem>;
+  /** A new frequency or first date moves `nextDue` to the first occurrence on or after today. */
+  update(id: UUID, patch: RecurringItemPatch): Promise<RecurringItem>;
+  reorder(idsInOrder: UUID[]): Promise<void>;
+  stop(id: UUID): Promise<void>;
+  /** Live again, due next on the first occurrence on or after `today`. */
+  resume(id: UUID, today: ISODate): Promise<void>;
+  /** Soft delete: transactions keep their link (MNY-16). */
+  remove(id: UUID): Promise<void>;
+  /** Live transactions linked to it. */
+  usage(id: UUID): Promise<number>;
+  /**
+   * MNY-17: records `occurrence` (which must still be `nextDue`): inserts the transaction,
+   * linked to the item, and moves the item to its next occurrence, in one transaction.
+   * Throws StaleOccurrenceError and writes nothing when it was recorded or skipped meanwhile.
+   */
+  record(id: UUID, occurrence: ISODate, input: NewTransaction): Promise<Transaction>;
+  /** MNY-17: skips `occurrence`, with the same guard as `record`. */
+  skip(id: UUID, occurrence: ISODate): Promise<void>;
+}
+
+export interface NewTransaction {
+  type: TransactionType;
+  amountCents: Cents;
+  date: ISODate;
+  accountId: UUID;
+  toAccountId?: UUID;
+  categoryId?: UUID;
+  recurringId?: UUID;
+  description?: string;
+  note?: string;
+}
+export type TransactionPatch = Patch<NewTransaction>;
+
+/** MNY-9's filters. `categoryId: 'none'` is Uncategorized. */
+export interface TransactionFilters {
+  month?: ISOMonth;
+  /** Inclusive date limits, for the CSV export (MNY-14). */
+  from?: ISODate;
+  to?: ISODate;
+  accountId?: UUID;
+  type?: TransactionType;
+  categoryId?: UUID | 'none';
+  spending?: 'recurring' | 'other';
+  text?: string;
+}
+
+export interface Page {
+  limit: number;
+  offset: number;
+}
+
+export interface TransactionRepository {
+  /** Newest first (date, then creation), with the total matching the filters. */
+  list(filters: TransactionFilters, page: Page): Promise<{ rows: Transaction[]; total: number }>;
+  get(id: UUID): Promise<Transaction | null>;
+  create(input: NewTransaction): Promise<Transaction>;
+  update(id: UUID, patch: TransactionPatch): Promise<Transaction>;
+  remove(id: UUID): Promise<void>;
+  /** MNY-11, MNY-18: per month from `from` to `to`, months with transactions only. Transfers excluded. */
+  monthTotals(from: ISOMonth, to: ISOMonth): Promise<MonthTotal[]>;
+  /** MNY-12: one month's totals per kind and category. */
+  categoryTotals(month: ISOMonth): Promise<CategoryTotal[]>;
+  /** MNY-12: one month's recurring expenses per recurring item, largest first. */
+  recurringTotals(month: ISOMonth): Promise<{ recurringId: UUID; cents: Cents }[]>;
+  /** An account's transactions with its balance after each, newest first. */
+  forAccount(
+    accountId: UUID,
+    page: Page,
+  ): Promise<{ rows: (Transaction & { balanceAfter: Cents })[]; total: number }>;
+  /** The oldest live transaction's date. */
+  firstDate(): Promise<ISODate | null>;
+}
+
 // ───────── Export & import (V1.5) ─────────
 
 export interface TransferRepository {
@@ -429,4 +583,8 @@ export interface Repositories {
   settings: SettingsRepository;
   transfer: TransferRepository;
   duties: DutyRepository;
+  accounts: AccountRepository;
+  moneyCategories: MoneyCategoryRepository;
+  recurringItems: RecurringItemRepository;
+  transactions: TransactionRepository;
 }

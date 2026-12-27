@@ -82,8 +82,8 @@ describe('Settings → Data → Import (task 17.7)', () => {
       .getAllByRole('listitem')
       .map((li) => li.textContent);
     expect(items).toEqual([
-      'Removes everything that was in Life DB: 8 categories and 1 habit.',
-      'Adds 8 categories, 2 habits, 1 habit entry and 1 journal entry from the export.',
+      'Removes everything that was in Life DB: 8 categories, 1 habit and 13 spending categories.',
+      'Adds 8 categories, 2 habits, 1 habit entry, 1 journal entry and 13 spending categories from the export.',
     ]);
     const go = within(dialog()).getByRole('button', { name: 'Replace everything' });
     expect(go).toHaveClass('danger');
@@ -127,7 +127,7 @@ describe('Settings → Data → Import (task 17.7)', () => {
   });
 
   it('explains files it can’t import, without opening the dialog (IMP-1, IMP-2)', async () => {
-    await open({ text: JSON.stringify({ app: 'life-db', format: 4 }) });
+    await open({ text: JSON.stringify({ app: 'life-db', format: 5 }) });
     expect(await screen.findByRole('alert')).toHaveTextContent('made by a newer version of Life DB');
     expect(screen.queryByRole('dialog')).toBeNull();
   });

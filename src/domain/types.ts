@@ -202,6 +202,87 @@ export interface DutyCheck {
   checkedOn: ISODate;
 }
 
+// ───────── Money (V1.3.0, design §2.2) ─────────
+
+/** An amount in whole cents, an integer; never a float of dollars (NFR-39). */
+export type Cents = number;
+export type AccountKind = 'cash' | 'checking' | 'savings' | 'credit_card';
+export const ACCOUNT_KINDS: readonly AccountKind[] = ['cash', 'checking', 'savings', 'credit_card'];
+export type TransactionType = 'expense' | 'income' | 'transfer';
+export type MoneyCategoryKind = 'expense' | 'income';
+export type Frequency = 'weekly' | 'monthly' | 'yearly';
+
+/** Somewhere money is kept or owed (MNY-3). A credit card's debt is a negative balance. */
+export interface Account {
+  id: UUID;
+  name: string;
+  kind: AccountKind;
+  openingBalanceCents: Cents;
+  /** The logical date the starting balance applies from. */
+  openingDate: ISODate;
+  note?: string;
+  sortOrder: number;
+  archivedAt?: Timestamp;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
+}
+
+/** What a transaction was for (MNY-10); separate from the life categories. */
+export interface MoneyCategory {
+  id: UUID;
+  name: string;
+  kind: MoneyCategoryKind;
+  sortOrder: number;
+  isDefault: boolean;
+  archivedAt?: Timestamp;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
+}
+
+/** An expense or income that repeats on a schedule (MNY-15). */
+export interface RecurringItem {
+  id: UUID;
+  name: string;
+  type: MoneyCategoryKind;
+  /** The usual amount. */
+  amountCents: Cents;
+  accountId: UUID;
+  categoryId?: UUID;
+  frequency: Frequency;
+  /** The anchor: occurrence 0. */
+  firstDate: ISODate;
+  /** The oldest occurrence not yet recorded or skipped (MNY-17). */
+  nextDue: ISODate;
+  note?: string;
+  /** Set while stopped (MNY-16). */
+  stoppedAt?: Timestamp;
+  sortOrder: number;
+  /** Set on deleted items, which are only listed to name old links (MNY-16). */
+  deletedAt?: Timestamp;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
+}
+
+/** One movement of money on a date (MNY-6). */
+export interface Transaction {
+  id: UUID;
+  type: TransactionType;
+  amountCents: Cents;
+  date: ISODate;
+  /** Expense and income: the account. Transfer: the account it leaves. */
+  accountId: UUID;
+  /** Transfers only: the account it goes to. */
+  toAccountId?: UUID;
+  /** Expenses and incomes only; none is Uncategorized. */
+  categoryId?: UUID;
+  /** Expenses and incomes only: the recurring item it belongs to (MNY-18). */
+  recurringId?: UUID;
+  description?: string;
+  note?: string;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
+}
+
 export interface Settings {
   'profile.display_name': string;
   week_start: 'mon' | 'sun';
