@@ -135,13 +135,14 @@ interface AiChatRepository {
 - **Timeouts:** answers and pulls use `ClientBuilder::read_timeout(120 s)` (per read, so a slow but steady stream is fine); route uses the overall `timeout(60 s)`; status uses 3 s.
 - Commands:
   - `ai_status() → { running: bool, version?: string, models: { name, sizeBytes }[] }`: `GET /api/version` and `GET /api/tags`, 3 s timeout. **Minimum Ollama version: 0.5.0**, the first with JSON-schema structured outputs (`format`). Older versions give the *too old* status (AI-2).
-  - `ai_pull(name, channel) / ai_cancel(requestId)`: `POST /api/pull` streaming; progress events `{ completed, total }` sent on a Tauri `Channel`.
+  - `ai_pull(name, channel, requestId) / ai_cancel(requestId)`: `POST /api/pull` streaming; progress events `{ completed, total }` sent on a Tauri `Channel`.
   - `ai_route(model, messages, schema) → string`: `POST /api/chat` with `stream: false`, `format: <JSON schema>`, `options: { temperature: 0 }`, 60 s timeout.
   - `ai_chat(model, messages, channel, requestId)`: `POST /api/chat` with `stream: true`, `options: { temperature: 0.3 }`. Tokens are sent on the channel. The request fails if nothing arrives for 120 s (AI-13). `ai_cancel(requestId)` aborts it.
 - **Errors** are their own serializable enum, not `life_db_core::Error`: `{ kind: 'unreachable' | 'timeout' | 'model_missing' | 'http' | 'cancelled', message }`. `model_missing` is Ollama's 404 "model … not found".
 - **Version:** `/api/version` is parsed as semver, accepting pre-release suffixes (`0.5.0-rc1` counts as 0.5.0).
 - **Tests:** a mock server on `std::net::TcpListener` bound to `127.0.0.1:0`. No new dev-dependency.
-- The capability file gets the new commands only. The webview's CSP is unchanged (NFR-51).
+- **Capabilities:** app commands are allowed by default (`build.rs` is a plain `tauri_build::build()` with no app manifest), so `ai_*` need no capability entries. *Open ollama.com* (AI-2) does need `https://ollama.com/*` in `opener:allow-open-url`, with a matching `BROWSER_LINKS` entry in `tests/network.test.ts`, added in phase 71. The webview's CSP is unchanged (NFR-51).
+- **File homes:** `RECOMMENDED_MODELS` (`src/features/ask/models.ts`) and `useAiStatus` (`src/features/ask/`) are built in phase 71. `AiStatus` and `AiService` live in `src/platform/PlatformService.ts`; `AiChatMessage` is in `src/domain/types.ts`.
 
 ### 3.2 Platform service
 
