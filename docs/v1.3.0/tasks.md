@@ -53,13 +53,13 @@ V1.3.0 ships as **app version 1.3.0** through the updater. It has a data migrati
 
 ## Phase 56 — Accounts and transactions UI
 
-- [ ] 56.1 Navigation: the Money group with *Money* (`$`) between Write and Review, in the sidebar and the drawer; `/money` and `/money/accounts/:id` routes. [MNY-2, NAV-9]
-- [ ] 56.2 Money hooks (TanStack Query, `['money']` keys) with ordered writes and saved-row updates through `queuedWrites.ts`. [MNY-8, SAVE-2..4]
-- [ ] 56.3 Account dialog and account page: add, edit, archive/restore, delete only when empty, running balance. [MNY-3, MNY-4, MNY-5]
-- [ ] 56.4 Transaction dialog: types, amount parsing, date limit, from/to, category by kind, recurring item picker, last type and account remembered, *Save and add another*, edit and delete. [MNY-6, MNY-7, MNY-8, MNY-19]
-- [ ] 56.5 Money page with tabs in the URL; Overview: accounts with balances, *owed*, total, archived folded, this month's income, expenses (recurring and other) and net, latest 10; empty state. [MNY-1, MNY-4, MNY-18]
-- [ ] 56.6 Transactions tab: month headings, signed amounts, *Recurring* markers, filters in the URL (spending included), debounced text, *Show more*, empty states. [MNY-9, MNY-18]
-- [ ] 56.7 Component tests and axe for the above. [NFR-40]
+- [x] 56.1 Navigation: the Money group with *Money* (`$`) between Write and Review, in the sidebar and the drawer; `/money` and `/money/accounts/:id` routes. [MNY-2, NAV-9]
+- [x] 56.2 Money hooks (TanStack Query, `['money']` keys) with ordered writes and saved-row updates through `queuedWrites.ts`. [MNY-8, SAVE-2..4]
+- [x] 56.3 Account dialog and account page: add, edit, archive/restore, delete only when empty, running balance. [MNY-3, MNY-4, MNY-5]
+- [x] 56.4 Transaction dialog: types, amount parsing, date limit, from/to, category by kind, recurring item picker, last type and account remembered, *Save and add another*, edit and delete. [MNY-6, MNY-7, MNY-8, MNY-19]
+- [x] 56.5 Money page with tabs in the URL; Overview: accounts with balances, *owed*, total, archived folded, this month's income, expenses (recurring and other) and net, latest 10; empty state. [MNY-1, MNY-4, MNY-18]
+- [x] 56.6 Transactions tab: month headings, signed amounts, *Recurring* markers, filters in the URL (spending included), debounced text, *Show more*, empty states. [MNY-9, MNY-18]
+- [x] 56.7 Component tests and axe for the above. [NFR-40]
 
 **✅ Done when:** in the running app you can add accounts, add expenses, incomes and transfers, see balances and the total change, filter the transaction list, and archive or delete accounts.
 
