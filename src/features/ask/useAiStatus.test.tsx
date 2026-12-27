@@ -53,7 +53,7 @@ describe('aiState (AI-2, design §3.3)', () => {
 });
 
 describe('search models (SEM-1)', () => {
-  const embed = { ...model('nomic-embed-text:latest'), kind: 'embedding' as const };
+  const embed = { ...model('mxbai-embed-large:latest'), kind: 'embedding' as const };
   const status = { ...running('0.5.0', 'qwen2.5:7b'), models: [model('qwen2.5:7b'), embed] };
 
   it('lists only models that can embed', () => {
@@ -70,13 +70,20 @@ describe('search models (SEM-1)', () => {
   });
 
   it('the recommended one is named as Ollama lists it, with its prefixes', () => {
-    expect(RECOMMENDED_EMBED_MODELS.map((m) => m.name)).toEqual(['nomic-embed-text:latest']);
-    expect(embedModelInfo('nomic-embed-text:latest')).toMatchObject({
-      documentPrefix: 'search_document: ',
-      queryPrefix: 'search_query: ',
-      threshold: 0.55,
+    expect(RECOMMENDED_EMBED_MODELS.map((m) => m.name)).toEqual(['mxbai-embed-large:latest']);
+    expect(embedModelInfo('mxbai-embed-large:latest')).toMatchObject({
+      documentPrefix: '',
+      // The space at the end belongs to it.
+      queryPrefix: 'Represent this sentence for searching relevant passages: ',
+      floor: 0.47,
+      margin: 0.07,
     });
-    expect(embedModelInfo('other:latest')).toEqual({ documentPrefix: '', queryPrefix: '', threshold: 0.55 });
+    expect(embedModelInfo('other:latest')).toEqual({
+      documentPrefix: '',
+      queryPrefix: '',
+      floor: 0.47,
+      margin: 0.07,
+    });
   });
 
   it.each([
