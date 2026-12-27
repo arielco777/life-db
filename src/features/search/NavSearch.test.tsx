@@ -93,7 +93,7 @@ describe('grouped navigation (task 33.1, NAV-9, NAV-10)', () => {
       ['Plan', 'Habits', 'Goals'],
       ['Write', 'Journal', 'Events'],
       ['Money', 'Money'],
-      ['Review', 'Analytics', 'Timeline'],
+      ['Review', 'Analytics', 'Timeline', 'Ask'],
     ]);
     expect(nav.querySelector('.nav-bottom')).toHaveTextContent('Settings');
     expect(within(nav).queryByRole('link', { name: /Search/ })).toBeNull();
@@ -116,7 +116,7 @@ describe('grouped navigation (task 33.1, NAV-9, NAV-10)', () => {
       within(review)
         .getAllByRole('link')
         .map((l) => l.querySelector('.nav-label')!.textContent),
-    ).toEqual(['Analytics', 'Timeline']);
+    ).toEqual(['Analytics', 'Timeline', 'Ask']);
   });
 });
 

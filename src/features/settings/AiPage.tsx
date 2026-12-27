@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { useSetSetting, useSettings } from './hooks';
+import { useAskRunner } from '@/app/AskRunnerProvider';
 import { useRepositories } from '@/app/RepositoryProvider';
 import type { Settings } from '@/domain/types';
 import { AiStatusNote } from '@/features/ask/AiStatusNote';
@@ -23,6 +24,7 @@ export function AiPage() {
   const ids = useId();
   const settings = useSettings();
   const set = useSetSetting();
+  const runner = useAskRunner();
   const enabled = settings['ai.enabled'];
 
   return (
@@ -37,7 +39,11 @@ export function AiPage() {
           <input
             type="checkbox"
             checked={enabled}
-            onChange={(e) => set.mutate({ key: 'ai.enabled', value: e.target.checked })}
+            onChange={(e) => {
+              // Off means off now, also for an answer being written (AI-18).
+              if (!e.target.checked) runner.stop();
+              set.mutate({ key: 'ai.enabled', value: e.target.checked });
+            }}
           />
           <span>Use the AI companion</span>
         </label>
@@ -117,8 +123,13 @@ function JournalAccess() {
   const ids = useId();
   const settings = useSettings();
   const set = useSetSetting();
+  const runner = useAskRunner();
   const [confirming, setConfirming] = useState(false);
-  const allow = (value: boolean) => set.mutate({ key: 'ai.journal_access', value });
+  const allow = (value: boolean) => {
+    // An answer being prepared read this setting when it started, so it has to stop (AI-14).
+    if (!value) runner.stop();
+    set.mutate({ key: 'ai.journal_access', value });
+  };
 
   return (
     <section className="card stack" aria-labelledby={`${ids}-title`}>

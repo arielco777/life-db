@@ -28,7 +28,14 @@ export const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   { label: 'Plan', items: [item('/habits', 'Habits', '✓'), item('/goals', 'Goals', '◎')] },
   { label: 'Write', items: [item('/journal', 'Journal', '✎'), item('/events', 'Events', '✦')] },
   { label: 'Money', items: [item('/money', 'Money', '$')] },
-  { label: 'Review', items: [item('/analytics', 'Analytics', '∿'), item('/timeline', 'Timeline', '⋮')] },
+  {
+    label: 'Review',
+    items: [
+      item('/analytics', 'Analytics', '∿'),
+      item('/timeline', 'Timeline', '⋮'),
+      item('/ask', 'Ask', '?'),
+    ],
+  },
 ];
 /** App controls, pinned at the foot of the navigation (with Lock and, in development, Debug). */
 const SETTINGS = item('/settings', 'Settings', '⚙');
