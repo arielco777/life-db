@@ -336,7 +336,7 @@ Ask                                                                  [ + New cha
 ```text
 AI companion
 [x] Use the AI companion
-Status   ● Ready: Ollama 0.6.2 with qwen2.5:3b                      [ Check again ]
+Status   ● Ollama is running with qwen2.5:3b.                       [ Check again ]
 Model    [ qwen2.5:3b  (1.9 GB) ▾ ]                    [ Download a model ]
 Journal  [ ] Let the companion read my journal
              Entries marked "Keep from companion" are never read.
@@ -344,12 +344,16 @@ Chats    Delete chats older than [ Never ▾ ]           [ Delete all chats ]
 Everything runs on this computer. Life DB talks only to Ollama at 127.0.0.1:11434.
 ```
 
-- *Download a model* opens a dialog with `RECOMMENDED_MODELS`, progress and *Cancel* (AI-3).
+- *Download a model* opens a dialog with `RECOMMENDED_MODELS`, progress and *Cancel* (AI-3). While a model downloads, Escape doesn't close the dialog: only *Cancel* stops it, and leaving the page stops it too.
+- A downloaded model becomes the chosen one whenever no usable model is chosen: on the first download, and also when the chosen model was removed from Ollama.
+- **While the companion is off**, the tab hides the status and model controls, because Ollama isn't contacted then (AI-18). Journal access and chat cleanup stay visible.
+- The Ready status uses AI-2's wording, without the Ollama version.
 - The tab is added to Settings' `TABS` after Security.
+- **Settings → About** shows the DIST-5 statement word for word, above the existing privacy points, plus one point about the companion and the journal.
 
 ### 5.3 Journal editor
 
-- A **Keep from companion** checkbox (a `check-row`) under the category picker. It calls `setKeepFromAi` at once, outside the draft autosave (JRN-4), so ticking it clears saved excerpts straight away. For a new entry not yet saved, it's applied right after the first save. Its hint: "The AI companion never reads this entry."
+- A **Keep from companion** checkbox (a `check-row`) under the category picker. It calls `setKeepFromAi` at once, outside the draft autosave (JRN-4), so ticking it clears saved excerpts straight away. For a new entry not yet saved, it's applied right after the first save. It's saved before any pending text, so excerpts are cleared even if saving the text then fails. Its hint: "The AI companion never reads this entry."
 - The journal list shows a small *Private* label on these entries.
 
 ## 6. Testing
