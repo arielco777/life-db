@@ -78,16 +78,16 @@ Turning the companion off hides nothing else: chats stay until deleted, and the 
 **AI-2 Status.** The AI tab and the Ask page SHALL show one status, checked when they open and with **Check again**:
 - **Ready:** "Ollama is running with *qwen2.5:7b*.";
 - **No Ollama:** *"Ollama isn't running on this computer. Install it from ollama.com, start it, then check again."* with **Open ollama.com**;
-- **No model:** *"Ollama is running but has no models yet."* with the model download (AI-3);
+- **No model:** *"Ollama is running but has no chat models yet."* with the model download (AI-3). Models that can't chat (such as search models) don't count;
 - **Model missing:** the chosen model was removed from Ollama: *"qwen2.5:7b isn't in Ollama any more. Choose another model."*
 - **Ollama too old:** a version without structured answers (design §3.1): *"Your Ollama is too old for Life DB. Update it from ollama.com."*
 
-**AI-3 Models.** The Model list SHALL show the models Ollama has, with their size. When Ollama has none, or from **Download a model**, the tab SHALL offer the recommended models (design §3.4) with their download size and a short note ("good on most laptops", "better answers, needs 16 GB of memory"), and download the chosen one through Ollama with progress and **Cancel**. The first model downloaded becomes the chosen one.
+**AI-3 Models.** The Model list SHALL show the models Ollama has, with their size. When Ollama has none, or from **Download a model**, the tab SHALL offer the recommended models (design §3.4) with their download size and a short note ("best answers, needs 16 GB of memory", "lighter and faster, makes more mistakes"), and download the chosen one through Ollama with progress and **Cancel**. The first model downloaded becomes the chosen one. The Model list and the automatic choice use **chat models only**: a model's kind comes from the `capabilities` Ollama reports, or else its name and family, and models that can neither chat nor embed are left out. A recommended model that needs a newer Ollama than the one installed is checked before downloading: *"Your Ollama is too old for ministral-3:8b. Update it from ollama.com."* **Cloud models** (names ending in `:cloud` or `-cloud`, such as `gemma4:cloud`) are left out of the list, as is any model Ollama marks with a `remote_host`, whatever its name. Life DB refuses to download or use a model by these names (NFR-51).
 
 **AI-4 First use.** The first time the user opens Ask with the companion ready, Ask SHALL show once, above the chat:
 > *"Answers are written by a model running on your computer, from numbers Life DB works out. Nothing leaves this computer. The companion can't read your journal right now. You can let it in Settings → AI, and keep single entries private."*
 
-with **OK** and **Open settings**. It isn't shown again after either button.
+with **OK** and **Open settings**. It isn't shown again after either button. If journal access is already on when it shows, its last two sentences read instead: *"The companion can read your journal, except the entries you keep from it. You can change that in Settings → AI."*
 
 ### 4.2 The Ask page
 
@@ -97,7 +97,7 @@ with **OK** and **Open settings**. It isn't shown again after either button.
 
 **AI-7 Follow-ups.** Questions in the same chat SHALL be understood in context: "What about last year?" after a sleep question asks about sleep last year. The last 3 questions and answers of the chat are used for this.
 
-**AI-8 Chats.** Each chat SHALL be saved as it goes. Its title is its first question, cut to 60 characters, and can be renamed. A chat can be deleted (after confirming); a deleted chat's questions, answers and title are blanked, not just hidden. With *Delete chats older than* set, chats whose last message is older are deleted when the app starts. Chats are kept in the encrypted database like everything else.
+**AI-8 Chats.** Each chat SHALL be saved as it goes. Its title is its first question, cut to 60 characters, and can be renamed. A chat can be deleted (after confirming), except while its answer is being written; a deleted chat's questions, answers and title are blanked, not just hidden. With *Delete chats older than* set, chats whose last message is older are deleted when the app starts. Chats are kept in the encrypted database like everything else.
 
 ### 4.3 How a question is answered
 
@@ -122,12 +122,15 @@ A question that fits none of them gets: *"I can't answer that from your data yet
 **AI-12 Answers cite their facts.** The answer SHALL be written from the facts and excerpts only, with citations such as [1] after the sentences that use them. In the answer:
 - each citation is a link to its fact's page or its journal entry;
 - under the answer, **Based on** lists every fact and excerpt that was given, folded, so the user can check the numbers;
-- citations to facts that weren't given are removed.
+- citations to facts that weren't given are removed;
+- **no invented numbers:** examples in the prompts SHALL NOT contain anything that could pass for the user's data. They use clearly made-up subjects and values. When an answer contains a number that isn't in any of its sources, the answer shows a small note under it (it can't catch a real number used wrongly, such as the right figure given for the wrong dates): *"Some numbers here aren't in the sources. Check them in Based on."* (design §4.6). Decided by the spec agent while the user was away, after live tests showed models repeating a prompt example's sleep figures as the user's data.
 
 **AI-13 When it goes wrong.** Each of these SHALL show a message in the chat, keep the question, and offer **Try again**:
 - Ollama stopped or can't be reached: *"Couldn't reach Ollama. Is it still running?"*;
 - the model couldn't turn the question into a question type after 2 tries: *"I didn't understand that question. Try asking it another way."*;
 - the model is too slow: nothing for 120 s: *"The model is taking too long. A smaller model may be faster."*
+
+*Try again* also shows on notices and stopped answers. It's offered only on the chat's last message.
 
 ### 4.4 Journal access
 
@@ -136,11 +139,11 @@ A question that fits none of them gets: *"I can't answer that from your data yet
 - Journal questions (AI-10) answer: *"I can't read your journal right now. You can let me in Settings → AI."* with **Open settings**;
 - other questions are answered from numbers, events and goals only.
 
-Turning it on asks first: *"Let the companion read your journal? It runs on this computer, and nothing leaves it. Entries marked Keep from companion are never read."*
+Turning it on asks first: *"Let the companion read your journal? It runs on this computer, and nothing leaves it. Entries marked Keep from companion are never read."* Turning it off while an answer is being written stops that answer.
 
 **AI-15 Keep from companion.** Each journal entry SHALL have a **Keep from companion** checkbox in the editor (off by default). An entry with it checked is never sent to the model, whatever the setting, and isn't counted or mentioned in answers. The journal list marks these entries with a small *Private* label.
 
-**AI-16 Excerpts.** With journal access on, Life DB SHALL pick journal excerpts for a question by its period and its words (journal search, SRCH), newest first, at most 5. Each is cut to about 400 characters around the matching words, and given with its date and title. Entries kept from the companion are left out before anything else.
+**AI-16 Excerpts.** With journal access on, Life DB SHALL pick journal excerpts for a question by its period and its words (journal search, SRCH), newest first, at most 5. Each is cut to about 400 characters around the matching words, and given with its date and title. Entries kept from the companion are left out before anything else. Excerpts are saved only as their own rows (design §2.1), never inside a message's facts, so clearing them really removes them.
 
 When an entry is deleted, or marked *Keep from companion* later, its excerpts are cleared from saved chats: *Based on* shows "A journal entry that's no longer available". The answers' text is left as it was.
 
@@ -148,7 +151,7 @@ When an entry is deleted, or marked *Keep from companion* later, its excerpts ar
 
 **AI-17 Export.** The JSON export (EXP-1) SHALL include chats and their messages (deleted ones as tombstones), the facts and excerpts each answer was based on, and each journal entry's *Keep from companion*. This is export **format 7**. AI settings, such as the chosen model, are settings and export like other settings.
 
-**AI-18 Privacy.** Life DB SHALL send requests only to Ollama on this computer (`127.0.0.1`, port 11434) in V1.4.0, only while the companion is on, and only when the user opens the AI tab, opens Ask, asks a question or downloads a model. The privacy statement says so (DIST-5, §5).
+**AI-18 Privacy.** Life DB SHALL send requests only to Ollama on this computer (`127.0.0.1`, port 11434) in V1.4.0, only while the companion is on, and only when the user opens the AI tab, opens Ask, asks a question or downloads a model. Turning the companion off stops an answer that's being written. The privacy statement says so (DIST-5, §5).
 
 ## 5. Changes to earlier requirements
 
@@ -172,7 +175,7 @@ Decided while writing, open to review:
 All earlier NFRs still apply.
 
 - **NFR-50 Facts are fast.** Routing aside, Life DB SHALL compute a question's facts in under **500 ms** on the NFR-1 dataset with Money (NFR-38). The time to the first word of an answer depends on the user's computer and isn't a requirement; the progress steps (AI-6) show where it is.
-- **NFR-51 Local only.** Model requests SHALL be made from Rust, never the webview, to the loopback address only. Any other host is refused in Rust. The webview's CSP stays local-only, and `tests/network.test.ts` checks both.
+- **NFR-51 Local only.** Model requests SHALL be made from Rust, never the webview, to the loopback address only. Any other host is refused in Rust. The webview's CSP stays local-only, and `tests/network.test.ts` checks both. Newer Ollama versions offer **cloud models** that forward prompts to ollama.com even though the request goes to `127.0.0.1`. Life DB SHALL leave them out of the model list and refuse to download or use them, so "local only" holds whatever the model.
 - **NFR-52 Journal privacy is enforced in one place.** Journal text SHALL reach the model only through one function, which applies journal access and *Keep from companion*. Tests prove that with access off, or with an entry kept from the companion, its text never appears in any request.
 - **NFR-53 Testable without a model.** Routing, name matching, facts, prompts and citations SHALL be tested with a fake model in the platform service. A real Ollama is only needed for the manual check before release.
-- **NFR-54 Accessible Ask.** The chat is a log (`role="log"`) whose new answers are announced politely. Progress steps are announced. Citations are links with text names ("source 1: Sleep, last 30 days"). The page passes axe.
+- **NFR-54 Accessible Ask.** The chat is a log (`role="log"`) whose new answers are announced politely; the answer being written is marked busy (`aria-busy`), so it's announced once, when it's finished. Progress steps are announced. Citations are links with text names ("source 1: Sleep, last 30 days"). The page passes axe.
