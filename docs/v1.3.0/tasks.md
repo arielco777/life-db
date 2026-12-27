@@ -22,11 +22,11 @@ V1.3.0 ships as **app version 1.3.0** through the updater. It has a data migrati
 
 ## Phase 53 — Money data
 
-- [ ] 53.1 `0006_money.sql`: `accounts`, `money_categories`, `recurring_items`, `transactions` with their CHECKs and indexes; the 13 default spending categories with `DEFAULT_MONEY_CATEGORY_IDS`. Migration test 5 → 6. [MNY-3, MNY-6, MNY-10, MNY-15, DIST-3]
-- [ ] 53.2 Types and zod schemas: `Cents`, `Account`, `MoneyCategory`, `RecurringItem`, `Transaction`, inputs (amount range, date not after today, transfer rules, category and recurring item kind match type, name and note lengths). Unit tests. [MNY-3, MNY-6, MNY-10, MNY-15, NFR-39]
-- [ ] 53.3 `AccountRepository` and `MoneyCategoryRepository`: CRUD, reorder, archive/restore, unique names, `remove` refused for an account used by transactions or recurring items, category delete clearing its transactions, `usage`. Repository tests. [MNY-3, MNY-5, MNY-10]
-- [ ] 53.4 `TransactionRepository`: CRUD, `list` with filters (spending included) and paging, `balances`, `monthTotals` with recurring and other, `categoryTotals`, `recurringTotals`, `forAccount` with running balance, `firstDate`. Repository tests. [MNY-4, MNY-6, MNY-8, MNY-9, MNY-11, MNY-12, MNY-18, NFR-38]
-- [ ] 53.5 `RecurringItemRepository`: CRUD, stop/resume, soft delete keeping links, `usage`, guarded `record` (insert and advance in one transaction) and `skip`, `StaleOccurrenceError`. Repository tests. [MNY-15..17]
+- [x] 53.1 `0006_money.sql`: `accounts`, `money_categories`, `recurring_items`, `transactions` with their CHECKs and indexes; the 13 default spending categories with `DEFAULT_MONEY_CATEGORY_IDS`. Migration test 5 → 6. [MNY-3, MNY-6, MNY-10, MNY-15, DIST-3]
+- [x] 53.2 Types and zod schemas: `Cents`, `Account`, `MoneyCategory`, `RecurringItem`, `Transaction`, inputs (amount range, date not after today, transfer rules, category and recurring item kind match type, name and note lengths). Unit tests. [MNY-3, MNY-6, MNY-10, MNY-15, NFR-39]
+- [x] 53.3 `AccountRepository` and `MoneyCategoryRepository`: CRUD, reorder, archive/restore, unique names, `remove` refused for an account used by transactions or recurring items, category delete clearing its transactions, `usage`. Repository tests. [MNY-3, MNY-5, MNY-10]
+- [x] 53.4 `TransactionRepository`: CRUD, `list` with filters (spending included) and paging, `balances`, `monthTotals` with recurring and other, `categoryTotals`, `recurringTotals`, `forAccount` with running balance, `firstDate`. Repository tests. [MNY-4, MNY-6, MNY-8, MNY-9, MNY-11, MNY-12, MNY-18, NFR-38]
+- [x] 53.5 `RecurringItemRepository`: CRUD, stop/resume, soft delete keeping links, `usage`, guarded `record` (insert and advance in one transaction) and `skip`, `StaleOccurrenceError`. Repository tests. [MNY-15..17]
 
 **✅ Done when:** a test database at schema 6 holds accounts, categories, recurring items and transactions, and the repositories return balances and totals from SQL.
 
@@ -35,7 +35,7 @@ V1.3.0 ships as **app version 1.3.0** through the updater. It has a data migrati
 ## Phase 54 — Money rules
 
 - [x] 54.1 `money.ts`: `parseAmount`, `formatAmount`, `formatPlainAmount`, `signedCents`, `balanceOf`, `monthNet`, `withShares`. Unit tests, including exact sums and the limits. [MNY-4, MNY-6, MNY-12, NFR-39, NFR-41]
-- [ ] 54.2 `balances()` checked against `balanceOf` on random data (opening dates, transfers, credit cards). [MNY-4, NFR-39]
+- [x] 54.2 `balances()` checked against `balanceOf` on random data (opening dates, transfers, credit cards). [MNY-4, NFR-39]
 - [x] 54.3 `recurring.ts`: occurrences from the anchor (31st, Feb 29, weekly), `nextOnOrAfter`, `after`, `dueOccurrences` with the 99 cap, `dueList`, `monthlyEquivalent`, `scheduleText`. Unit tests. [MNY-15..17, NFR-41]
 
 **✅ Done when:** every rule in design §3 and §3.1 has a passing unit test, and the SQL balances match the reference rule.
@@ -44,7 +44,7 @@ V1.3.0 ships as **app version 1.3.0** through the updater. It has a data migrati
 
 ## Phase 55 — Export and import
 
-- [ ] 55.1 Export format 4: `accounts`, `moneyCategories`, `recurringItems`, `transactions` in `EXPORT_TABLES`; tombstones keep refs only; `upgradeFormat3To4`; import preview counts. Round-trip, upgrade and merge tests. [MNY-13, EXP-1, IMP-2]
+- [x] 55.1 Export format 4: `accounts`, `moneyCategories`, `recurringItems`, `transactions` in `EXPORT_TABLES`; tombstones keep refs only; `upgradeFormat3To4`; import preview counts. Round-trip, upgrade and merge tests. [MNY-13, EXP-1, IMP-2]
 - [ ] 55.2 `transactionsCsv` (with the `recurring` column) and the *Transactions (CSV)* export option with a date range and the unencrypted warning. Unit and component tests. [MNY-14]
 
 **✅ Done when:** exporting and importing into an empty app brings Money back unchanged, a format 3 file still imports, and the CSV opens in a spreadsheet with the right signs.
