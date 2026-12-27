@@ -757,7 +757,8 @@ Money: accounts and transactions
 │
 ├── Accounts (cash, checking, savings, credit card) and their balances
 ├── Transactions entered by hand: expenses, incomes, transfers; one currency ($)
-└── Income / Expenses: months and spending categories (docs/v1.3.0)
+├── Recurring items (rent, bills, subscriptions): due list, record or skip
+└── Income / Expenses: months, spending categories, recurring vs other spending (docs/v1.3.0)
         │
         ▼
 Planned (1.3.1)
