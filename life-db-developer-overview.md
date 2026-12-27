@@ -761,7 +761,7 @@ Money: accounts and transactions
 └── Income / Expenses: months, spending categories, recurring vs other spending (docs/v1.3.0)
         │
         ▼
-V1.3.1
+V1.3.1 · released 1.3.1 (2026-12-27)
 Money: budgets
 │
 ├── Monthly budgets per expense category and a total, from a month on
@@ -769,7 +769,7 @@ Money: budgets
 └── Near / over warnings, toast and badge (docs/v1.3.1)
         │
         ▼
-V1.3.2
+V1.3.2 · released 1.3.2 (2026-12-27)
 Money: savings, debt, net worth
 │
 ├── Savings goals: Life DB goals that follow account balances, with pace
