@@ -135,12 +135,16 @@ export function createJournalChunkRepository(ctx: RepoContext): JournalChunkRepo
           ],
         });
       }
+      // `indexed_at` holds the entry's `updated_at` as it was indexed, not the time now: an entry
+      // is current when the two are equal. Comparing with the clock would leave an entry whose
+      // `updated_at` is ahead of it (a clock change, an import from another computer) pending
+      // forever, indexed again in every batch.
       stmts.push({
         sql: `INSERT INTO journal_index_state (entry_id, model, model_digest, indexed_at)
               SELECT ?, ?, ?, ? WHERE ${unchanged}
               ON CONFLICT(entry_id, model) DO UPDATE SET
                 model_digest = excluded.model_digest, indexed_at = excluded.indexed_at`,
-        params: [entryId, model, digest, now, ...guard],
+        params: [entryId, model, digest, entryUpdatedAt, ...guard],
       });
       await db.transaction(stmts);
     },
@@ -169,7 +173,7 @@ export function createJournalChunkRepository(ctx: RepoContext): JournalChunkRepo
       const rows = await db.query<{ id: string }>(
         `SELECT j.id FROM journal_entries j
            LEFT JOIN journal_index_state s ON s.entry_id = j.id AND s.model = ?
-          WHERE ${INDEXABLE} AND (s.entry_id IS NULL OR j.updated_at > s.indexed_at)
+          WHERE ${INDEXABLE} AND (s.entry_id IS NULL OR j.updated_at <> s.indexed_at)
           ORDER BY j.updated_at, j.id
           LIMIT ?`,
         [model, limit],
@@ -179,7 +183,7 @@ export function createJournalChunkRepository(ctx: RepoContext): JournalChunkRepo
     async count(model) {
       const [row] = await db.query<{ total: number; ready: number }>(
         `SELECT count(*) AS total,
-                count(CASE WHEN s.entry_id IS NOT NULL AND j.updated_at <= s.indexed_at THEN 1 END) AS ready
+                count(CASE WHEN s.indexed_at = j.updated_at THEN 1 END) AS ready
            FROM journal_entries j
            LEFT JOIN journal_index_state s ON s.entry_id = j.id AND s.model = ?
           WHERE ${INDEXABLE}`,
