@@ -49,7 +49,7 @@ Two tracks, as in V1.4.0:
 ## Phase 78 — Search, Ask and Settings
 
 - [ ] 78.1 Search: *Similar in meaning* (threshold, dedupe, filters, stop waiting at 2 s without cancelling, "still learning"). Component tests. [SEM-5, SEM-6, SRCH-2]
-- [ ] 78.2 Ask: meaning excerpts for journal questions with words only, 2 s cap, merged after word matches, ties newest first. Tests. [SEM-7, AI-16]
+- [x] 78.2 Ask: meaning excerpts for journal questions with words only, 2 s cap, merged after word matches, ties newest first. Tests. [SEM-7, AI-16]
 - [x] 78.3 Settings → AI: search model, download, progress, *Clear search index*, journal access hint. Component tests and axe. [SEM-1, SEM-3, SEM-4, AI-1, AI-14]
 - [x] 78.5 `periodSummary` and the runner putting it first for period questions; the prompt says the line is shown. Tests. [AI-19]
 - [ ] 78.4 Perf: typing and page opens during indexing, with a fake embed that has a delay (NFR-56). Report the threshold tuned with prefixes on. [NFR-55, NFR-56]
