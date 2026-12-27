@@ -50,7 +50,7 @@ export function RecurringDialog({ item, onClose }: { item?: RecurringItem; onClo
   const usage = useRecurringUsage(item?.id ?? '').data;
   const live = accounts.filter((a) => !a.archivedAt || a.id === item?.accountId);
   const [name, setName] = useState(item?.name ?? '');
-  const [type, setType] = useState<MoneyCategoryKind>(item?.type ?? 'expense');
+  const [type, setType] = useState<MoneyCategoryKind>(item?.type === 'income' ? 'income' : 'expense');
   const [amount, setAmount] = useState(item ? formatPlainAmount(item.amountCents) : '');
   const [accountId, setAccountId] = useState(item?.accountId ?? (live.length === 1 ? live[0]!.id : ''));
   const [categoryId, setCategoryId] = useState(item?.categoryId ?? '');

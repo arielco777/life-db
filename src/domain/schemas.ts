@@ -70,7 +70,7 @@ const goalFields = {
   categoryId: uuid.optional(),
   priority: z.enum(['low', 'medium', 'high']).optional(),
   status: z.enum(['not_started', 'active', 'paused', 'completed', 'abandoned']).optional(),
-  progressMode: z.enum(['milestones', 'manual', 'numeric']).optional(),
+  progressMode: z.enum(['milestones', 'manual', 'numeric', 'account']).optional(),
   progressManual: z.number().finite().min(0).max(100).optional(),
   progressCurrent: z.number().finite().nonnegative().optional(),
   progressTarget: z.number().finite().positive('Target must be greater than 0').optional(),
@@ -80,6 +80,7 @@ const goalFields = {
   tagIds: z.array(uuid).optional(),
   habitIds: z.array(uuid).optional(),
   months: z.array(isoMonth).optional(),
+  accountIds: z.array(uuid).optional(),
 };
 
 export const newGoalSchema = z
@@ -91,6 +92,14 @@ export const newGoalSchema = z
   .refine((g) => g.progressMode !== 'numeric' || g.progressTarget !== undefined, {
     message: 'A numeric goal needs a target',
     path: ['progressTarget'],
+  })
+  .refine((g) => g.progressMode !== 'account' || g.progressTarget !== undefined, {
+    message: 'A savings goal needs a target amount',
+    path: ['progressTarget'],
+  })
+  .refine((g) => g.progressMode !== 'account' || (g.accountIds?.length ?? 0) > 0, {
+    message: 'Pick at least one account',
+    path: ['accountIds'],
   });
 
 export const newMilestoneSchema = z.object({
@@ -133,30 +142,59 @@ export const amountCents = z
   .max(MAX_CENTS, AMOUNT_MESSAGE);
 const moneyNote = z.string().trim().max(1_000, 'Keep a note under 1,000 characters').optional();
 
-export const newAccountSchema = z.object({
-  name: z.string().trim().min(1, 'Name is required').max(80, 'Keep the name under 80 characters'),
-  kind: z.enum(['cash', 'checking', 'savings', 'credit_card']),
-  openingBalanceCents: z.number().int().min(-MAX_CENTS).max(MAX_CENTS),
-  openingDate: isoDate,
-  note: moneyNote,
-});
+export const newAccountSchema = z
+  .object({
+    name: z.string().trim().min(1, 'Name is required').max(80, 'Keep the name under 80 characters'),
+    kind: z.enum(['cash', 'checking', 'savings', 'credit_card', 'loan', 'mortgage']),
+    openingBalanceCents: z.number().int().min(-MAX_CENTS).max(MAX_CENTS),
+    openingDate: isoDate,
+    note: moneyNote,
+    /** DEBT-2: 0 to 99.99%, in basis points. */
+    aprBps: z
+      .number()
+      .int()
+      .min(0, 'Enter an APR from 0 to 99.99%')
+      .max(9999, 'Enter an APR from 0 to 99.99%')
+      .optional(),
+    monthlyPaymentCents: amountCents.optional(),
+  })
+  .refine(
+    (a) =>
+      ['credit_card', 'loan', 'mortgage'].includes(a.kind) ||
+      (a.aprBps === undefined && a.monthlyPaymentCents === undefined),
+    { message: 'Only debts have an APR or a monthly payment', path: ['aprBps'] },
+  );
 
 export const newMoneyCategorySchema = z.object({
   name: z.string().trim().min(1, 'Name is required').max(60, 'Keep the name under 60 characters'),
   kind: z.enum(['expense', 'income']),
 });
 
-export const newRecurringItemSchema = z.object({
-  name: z.string().trim().min(1, 'Name is required').max(80, 'Keep the name under 80 characters'),
-  type: z.enum(['expense', 'income']),
-  amountCents,
-  accountId: uuid,
-  categoryId: uuid.optional(),
-  frequency: z.enum(['weekly', 'monthly', 'yearly']),
-  firstDate: isoDate,
-  nextDue: isoDate.optional(),
-  note: moneyNote,
-});
+export const newRecurringItemSchema = z
+  .object({
+    name: z.string().trim().min(1, 'Name is required').max(80, 'Keep the name under 80 characters'),
+    type: z.enum(['expense', 'income', 'transfer']),
+    amountCents,
+    accountId: uuid,
+    toAccountId: uuid.optional(),
+    categoryId: uuid.optional(),
+    frequency: z.enum(['weekly', 'monthly', 'yearly']),
+    firstDate: isoDate,
+    nextDue: isoDate.optional(),
+    note: moneyNote,
+  })
+  .refine((r) => (r.type === 'transfer') === (r.toAccountId !== undefined), {
+    message: 'A transfer needs a to account, and only a transfer has one',
+    path: ['toAccountId'],
+  })
+  .refine((r) => r.toAccountId === undefined || r.toAccountId !== r.accountId, {
+    message: 'Pick two different accounts',
+    path: ['toAccountId'],
+  })
+  .refine((r) => r.type !== 'transfer' || r.categoryId === undefined, {
+    message: 'Transfers have no category',
+    path: ['categoryId'],
+  });
 
 export const newTransactionSchema = z
   .object({
@@ -178,8 +216,8 @@ export const newTransactionSchema = z
     message: 'Pick two different accounts',
     path: ['toAccountId'],
   })
-  .refine((t) => t.type !== 'transfer' || (t.categoryId === undefined && t.recurringId === undefined), {
-    message: 'Transfers have no category or recurring item',
+  .refine((t) => t.type !== 'transfer' || t.categoryId === undefined, {
+    message: 'Transfers have no category',
     path: ['categoryId'],
   });
 

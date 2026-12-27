@@ -5,14 +5,15 @@ import { newId } from '@/domain/ids';
 import type { NewRecurringItem, RecurringItemRepository } from '@/domain/repositories';
 import { newRecurringItemSchema, parseOrThrow } from '@/domain/schemas';
 import { after, isOccurrence, nextOnOrAfter } from '@/domain/services/recurring';
-import type { Frequency, ISODate, MoneyCategoryKind, RecurringItem } from '@/domain/types';
+import type { Frequency, ISODate, RecurringItem, TransactionType } from '@/domain/types';
 
 interface RecurringRow {
   id: string;
   name: string;
-  type: MoneyCategoryKind;
+  type: TransactionType;
   amount_cents: number;
   account_id: string;
+  to_account_id: string | null;
   category_id: string | null;
   frequency: Frequency;
   first_date: string;
@@ -31,6 +32,7 @@ const toItem = (r: RecurringRow): RecurringItem => ({
   type: r.type,
   amountCents: r.amount_cents,
   accountId: r.account_id,
+  toAccountId: u(r.to_account_id),
   categoryId: u(r.category_id),
   frequency: r.frequency,
   firstDate: r.first_date,
@@ -59,11 +61,17 @@ export function createRecurringItemRepository(ctx: RepoContext): RecurringItemRe
   /** The shape, an account that exists, a category of the item's type, and a valid next due date. */
   async function check(input: unknown, nextDue: (item: NewRecurringItem) => ISODate | Promise<ISODate>) {
     const r = parseOrThrow(newRecurringItemSchema, input);
-    const [account] = await db.query<{ id: string }>(
-      'SELECT id FROM accounts WHERE id = ? AND deleted_at IS NULL',
-      [r.accountId],
-    );
-    if (!account) throw new DomainError('validation', 'accountId: Account not found');
+    for (const [field, id] of [
+      ['accountId', r.accountId],
+      ['toAccountId', r.toAccountId],
+    ] as const) {
+      if (!id) continue;
+      const [account] = await db.query<{ id: string }>(
+        'SELECT id FROM accounts WHERE id = ? AND deleted_at IS NULL',
+        [id],
+      );
+      if (!account) throw new DomainError('validation', `${field}: Account not found`);
+    }
     if (r.categoryId) {
       const [c] = await db.query<{ kind: string }>(
         'SELECT kind FROM money_categories WHERE id = ? AND deleted_at IS NULL',
@@ -102,15 +110,16 @@ export function createRecurringItemRepository(ctx: RepoContext): RecurringItemRe
       const now = ctx.now();
       const id = newId();
       await db.execute(
-        `INSERT INTO recurring_items (id, name, type, amount_cents, account_id, category_id, frequency, first_date,
-           next_due, note, sort_order, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT coalesce(max(sort_order), 0) + 1 FROM recurring_items), ?, ?)`,
+        `INSERT INTO recurring_items (id, name, type, amount_cents, account_id, to_account_id, category_id, frequency,
+           first_date, next_due, note, sort_order, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT coalesce(max(sort_order), 0) + 1 FROM recurring_items), ?, ?)`,
         [
           id,
           r.name,
           r.type,
           r.amountCents,
           r.accountId,
+          n(r.toAccountId),
           n(r.categoryId),
           r.frequency,
           r.firstDate,
@@ -134,6 +143,7 @@ export function createRecurringItemRepository(ctx: RepoContext): RecurringItemRe
           type: merged.type,
           amountCents: merged.amountCents,
           accountId: merged.accountId,
+          toAccountId: merged.toAccountId,
           categoryId: merged.categoryId,
           frequency: merged.frequency,
           firstDate: merged.firstDate,
@@ -148,14 +158,15 @@ export function createRecurringItemRepository(ctx: RepoContext): RecurringItemRe
         },
       );
       await db.execute(
-        `UPDATE recurring_items SET name = ?, type = ?, amount_cents = ?, account_id = ?, category_id = ?,
-           frequency = ?, first_date = ?, next_due = ?, note = ?, updated_at = ?
+        `UPDATE recurring_items SET name = ?, type = ?, amount_cents = ?, account_id = ?, to_account_id = ?,
+           category_id = ?, frequency = ?, first_date = ?, next_due = ?, note = ?, updated_at = ?
          WHERE id = ?`,
         [
           r.name,
           r.type,
           r.amountCents,
           r.accountId,
+          n(r.toAccountId),
           n(r.categoryId),
           r.frequency,
           r.firstDate,

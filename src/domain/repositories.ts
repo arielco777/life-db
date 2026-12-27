@@ -216,6 +216,8 @@ export interface NewGoal {
   tagIds?: UUID[];
   habitIds?: UUID[];
   months?: ISOMonth[];
+  /** `account` mode (SAV-1): live asset accounts, at least one. */
+  accountIds?: UUID[];
 }
 
 /** `null` clears an optional field. */
@@ -270,9 +272,14 @@ export interface GoalRepository {
   /**
    * GOAL-8: live progress points of one goal and mode, oldest first. `create` and `update`
    * record them: a new amount (or a switch into numeric or manual with one) records today's.
+   * `account`: a savings goal's balance at the end of its start day and each later day with a
+   * change, from its accounts' transactions (SAV-3); never stored.
    */
   progressHistory(goalId: UUID, mode: GoalProgressPoint['mode']): Promise<GoalProgressPoint[]>;
-  /** Every live point of these goals, both modes, oldest first per goal (one query). */
+  /**
+   * Every live point of these goals, both modes, oldest first per goal (one query); for
+   * savings goals, their balance series too (`mode: 'account'`, SAV-3).
+   */
   progressHistoryFor(goalIds: UUID[]): Promise<GoalProgressPoint[]>;
 }
 
@@ -428,6 +435,9 @@ export interface NewAccount {
   /** Defaults to the logical today. */
   openingDate?: ISODate;
   note?: string;
+  /** Debts only (DEBT-2). */
+  aprBps?: number;
+  monthlyPaymentCents?: Cents;
 }
 export type AccountPatch = Patch<NewAccount>;
 
@@ -440,12 +450,22 @@ export interface AccountRepository {
   reorder(idsInOrder: UUID[]): Promise<void>;
   archive(id: UUID): Promise<void>;
   restore(id: UUID): Promise<void>;
-  /** Live transactions and recurring items (stopped included) that use the account. */
+  /** Live transactions, recurring items (stopped included) and savings goals that use the account. */
   usage(id: UUID): Promise<number>;
   /** Throws AccountInUseError when anything uses it (MNY-5). */
   remove(id: UUID): Promise<void>;
   /** MNY-4: every live account's balance (archived included), in one query. */
   balances(): Promise<Map<UUID, Cents>>;
+  /**
+   * NET-3: each live account's balance at the end of each month from `from` to `to`, from the
+   * month of its starting date on. One GROUP BY (account, month).
+   */
+  monthEnds(from: ISOMonth, to: ISOMonth): Promise<{ accountId: UUID; month: ISOMonth; balance: Cents }[]>;
+  /** SAV-3: each account's net change per day, on days from `from` with any (and on or after its start). */
+  dailyChanges(
+    accountIds: UUID[],
+    from: ISODate,
+  ): Promise<{ accountId: UUID; date: ISODate; cents: Cents }[]>;
 }
 
 export interface NewMoneyCategory {
@@ -472,9 +492,11 @@ export interface MoneyCategoryRepository {
 
 export interface NewRecurringItem {
   name: string;
-  type: MoneyCategoryKind;
+  type: TransactionType;
   amountCents: Cents;
   accountId: UUID;
+  /** Transfers only (MNY-20). */
+  toAccountId?: UUID;
   categoryId?: UUID;
   frequency: Frequency;
   firstDate: ISODate;

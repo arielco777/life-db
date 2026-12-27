@@ -11,6 +11,7 @@ import {
   upgradeFormat2To3,
   upgradeFormat3To4,
   upgradeFormat4To5,
+  upgradeFormat5To6,
   type ExportFile,
   type ExportRow,
   type ExportTable,
@@ -42,6 +43,7 @@ export const TABLE_LABELS: Record<ExportTable, { one: string; many: string }> = 
   moneyCategories: { one: 'spending category', many: 'spending categories' },
   recurringItems: { one: 'recurring item', many: 'recurring items' },
   transactions: { one: 'transaction', many: 'transactions' },
+  goalAccounts: { one: 'savings goal account', many: 'savings goal accounts' },
   budgets: { one: 'budget', many: 'budgets' },
   budgetMonths: { one: 'budget amount', many: 'budget amounts' },
 };
@@ -81,7 +83,12 @@ export const REFERENCES: {
   ],
   recurringItems: [
     { column: 'accountId', to: 'accounts', required: true },
+    { column: 'toAccountId', to: 'accounts', required: false },
     { column: 'categoryId', to: 'moneyCategories', required: false },
+  ],
+  goalAccounts: [
+    { column: 'goalId', to: 'goals', required: true },
+    { column: 'accountId', to: 'accounts', required: true },
   ],
   transactions: [
     { column: 'accountId', to: 'accounts', required: true },
@@ -181,6 +188,8 @@ export function parseExport(text: string): ExportFile {
   if (format === 1 || format === 2 || format === 3) raw = upgradeFormat3To4(raw as Record<string, unknown>);
   if (typeof format === 'number' && format >= 1 && format <= 4)
     raw = upgradeFormat4To5(raw as Record<string, unknown>);
+  if (typeof format === 'number' && format >= 1 && format <= 5)
+    raw = upgradeFormat5To6(raw as Record<string, unknown>);
 
   const parsed = exportFileSchema.safeParse(raw);
   if (!parsed.success) {
