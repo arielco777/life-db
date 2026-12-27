@@ -259,7 +259,7 @@ buildFacts(q: ResolvedQuestion, input: FactInput, today): Fact[]   // ≤ 20, mo
 | Type | Facts (each from the named function) |
 | --- | --- |
 | habit | per habit: measure now vs the period before (`measure.ts`), trend (`trends.ts`), best/worst month and records in the period (`history.ts`), logged days (basis) |
-| what_changed | V2.0 *What changed* rows for the period; timeline items in it (`timeline.ts`), events first |
+| what_changed | V2.0 *What changed* rows for the period; timeline items in it (`timeline.ts`), events first. **Records (best, lowest, streaks) are left out**: small models read a month's record as a trend ("least satisfying month", "mood improved"). Events, changes and milestones stay. Records still go to habit questions. (Spec agent's call while the user was away.) |
 | connections | strongest connections for the named habit, or overall (`connections.ts`, V2.1 thresholds) |
 | goals | per active goal (or the named ones): pace, estimated finish, verdict (`pace.ts`), overdue milestones; account goals via `accountGoal.ts` |
 | money | month totals with recurring/other, top categories (`money.ts`), budget statuses (`budgets.ts`), net worth change (`netWorth.ts`) |
