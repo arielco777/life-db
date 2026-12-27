@@ -752,7 +752,7 @@ Advanced Analytics: life timeline
 └── Kind and category filters, loading by year (docs/v1.2.6)
         │
         ▼
-V1.3.0
+V1.3.0 · released 1.3.0 (2026-12-27)
 Money: accounts and transactions
 │
 ├── Accounts (cash, checking, savings, credit card) and their balances
