@@ -18,10 +18,10 @@ V1.3.1 ships as **app version 1.3.1** through the updater. It has a data migrati
 
 ## Phase 60 — Budget data and rules
 
-- [ ] 60.1 `0007_budgets.sql`, `NaturalIdKind` `'budget'` and `'budget_month'`, types and zod schemas. Migration test 6 → 7. [BUD-1..4, DIST-3]
-- [ ] 60.2 `BudgetRepository`: `list`, `months`, `set` (upsert, revive), `remove`, `spent`; category delete removes its budget. Repository tests. [BUD-1..5, MNY-10]
-- [ ] 60.3 `budgets.ts`: `amountFor`, `budgetMonths`, `status`, `committed`, `overBudgets`. Unit tests for every rule. [BUD-3..7, NFR-43]
-- [ ] 60.4 Export format 5, `upgradeFormat4To5`, merge with natural IDs and combined categories. Tests. [BUD-13, EXP-1, IMP-2]
+- [x] 60.1 `0007_budgets.sql`, `NaturalIdKind` `'budget'` and `'budget_month'`, types and zod schemas. Migration test 6 → 7. [BUD-1..4, DIST-3]
+- [x] 60.2 `BudgetRepository`: `list`, `months`, `set` (upsert, revive), `remove`, `spent`; category delete removes its budget. Repository tests. [BUD-1..5, MNY-10]
+- [x] 60.3 `budgets.ts`: `amountFor`, `budgetMonths`, `status`, `committed`, `overBudgets`. Unit tests for every rule. [BUD-3..7, NFR-43]
+- [x] 60.4 Export format 5, `upgradeFormat4To5`, merge with natural IDs and combined categories. Tests. [BUD-13, EXP-1, IMP-2]
 
 **✅ Done when:** budgets can be set, changed and removed by month in a test database, and every rule in design §3 has a passing unit test.
 

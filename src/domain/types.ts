@@ -283,6 +283,28 @@ export interface Transaction {
   updatedAt: Timestamp;
 }
 
+// ───────── Budgets (V1.3.1, design §2.2) ─────────
+
+/** A monthly spending limit on one expense category, or on all other spending (BUD-1, BUD-2). */
+export interface Budget {
+  id: UUID;
+  /** Null for the total budget. */
+  categoryId: UUID | null;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
+}
+
+/** A budget's amount from a month on (BUD-3, BUD-4); a null amount is "removed from then on". */
+export interface BudgetMonth {
+  id: UUID;
+  budgetId: UUID;
+  fromMonth: ISOMonth;
+  amountCents: Cents | null;
+  carryOver: boolean;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
+}
+
 export interface Settings {
   'profile.display_name': string;
   week_start: 'mon' | 'sun';
