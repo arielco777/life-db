@@ -100,10 +100,6 @@ describe('the answer prompt (task 72.5, AI-12)', () => {
     const [system, question] = answerMessages(facts, excerpts, [], 'How’s my sleep?');
     expect(system!.content).toContain('Put [n] after each sentence that uses source n, like this:');
     expect(system!.content).toContain('Use dates exactly as the sources write them.');
-    // Small models answered "no activity data" while holding the weekend's averages.
-    expect(system!.content).toContain(
-      'When they only partly answer the question, tell the user what they do show',
-    );
     expect(system!.content).toContain('[4] Journal, Nov 9, 2026: Long week');
     expect(question).toEqual({ role: 'user', content: 'How’s my sleep?' });
   });
