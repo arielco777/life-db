@@ -182,10 +182,8 @@ A constant `RECOMMENDED_MODELS` in `src/features/ask/models.ts`. Names and sizes
 | Model | Download | Note |
 | --- | --- | --- |
 | `qwen2.5:7b` | ~4.7 GB | Best answers; needs 16 GB of memory |
-| `ministral-3:3b` | ~3.0 GB | Lighter and faster, for 8 GB of memory; makes more mistakes; needs Ollama 0.13.1 or newer |
-| `ministral-3:8b` | ~6.0 GB | Close to the best; needs 16 GB of memory and Ollama 0.13.1 or newer |
 
-The first is listed first and marked *Recommended*. All must support structured outputs. A model with a higher Ollama minimum than the app's (0.5.0) shows it in its note; Life DB compares versions **before** downloading and shows *"Your Ollama is too old for <model>. Update it from ollama.com."* (#195).
+**One recommended model** (the user's decision, before the 1.4.0 release). It's marked *Recommended* and must support structured outputs. There's no lighter recommendation: users with less memory can use any chat model they already have in Ollama. The per-model Ollama version check (#195) stays for any future entry with a higher minimum than the app's (0.5.0).
 
 **Chosen from a live comparison** (Track A, on d65a8ae, 9 questions × 3 runs, made-up data, on a desktop graphics card; decided by the spec agent while the user was away):
 
@@ -197,10 +195,10 @@ The first is listed first and marked *Recommended*. All must support structured 
 | Answers with a wrong statement | 7/24 | 7/24 | 7/24 | 2/24 | 2/24 |
 | Typical time to a finished answer | 0.9 s | 0.9 s | 1.6 s | 2.4 s | 2.9 s |
 
-- The 7–8B models made far fewer mistakes, so the larger one is recommended first. The small models make mistakes in about one answer in three, so they're offered as the lighter choice with that said.
-- The small three didn't differ in mistakes. `qwen2.5:3b` was chosen first, but **its licence (Qwen Research License) allows research or evaluation only**, not keeping a personal journal. So the lighter choice is **`ministral-3:3b`** (Apache 2.0): it cited sources in 20 of 24 answers after #196's fact wording (llama3.2:3b: 15 of 24). Against it: a larger download and a newer Ollama. `llama3.2:3b` is left out (Meta's own licence terms, fewer citations).
-- `ministral-3:8b` is kept as a second large option.
-- **Licences (checked by Track A from the files Ollama downloads; a reading, not legal advice):** qwen2.5:7b, ministral-3:8b and ministral-3:3b are Apache 2.0. Recheck at each release that changes the list. Life DB doesn't ship models; Ollama downloads them for the user.
+- `qwen2.5:7b` made the fewest mistakes and cited the most, and did so again in the final run on the released code (1 wrong statement in 24 answers; ministral-3:8b 3, ministral-3:3b 4).
+- **Ministral models aren't recommended** (the user's decision): their answers were noticeably more often off than Qwen's. For a while the spec listed `ministral-3:3b` as a lighter choice and `ministral-3:8b` as a second large option (#195, #197); both were removed before release.
+- `qwen2.5:3b` isn't recommended: **its licence (Qwen Research License) allows research or evaluation only**, not keeping a personal journal. `llama3.2:3b` made as many mistakes as the other small models and cited least.
+- **Licence (checked by Track A from the files Ollama downloads; a reading, not legal advice):** qwen2.5:7b is Apache 2.0. Recheck at each release that changes the list. Life DB doesn't ship models; Ollama downloads them for the user.
 
 ## 4. Answering (domain, `src/domain/services/ai/`)
 
