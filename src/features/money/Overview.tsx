@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useAccountActions, useAccounts, useBalances, useMonthTotals, useTransactions } from './hooks';
 import { balanceText, KIND_LABELS, monthLabel, signedNet } from './labels';
+import { BudgetsSummary } from './BudgetsSummary';
 import { DueList } from './DueList';
 import { TransactionRows } from './TransactionRows';
 import { formatAmount, monthExpenses, monthNet } from '@/domain/services/money';
@@ -12,18 +13,21 @@ const LATEST = 10;
 
 /**
  * The Overview tab (MNY-1, MNY-4, MNY-17, MNY-18, design §4.2): what's due, the accounts with
- * their balances and the total, this month's income, expenses (recurring and other) and net, and the latest 10.
+ * their balances and the total, this month's income, expenses (recurring and other) and net, its
+ * budgets (BUD-9), and the latest 10.
  */
 export function Overview({
   onAddAccount,
   onOpen,
   onRecord,
   onSeeAll,
+  onSeeBudgets,
 }: {
   onAddAccount(): void;
   onOpen(t: Transaction): void;
   onRecord(item: RecurringItem, due: ISODate): void;
   onSeeAll(): void;
+  onSeeBudgets(): void;
 }) {
   const today = useToday();
   const month = monthOf(today);
@@ -33,6 +37,7 @@ export function Overview({
       <DueList onRecord={onRecord} />
       <Accounts onAdd={onAddAccount} />
       <MonthSummary month={month} />
+      <BudgetsSummary month={month} onSeeAll={onSeeBudgets} />
       <section className="stack-sm" aria-labelledby="money-latest">
         <div className="section-head">
           <h2 id="money-latest">Latest transactions</h2>
