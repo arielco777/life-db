@@ -117,4 +117,4 @@ All earlier NFRs still apply, with V1.3.1's dataset plus **3 loans, 5 savings go
 
 - **NFR-45 Net worth and debt speed.** The Net worth tab SHALL show in under **300 ms** with all time chosen. A payoff estimate and *Pay more* SHALL update in under **50 ms**. An account-balance goal's page, pace included, SHALL show in under **300 ms**.
 - **NFR-46 Pure money rules.** Payoff estimates, net worth by month and account-balance series SHALL be pure functions in `src/domain/services/` returning plain data (NFR-41), with unit tests, in whole cents.
-- **NFR-47 Safe table changes.** The migration rebuilds tables whose CHECK constraints change (accounts, recurring items). It SHALL keep every row and every reference, and leave the database at schema 7 if anything fails (DIST-3).
+- **NFR-47 Safe table changes.** The migration rebuilds tables whose CHECK constraints change (accounts, recurring items, transactions). It SHALL keep every row and every reference, and leave the database at schema 7 if anything fails (DIST-3).

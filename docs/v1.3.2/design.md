@@ -23,9 +23,9 @@
 
 ### 2.1 Migration `0008_savings_debt.sql`
 
-**Table rebuilds.** `accounts.kind` and `recurring_items.type` have CHECK constraints that SQLite can't alter, so both tables are rebuilt the documented way (create `x_new`, copy, drop `x`, rename `x_new` to `x`, recreate indexes). Other tables reference them (`transactions`, `recurring_items`, `budgets` indirectly), so the rebuild must run with foreign keys off:
+**Table rebuilds.** `accounts.kind`, `recurring_items.type` and `transactions`' transfer CHECK (which forbade a transfer with a `recurring_id`) have CHECK constraints that SQLite can't alter, so the three tables are rebuilt the documented way (create `x_new`, copy, drop `x`, rename `x_new` to `x`, recreate indexes). Other tables reference them (`transactions`, `recurring_items`, `budgets` indirectly), so the rebuild must run with foreign keys off:
 
-- `migrate.ts` gains a per-migration flag, `foreignKeysOff: true`. When any pending migration has it, the runner sends `PRAGMA foreign_keys = OFF` **before** the transaction, runs the migrations in the one transaction as today, runs `PRAGMA foreign_key_check` inside it and fails (rolls back) if it returns any row, then sends `PRAGMA foreign_keys = ON` whatever happened. The pre-migration backup (NFR-3) runs first, as always. This is SQLite's documented procedure for schema changes, and keeps DIST-3's all-or-nothing rule (NFR-47).
+- `migrate.ts` gains a per-migration flag, set by a first-line marker in the SQL file: `-- migrate: foreign-keys-off`. When any pending migration has it, the runner sends `PRAGMA foreign_keys = OFF` **before** the transaction, runs the migrations in the one transaction as today, runs `PRAGMA foreign_key_check` inside it and fails (rolls back) if it returns any row, then sends `PRAGMA foreign_keys = ON` whatever happened. The pre-migration backup (NFR-3) runs first, as always. This is SQLite's documented procedure for schema changes, and keeps DIST-3's all-or-nothing rule (NFR-47).
 - The comment in `migrate.ts` ("no PRAGMA foreign_keys") is updated to say the runner, not migrations, handles it.
 
 ```sql
@@ -52,6 +52,13 @@ CREATE TABLE recurring_items_new (
 );
 -- copy, drop, rename, recreate ix_recurring_due
 
+-- transactions: a recorded recurring transfer keeps its link (MNY-20)
+CREATE TABLE transactions_new (
+  …same columns as 0006…,
+  CHECK (type <> 'transfer' OR category_id IS NULL)     -- was: no category AND no recurring_id
+);
+-- copy, drop, rename, recreate all 5 indexes (ix_transactions_date, _account, _to_account, _category, _recurring)
+
 -- savings goals (SAV-1)
 CREATE TABLE goal_accounts (
   id          TEXT PRIMARY KEY,               -- naturalId('goal_account', goal_id, account_id)
@@ -66,7 +73,7 @@ CREATE INDEX ix_goal_accounts_account ON goal_accounts(account_id) WHERE deleted
 ```
 
 - **Goals aren't rebuilt.** `goals.progress_mode`'s CHECK allows only milestones, manual and numeric, and the table has search triggers. An account-balance goal is stored as `progress_mode = 'numeric'` with `progress_unit = '$'`, `progress_target` = the target in dollars, and **live `goal_accounts` rows**. The repository maps it to `progressMode: 'account'` in the domain, so no other code sees the trick; `progress_current` is left as it was (it keeps the numeric value for switching back, GOAL-4 change). `NaturalIdKind` gains `'goal_account'`.
-- **Migration tests:** 7 → 8 on a populated database: every account, recurring item, transaction and budget row kept with its references; `foreign_key_check` empty; a forced failure inside the migration leaves schema 7 and foreign keys back on.
+- **Migration tests:** 7 → 8 on a populated database: every account, recurring item, transaction and budget row kept with its references, all indexes present; `foreign_key_check` empty; a forced failure inside the migration leaves schema 7 and foreign keys back on.
 
 ### 2.2 Types and repositories
 
@@ -88,7 +95,7 @@ interface AccountRepository {
 ```
 
 - `monthEnds` sums each account's signed effects (MNY-4: on or after its opening date) per month, then the domain accumulates them with the opening balance. 10 accounts × 96 months is small.
-- `GoalRepository.create/update` write `goal_accounts` in the same SQL transaction; `get/list` load `accountIds`. Recording GOAL-8 progress points is skipped for account goals.
+- `GoalRepository.create/update` write `goal_accounts` in the same SQL transaction; `get/list` load `accountIds`. Recording GOAL-8 progress points is skipped for account goals. `progressHistory(id, 'account')` returns the account goal's balance series (§3.3), worked out from `dailyChanges`, so the existing pace UI uses it unchanged.
 - `AccountRepository.usage` also counts live `goal_accounts` rows (MNY-5 change). `remove` refuses accounts in use, as before.
 - `RecurringItemRepository.record` creates a transfer for a transfer item (`to_account_id` copied).
 - Zod: transfer items need `toAccountId`, no category; APR and payment only on debt kinds; account goals need at least one live asset account and a target above 0.
@@ -123,7 +130,7 @@ withExtra(owed, aprBps, payment, extra, from) → { base, faster, monthsSooner, 
 ### 3.3 `accountGoal.ts` (SAV-1..3)
 
 - `accountGoalAmount(goal, balances)`: sum of the linked accounts' balances, in dollars (`cents / 100`) for `pace.ts`, which works in goal units.
-- `accountGoalSeries(goal, accounts, dailyChanges, today)`: the linked accounts' total balance at the end of each day with a change since the goal's start, as `GoalProgressPoint`-shaped points with `mode: 'account'`; `amountSeries` (V2.2) gets a branch for `'account'` that uses them like numeric history, with no assumed start point (the balance before the start is known).
+- `accountGoalSeries(goal, accounts, dailyChanges, today)`: the linked accounts' total balance at the end of each day with a change since the goal's start, as `GoalProgressPoint`-shaped points with `mode: 'account'`; The goal repository serves these points from `progressHistory(id, 'account')` (§2.2), and `amountSeries` (V2.2) uses them like numeric history, with no assumed start point (the balance before the start is known).
 - PACE-1's "has a goal target" holds for account goals (their target amount).
 
 ## 4. UI
