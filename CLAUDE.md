@@ -81,8 +81,11 @@ CI: rerun the failed job once before you go looking for a cause.
   test.
 - **Opening URLs** only works for the addresses allowed in `src-tauri/capabilities/default.json`
   (`opener:allow-open-url`). Add new ones there.
-- **Dev builds use the real data folder** (`~/.local/share/com.lifedb.app`), so a dev build
-  on a newer schema upgrades the user's own data.
+- **Run the app only as the test copy:** `npm run tauri:test` (or `npm run tauri:test:build`).
+  It has its own identifier (`com.lifedb.app.dev`), data folder and keyring entry
+  (`life-db-test`), and no updater (DIST-7). A development build with the real identity
+  refuses to start, so the user's data (`~/.local/share/com.lifedb.app`) and device key are
+  never touched. *Settings → About → Fill with made-up data* fills an empty test copy.
 
 ## Keep this file current
 
