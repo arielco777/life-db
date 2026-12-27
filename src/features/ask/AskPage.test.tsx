@@ -2,6 +2,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import axe from 'axe-core';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { UNCHECKED_NUMBERS_TEXT } from './Answer';
 import { AskPage } from './AskPage';
 import { exampleQuestions } from './examples';
 import { fakePlatform } from '../../../tests/fakePlatform';
@@ -326,6 +327,30 @@ describe('Answers (AI-12, AI-13, AI-16)', () => {
       expect.stringMatching(/^\[2\] Journal, .*, “Move”: Boxes$/),
       "[3] A journal entry that's no longer available",
     ]);
+  });
+
+  it('notes numbers the sources don’t contain, without changing the answer (AI-12)', async () => {
+    await open(async (ctx) => {
+      const e = await ctx.repos.journal.create({ entryDate: '2026-08-02', body: 'We moved.' });
+      const id = await chat(ctx, 'Sleep', you('How did I sleep in the last 30 days?'));
+      const answer = async (content: string) => {
+        const m = await ctx.repos.aiChats.addMessage(id, { role: 'assistant', content: '' });
+        await ctx.repos.aiChats.finishMessage(m.id, {
+          content,
+          status: 'done',
+          sources: [{ n: 1, text: 'Sleep: averaged 6 h; 7.5 h in the 30 days before.', link: '/habits/h1' }],
+          excerpts: [{ n: 2, entryId: e.id, entryDate: '2026-08-02', text: 'We moved.' }],
+        });
+      };
+      await answer('About 6 h over 30 days, down from 7.5 h [1]. You moved on Aug 2, 2026 [2].');
+      await ctx.repos.aiChats.addMessage(id, you('And before?'));
+      await answer('Down from 7.1 h [1].');
+      return `/ask/${id}`;
+    });
+    const [checked, invented] = await screen.findAllByRole('article', { name: 'Companion' });
+    expect(checked).not.toHaveTextContent(UNCHECKED_NUMBERS_TEXT);
+    expect(invented).toHaveTextContent(/^Down from 7\.1 h \[1\]\./);
+    expect(invented).toHaveTextContent(UNCHECKED_NUMBERS_TEXT);
   });
 
   it('a clarify question offers its options once, as buttons', async () => {

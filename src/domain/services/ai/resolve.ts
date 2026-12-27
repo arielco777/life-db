@@ -215,3 +215,54 @@ export function resolve(
     },
   };
 }
+
+// ───────── Keeping the model to the question (AI-9) ─────────
+
+/** The record kinds each question type uses; names of other kinds are ignored. */
+export const KINDS_FOR: Record<QuestionType, readonly RecordKind[]> = {
+  habit: ['habits'],
+  connections: ['habits'],
+  goals: ['goals'],
+  money: ['categories', 'accounts'],
+  what_changed: [],
+  period: [],
+  journal: [],
+  none: [],
+};
+
+const words = (s: string) => s.toLocaleLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+
+/**
+ * Whether `texts` mention `name`: one of its words (3+ letters) begins a word of the text or
+ * is begun by one ("run" in "running", "sleep" in "sleep's"), or is one letter off (5+ letters).
+ */
+export function mentions(texts: readonly string[], name: string): boolean {
+  const said = texts.flatMap(words);
+  return words(name)
+    .filter((w) => w.length >= 3)
+    .some((w) =>
+      said.some(
+        (t) =>
+          t.startsWith(w) ||
+          (t.length >= 4 && w.startsWith(t)) ||
+          (w.length >= 5 && t.length >= 5 && editDistance(w, t) <= 1),
+      ),
+    );
+}
+
+/**
+ * Small models fill every list with every name they were shown. Keeps only the kinds the
+ * question type uses, and only names the question (or, for a follow-up, the question before
+ * it) mentions. An empty list then means "all", as for a question that names nothing.
+ */
+export function focusRoute(route: RouteResult, texts: readonly string[]): RouteResult {
+  const keep = new Set(KINDS_FOR[route.type]);
+  const pick = (kind: RecordKind) => (keep.has(kind) ? route[kind].filter((n) => mentions(texts, n)) : []);
+  return {
+    ...route,
+    habits: pick('habits'),
+    goals: pick('goals'),
+    categories: pick('categories'),
+    accounts: pick('accounts'),
+  };
+}

@@ -192,6 +192,24 @@ describe('ask runner (task 74.2, AI-6..13)', () => {
     expect(w.platform.aiRequests.map((r) => r.op)).toEqual(['route']);
   });
 
+  it('a stop while routing cancels the request and saves a stopped reply, not an error', async () => {
+    const w = await world();
+    w.platform.aiRoutes.push(route({ type: 'habit', habits: ['Sleep'] }));
+    // Stop once the route request is in flight.
+    const routeCall = vi.mocked(w.platform.ai.route);
+    routeCall.mockImplementationOnce((model, messages, schema, signal) => {
+      const reply = routeCall(model, messages, schema, signal); // the fake's own, once this is used up
+      w.runner.stop();
+      return reply;
+    });
+    const chatId = await w.runner.ask(null, 'Sleep?');
+    await w.settled();
+    expect((await w.messages(chatId)).slice(1)).toMatchObject([
+      { kind: 'text', status: 'stopped', content: '' },
+    ]);
+    expect(w.platform.aiRequests.map((r) => r.op)).toEqual(['route']);
+  });
+
   it('shows AI-13’s errors, and Try again answers after the failed message without repeating the question', async () => {
     const w = await world();
     w.platform.aiError = new AiError('unreachable', 'Ollama can’t be reached');
@@ -235,6 +253,36 @@ describe('ask runner (task 74.2, AI-6..13)', () => {
       '{"type":"habit","habits":["Sleep"],"goals":[],"categories":[],"accounts":[],"words":[]}',
     );
     expect(second.at(-1)).toBe('What about last year?');
+  });
+
+  it('copes with the routes a small model gave in the live test', async () => {
+    const w = await world();
+    const all = { goals: ['Learn French'], categories: ['Groceries', 'Utilities'], accounts: [], words: [] };
+    // Every name listed, no period: before, this asked about a habit called "Groceries".
+    w.platform.aiRoutes.push(route({ type: 'habit', habits: ['Sleep', 'Mood', 'Groceries'], ...all }));
+    w.platform.aiAnswers.push('Sleep went down [1].');
+    const chatId = await w.runner.ask(null, 'How’s my sleep been?');
+    await w.settled();
+    const first = (await w.messages(chatId))[1]!;
+    expect(first.kind).toBe('text');
+    expect(first.route).toMatchObject({ habits: ['Sleep'], goals: [], categories: [] });
+    expect(first.sources.every((x) => x.text.includes('Sleep') && !x.text.includes('Sleep quality'))).toBe(
+      true,
+    );
+
+    // No period from the model: "last month" is read from the question.
+    w.platform.aiRoutes.push(route({ type: 'money', habits: [], ...all }));
+    await w.runner.ask(chatId, 'Where did my money go last month?');
+    await w.settled();
+    expect((await w.messages(chatId)).at(-1)!.route).toMatchObject({
+      type: 'money',
+      categories: [],
+      period: { kind: 'range', from: '2026-07-01', to: '2026-07-31' },
+    });
+    // The route prompt lists the periods with their dates.
+    expect(w.platform.aiRequests[0]!.messages[0]!.content).toContain(
+      '"last month" = 2026-07-01 to 2026-07-31',
+    );
   });
 
   it('answers one question at a time, and refuses empty ones', async () => {
