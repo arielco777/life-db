@@ -5,6 +5,7 @@ import { SHOW_DEBUG } from './features';
 import { DRAWER_ID, NavDrawer } from './NavDrawer';
 import { MenuBadge, NavContents, sectionName, useLockShortcut } from './Navigation';
 import { AnalyticsPage } from '@/features/analytics/AnalyticsPage';
+import { AskPage } from '@/features/ask/AskPage';
 import { DebugPage } from '@/features/debug/DebugPage';
 import { DayRoute } from '@/features/day/DayPage';
 import { DutiesPage } from '@/features/duties/DutiesPage';
@@ -116,6 +117,7 @@ function Shell() {
                 <Route path="/money/*" element={<MoneyRoutes />} />
                 <Route path="/analytics" element={<AnalyticsPage />} />
                 <Route path="/timeline" element={<TimelinePage />} />
+                <Route path="/ask/:id?" element={<AskPage />} />
                 <Route path="/search" element={<SearchRedirect />} />
                 {SHOW_DEBUG && <Route path="/debug" element={<DebugPage />} />}
                 <Route path="*" element={<Navigate to="/day" replace />} />

@@ -65,9 +65,9 @@ V1.4.0 ships as **app version 1.4.0** through the updater. It has a data migrati
 
 ## Phase 74 — Ask page
 
-- [ ] 74.1 `/ask` route and the Review group's Ask link; chat list (sidebar or dropdown), new chat with example questions, rename, delete. [AI-5, AI-8, NAV-9]
+- [x] 74.1 `/ask` route and the Review group's Ask link; chat list (sidebar or dropdown), new chat with example questions, rename, delete. [AI-5, AI-8, NAV-9]
 - [ ] 74.2 `createAskRunner` (module object in `App`, `useSyncExternalStore`, `onAppClose`): steps, streaming, Stop, saving, clarify buttons, follow-ups, errors with *Try again*. [AI-6, AI-7, AI-9, AI-13]
-- [ ] 74.3 Answer rendering: citation links, *Based on*, the footer line; the first-use note. [AI-4, AI-12]
+- [x] 74.3 Answer rendering: citation links, *Based on*, the footer line; the first-use note. [AI-4, AI-12]
 - [ ] 74.4 Component tests and axe with the fake model. [NFR-53, NFR-54]
 
 **✅ Done when:** with a real local model, you can ask about sleep, money, goals and what changed, follow up with "what about last year?", stop an answer, and check each cited number on its page.
