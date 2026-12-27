@@ -100,6 +100,7 @@ interface JournalChunkRepository {
   }]
   ```
   The name includes `:latest`, because Ollama lists an untagged pull that way and models are compared by exact name. Checked against the Ollama library at release.
+- **Licence check (79.1):** read the licence file Ollama downloads with the recommended search model and confirm it allows personal, non-research use, as was done for the chat models in 1.4.0. If it doesn't fit, pick another small embedding model with an open licence (and its own prefixes and threshold).
 - **Task prefixes:** some embedding models expect texts marked as documents or queries (nomic: `search_document: ` and `search_query: `). `companionJournal` adds the chosen model's prefixes before calling `embed`. Models not in the recommended list get no prefix.
 - **Threshold per model:** the similarity threshold is stored with each recommended model and tuned with prefixes on (78.4). Other models use 0.55.
 - **Sizes:** `modelSize()` gains an MB form below 1 GB ("274 MB", not "0.3 GB").

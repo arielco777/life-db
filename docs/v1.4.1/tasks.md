@@ -56,7 +56,7 @@ Two tracks, as in V1.4.0:
 
 ## Phase 79 — V1.4.1 release
 
-- [ ] 79.1 Version 1.4.1 and `RELEASE_NOTES.md` (search by meaning, needs journal access and a search model); an upgrade test from 1.4.0 (schema 9 → 10); the manual checks in design §6 listed in the PR; the merge to `main` releases it. [DIST-2, DIST-3]
+- [ ] 79.1 Version 1.4.1 and `RELEASE_NOTES.md` (search by meaning, needs journal access and a search model); an upgrade test from 1.4.0 (schema 9 → 10); the search model's licence checked (design §3); the manual checks in design §6 listed in the PR; the merge to `main` releases it. [DIST-2, DIST-3]
 
 **✅ Done when:** 1.4.1 is published.
 
