@@ -778,7 +778,7 @@ Money: savings, debt, net worth
 └── Recurring transfers (docs/v1.3.2)
         │
         ▼
-V1.3.3
+V1.3.3 · released 1.3.3 (2026-12-27)
 Updates patch
 │
 ├── "Please update" screen: Update now (check, notes, install, restart)
