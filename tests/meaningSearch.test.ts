@@ -12,17 +12,21 @@ import {
   prepareIndex,
   type IndexModel,
 } from '@/features/ask/companionJournal';
+import { AiError } from '@/platform/PlatformService';
 
 // Search by meaning over the index in memory (V1.4.1, task 77.3; SEM-5, SEM-6, SEM-8, NFR-57).
 
 const MODEL = 'mxbai-embed-large:latest';
 const PREFIX = 'Represent this sentence for searching relevant passages: ';
 const INDEX: IndexModel = { model: MODEL, digest: 'd1', documentPrefix: '' };
-const ON: Pick<Settings, 'ai.enabled' | 'ai.journal_access' | 'ai.embed_model'> = {
-  'ai.enabled': true,
-  'ai.journal_access': true,
-  'ai.embed_model': MODEL,
-};
+const ON: Pick<Settings, 'ai.enabled' | 'ai.journal_access' | 'ai.embed_model' | 'ai.model' | 'date_format'> =
+  {
+    'ai.enabled': true,
+    'ai.journal_access': true,
+    'ai.embed_model': MODEL,
+    'ai.model': 'qwen2.5:7b',
+    date_format: 'yyyy-MM-dd',
+  };
 /** Unit vectors at an angle: cos(θ) to [1, 0] is the similarity to "overwhelmed". */
 const at = (similarity: number) => [similarity, Math.sqrt(1 - similarity * similarity)];
 
@@ -218,6 +222,161 @@ describe('meaningSearch (task 77.3)', () => {
   });
 });
 
+describe('the recheck in meaningSearch (task 77.4)', () => {
+  /** Three entries, similar at 0.9, 0.88 and 0.5: sent to the chat model as [3], [2] and [1]. */
+  async function three() {
+    const w = await world();
+    w.platform.aiVectors.set('overwhelmed', [1, 0]);
+    w.platform.aiVectors.set('Drowning', at(0.9));
+    w.platform.aiVectors.set('busy', at(0.88));
+    w.platform.aiVectors.set('Quiet', at(0.5));
+    const best = await w.add('Work', 'Drowning in tasks again.');
+    const next = await w.add('Week', 'A busy week.');
+    const last = await w.add('', 'Quiet, but I could not stop thinking.', '2026-07-04');
+    await w.indexAll();
+    const controller = new AbortController();
+    const checked = (settings = ON, limitMs?: number) =>
+      meaningSearch(w.repos, w.platform.ai, settings, 'overwhelmed', {}, controller.signal, {
+        recheck: true,
+        ...(limitMs === undefined ? {} : { limitMs }),
+      });
+    const found = async (...args: Parameters<typeof checked>) =>
+      (await checked(...args)).map((m) => [m.entryId, m.checked]);
+    const fallback = [
+      [best.id, false],
+      [next.id, false],
+    ];
+    return { ...w, best, next, last, controller, checked, found, fallback };
+  }
+  const reply = (...entries: number[]) => JSON.stringify({ entries });
+  const never = () => new Promise<never>(() => {});
+
+  it('shows only what the chat model keeps, also below the margin, best first (SEM-5)', async () => {
+    const w = await three();
+    w.platform.aiRoutes.push(reply(1, 3));
+    expect(await w.found()).toEqual([
+      [w.best.id, true],
+      [w.last.id, true],
+    ]);
+    expect(w.platform.aiRequests).toHaveLength(1);
+    expect(w.platform.aiRequests[0]).toMatchObject({ op: 'route', model: 'qwen2.5:7b' });
+    // An untitled entry goes by its date.
+    expect(w.platform.aiRequests[0]!.messages[0]!.content).toContain(
+      '[1] 2026-07-04\n\nQuiet, but I could not stop thinking.\n\n[2] Week\n\nA busy week.\n\n[3] Work\n\nDrowning',
+    );
+    expect(w.platform.ai.route.mock.calls[0]![2]).toMatchObject({ required: ['entries'] });
+  });
+
+  it('shows nothing when the chat model keeps none', async () => {
+    const w = await three();
+    w.platform.aiRoutes.push(reply());
+    expect(await w.checked()).toEqual([]);
+  });
+
+  it('sends only the chunk that matched', async () => {
+    const w = await world();
+    w.platform.aiVectors.set('overwhelmed', [1, 0]);
+    w.platform.aiVectors.set('Swamped', at(0.95));
+    await w.add('Long', `${'Walked by the river. '.repeat(47)}\n\nSwamped by everything.`);
+    await w.indexAll();
+    await meaningSearch(w.repos, w.platform.ai, ON, 'overwhelmed', {}, w.signal, { recheck: true });
+    const sent = w.platform.aiRequests[0]!.messages[0]!.content;
+    expect(sent).toContain('[1] Long\n\nSwamped by everything.');
+    expect(sent).not.toContain('river');
+  });
+
+  it('shows the closest when the answer is unusable, fails, or there is no chat model', async () => {
+    const w = await three();
+    w.platform.aiRoutes.push('Entries 1 and 3');
+    expect(await w.found()).toEqual(w.fallback);
+    w.platform.ai.route.mockRejectedValueOnce(new AiError('unreachable'));
+    expect(await w.found()).toEqual(w.fallback);
+    const asked = w.platform.ai.route.mock.calls.length;
+    expect(await w.found({ ...ON, 'ai.model': '' })).toEqual(w.fallback);
+    expect(w.platform.ai.route).toHaveBeenCalledTimes(asked);
+  });
+
+  it('stops waiting at the limit without cancelling, and drops the late answer (SEM-6)', async () => {
+    const w = await three();
+    let answer = (_: string) => {};
+    let signal: AbortSignal | undefined;
+    w.platform.ai.route.mockImplementationOnce((_m, _x, _s, given) => {
+      signal = given;
+      return new Promise((resolve) => (answer = resolve));
+    });
+    const found = await w.found(ON, 30);
+    expect(found).toEqual(w.fallback);
+    expect(signal!.aborted).toBe(false);
+    answer(reply(1));
+    await Promise.resolve();
+    expect(found).toEqual(w.fallback);
+  });
+
+  it('has nothing without a vector by the limit, and asks the chat model nothing', async () => {
+    const w = await three();
+    w.platform.ai.embed.mockImplementationOnce(never);
+    expect(await w.checked(ON, 30)).toEqual([]);
+    expect(w.platform.aiRequests).toEqual([]);
+  });
+
+  it('one limit covers the vector and the recheck, 2 seconds by default', async () => {
+    const w = await three();
+    vi.useFakeTimers();
+    try {
+      const embed = w.platform.ai.embed.getMockImplementation()!;
+      w.platform.ai.embed.mockImplementationOnce(async (...args) => {
+        await new Promise((r) => setTimeout(r, 1500));
+        return embed(...args);
+      });
+      w.platform.ai.route.mockImplementationOnce(never);
+      let done = false;
+      const search = w.found().finally(() => (done = true));
+      await vi.advanceTimersByTimeAsync(1990);
+      expect(w.platform.ai.route).toHaveBeenCalledOnce();
+      expect(done).toBe(false);
+      await vi.advanceTimersByTimeAsync(10);
+      expect(await search).toEqual(w.fallback);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a new search cancels the recheck', async () => {
+    const w = await three();
+    w.platform.ai.route.mockImplementationOnce(
+      (_m, _x, _s, signal) =>
+        new Promise((_, reject) => signal!.addEventListener('abort', () => reject(new AiError('cancelled')))),
+    );
+    const search = w.checked();
+    await vi.waitFor(() => expect(w.platform.ai.route).toHaveBeenCalled());
+    w.controller.abort();
+    await expect(search).rejects.toMatchObject({ kind: 'cancelled' });
+  });
+
+  it('an entry kept or deleted while searching is neither sent nor shown (SEM-8)', async () => {
+    for (const how of ['keep', 'delete'] as const) {
+      const w = await three();
+      const indexable = w.repos.journalChunks.indexable.bind(w.repos.journalChunks);
+      vi.spyOn(w.repos.journalChunks, 'indexable').mockImplementationOnce(async (...args) => {
+        const allowed = await indexable(...args);
+        if (how === 'keep') await w.repos.journal.setKeepFromAi(w.best.id, true);
+        else await w.repos.journal.remove(w.best.id);
+        return allowed;
+      });
+      w.platform.aiRoutes.push('not usable');
+      expect(await w.found(), how).toEqual([[w.next.id, false]]);
+      expect(JSON.stringify(w.platform.aiRequests)).not.toContain('Drowning');
+    }
+  });
+
+  it('is only done when asked for, so Ask makes no extra request', async () => {
+    const w = await three();
+    expect((await w.search('overwhelmed')).map((m) => [m.entryId, m.checked])).toEqual(w.fallback);
+    expect(w.platform.aiRequests).toEqual([]);
+  });
+});
+
 describe('privacy through indexing, search and ask (NFR-57, SEM-8)', () => {
   const WORDS = ['Larkspur', 'Boxes everywhere'];
   const leaked = (text: string) => WORDS.filter((x) => text.includes(x));
@@ -236,7 +395,16 @@ describe('privacy through indexing, search and ask (NFR-57, SEM-8)', () => {
     const settings = { ...ON, 'ai.journal_access': journalAccess };
 
     await w.indexAll(settings);
-    const found = await w.search('overwhelmed by the move', {}, settings);
+    const found = await meaningSearch(
+      w.repos,
+      w.platform.ai,
+      settings,
+      'overwhelmed by the move',
+      {},
+      w.signal,
+      { recheck: true },
+    );
+    const rechecks = w.platform.aiRequests.map((x) => x.messages[0]!.content);
 
     const runner = createAskRunner({
       repos: w.repos,
@@ -250,13 +418,14 @@ describe('privacy through indexing, search and ask (NFR-57, SEM-8)', () => {
     await vi.waitFor(() => expect(runner.getSnapshot().run).toBeFalsy());
     runner.dispose();
 
-    const sent = JSON.stringify([w.platform.aiEmbeds, w.platform.aiRequests.slice(1)]);
+    const sent = JSON.stringify([w.platform.aiEmbeds, w.platform.aiRequests]);
     const rows = w.db.prepare('SELECT count(*) AS n FROM journal_chunks WHERE entry_id = ?').get(move.id);
-    return { found: found.map((m) => m.entryId), sent, rows, move };
+    return { found: found.map((m) => m.entryId), sent, rows, move, rechecks };
   }
 
   it('with journal access off, nothing of an entry reaches any request or the index', async () => {
     const r = await private_(false, false);
+    expect(r.rechecks).toEqual([]);
     expect(r.found).toEqual([]);
     expect(leaked(r.sent)).toEqual([]);
     expect(r.rows).toEqual({ n: 0 });
@@ -265,6 +434,9 @@ describe('privacy through indexing, search and ask (NFR-57, SEM-8)', () => {
   it('with access on, an entry kept from the companion never reaches a request or the index', async () => {
     const r = await private_(true, true);
     expect(r.found).toEqual([]);
+    // The recheck did run, with the other entry.
+    expect(r.rechecks).toHaveLength(1);
+    expect(r.rechecks[0]).toContain('Planted tomatoes.');
     expect(leaked(r.sent)).toEqual([]);
     expect(r.rows).toEqual({ n: 0 });
   });
@@ -272,7 +444,9 @@ describe('privacy through indexing, search and ask (NFR-57, SEM-8)', () => {
   it('with access on and the entry not kept, it is indexed and found (the tests above can fail)', async () => {
     const r = await private_(true, false);
     expect(r.found).toEqual([r.move.id]);
-    expect(leaked(r.sent)).toContain('Larkspur');
+    expect(leaked(r.sent)).toEqual(WORDS);
+    expect(r.rechecks).toHaveLength(1);
+    expect(leaked(r.rechecks[0]!)).toEqual(WORDS);
     expect(r.rows).toEqual({ n: 1 });
   });
 });

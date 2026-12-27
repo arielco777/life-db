@@ -10,8 +10,12 @@ import type { AiChatMessage } from '../../types';
 
 /** How many of the closest entries are sent (SEM-8). */
 export const RECHECK_CANDIDATES = 10;
-/** Each entry's best chunk is cut to at most this many characters. */
-export const RECHECK_CHARS = 600;
+/**
+ * Each entry's best chunk is cut to at most this many characters. Measured with qwen2.5:7b on an
+ * 8 GB graphics card and ten long entries: 600 took about 3.5 s, over the 2 s limit (SEM-6), and
+ * 200 about 1.5 s, with about the same entries kept.
+ */
+export const RECHECK_CHARS = 200;
 /** At most this many entries are shown (SEM-5). */
 export const MAX_SIMILAR = 5;
 
