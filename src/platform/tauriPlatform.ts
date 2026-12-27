@@ -1,18 +1,22 @@
 import { getVersion } from '@tauri-apps/api/app';
-import { invoke } from '@tauri-apps/api/core';
+import { Channel, invoke } from '@tauri-apps/api/core';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import * as logger from '@tauri-apps/plugin-log';
 import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener';
 import { relaunch } from '@tauri-apps/plugin-process';
 import { check } from '@tauri-apps/plugin-updater';
-import type {
-  AppInfo,
-  AvailableUpdate,
-  DataInfo,
-  ExportReadOutcome,
-  LockCheck,
-  LockKind,
-  PlatformService,
+import {
+  AiError,
+  type AiErrorKind,
+  type AiService,
+  type AiStatus,
+  type AppInfo,
+  type AvailableUpdate,
+  type DataInfo,
+  type ExportReadOutcome,
+  type LockCheck,
+  type LockKind,
+  type PlatformService,
 } from './PlatformService';
 import { LATEST_SCHEMA_VERSION } from '@/data/sqlite';
 
@@ -22,6 +26,79 @@ function call<T>(promise: Promise<T>): Promise<T> {
     throw e instanceof Error ? e : new Error(String(e));
   });
 }
+
+/** The AI commands reject with `{ kind, message }`. */
+function toAiError(e: unknown): AiError {
+  if (e instanceof AiError) return e;
+  if (typeof e === 'object' && e !== null && 'kind' in e && 'message' in e)
+    return new AiError(e.kind as AiErrorKind, String(e.message));
+  return new AiError('http', e instanceof Error ? e.message : String(e));
+}
+
+function callAi<T>(promise: Promise<T>): Promise<T> {
+  return promise.catch((e: unknown) => {
+    throw toAiError(e);
+  });
+}
+
+/** Runs a streaming AI command that `signal` can cancel, passing on what its channel sends. */
+async function streamAi<M, R>(
+  command: string,
+  args: Record<string, unknown>,
+  onMessage: (message: M) => void,
+  signal: AbortSignal,
+): Promise<R> {
+  if (signal.aborted) throw new AiError('cancelled');
+  const requestId = crypto.randomUUID();
+  const cancel = () => void invoke('ai_cancel', { requestId }).catch(() => {});
+  const channel = new Channel<M>((message) => {
+    // Cancelling again covers an abort that came before Rust had registered the request.
+    if (signal.aborted) cancel();
+    else onMessage(message);
+  });
+  signal.addEventListener('abort', cancel);
+  try {
+    const result = await callAi(invoke<R>(command, { ...args, requestId, channel }));
+    if (signal.aborted) throw new AiError('cancelled');
+    return result;
+  } finally {
+    signal.removeEventListener('abort', cancel);
+  }
+}
+
+const ai: AiService = {
+  status: () => callAi(invoke<AiStatus>('ai_status')),
+  pull: (model, onProgress, signal) =>
+    streamAi<{ completed: number; total: number }, void>(
+      'ai_pull',
+      { model },
+      ({ completed, total }) => onProgress(total ? Math.min(completed / total, 1) : null),
+      signal,
+    ),
+  route: (model, messages, schema) => callAi(invoke<string>('ai_route', { model, messages, schema })),
+  chat: async (model, messages, onToken, signal) => {
+    let received = 0;
+    let onReceived = () => {};
+    const sent = await streamAi<string, number>(
+      'ai_chat',
+      { model, messages },
+      (token) => {
+        received++;
+        onToken(token);
+        onReceived();
+      },
+      signal,
+    );
+    // The command's result can overtake the last tokens (see ai_chat).
+    if (received < sent)
+      await new Promise<void>((resolve, reject) => {
+        onReceived = () => {
+          if (received >= sent) resolve();
+        };
+        signal.addEventListener('abort', () => reject(new AiError('cancelled')), { once: true });
+      });
+  },
+};
 
 /** Desktop PlatformService over Tauri plugins and the Rust `db_*` commands. */
 export const tauriPlatform: PlatformService = {
@@ -82,4 +159,5 @@ export const tauriPlatform: PlatformService = {
     };
   },
   restartApp: () => call(relaunch()),
+  ai,
 };

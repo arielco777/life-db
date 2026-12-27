@@ -1,16 +1,20 @@
 import { vi } from 'vitest';
-import type {
-  AvailableUpdate,
-  DataInfo,
-  ExportFolderFile,
-  ExportReadOutcome,
-  LockCheck,
-  LockKind,
-  LockProof,
-  LogLevel,
-  FileDialogOptions,
-  PlatformService,
-  SaveFileOptions,
+import type { AiChatMessage } from '@/domain/types';
+import {
+  AiError,
+  type AiService,
+  type AiStatus,
+  type AvailableUpdate,
+  type DataInfo,
+  type ExportFolderFile,
+  type ExportReadOutcome,
+  type LockCheck,
+  type LockKind,
+  type LockProof,
+  type LogLevel,
+  type FileDialogOptions,
+  type PlatformService,
+  type SaveFileOptions,
 } from '@/platform/PlatformService';
 
 /**
@@ -35,7 +39,61 @@ export function fakePlatform(info: Partial<DataInfo> = {}) {
     lock: null as { kind: LockKind; secret: string; recoveryKey: string } | null,
     pendingRecoveryKey: null as string | null,
     wrongProofs: 0,
+    /** What `ai.status` answers; Ollama isn't running by default. */
+    aiStatus: { running: false, models: [] } as AiStatus,
+    /** What the next `ai.route` calls return, in order; `{"type":"none"}` when empty. */
+    aiRoutes: [] as string[],
+    /** What the next `ai.chat` calls stream, word by word, in order; nothing when empty. */
+    aiAnswers: [] as string[],
+    /** When set, the next route, chat or pull rejects with it. */
+    aiError: null as AiError | null,
+    /** Everything sent to the model, whole (NFR-52, NFR-53). */
+    aiRequests: [] as { op: 'route' | 'chat'; model: string; messages: AiChatMessage[] }[],
   };
+  const failAi = () => {
+    const e = state.aiError;
+    state.aiError = null;
+    if (e) throw e;
+  };
+  const stopIfAborted = (signal: AbortSignal) => {
+    if (signal.aborted) throw new AiError('cancelled');
+  };
+  const ai = {
+    status: vi.fn(async (): Promise<AiStatus> => state.aiStatus),
+    /** Reports half, then adds the model to `aiStatus`. */
+    pull: vi.fn(async (model: string, onProgress: (f: number | null) => void, signal: AbortSignal) => {
+      failAi();
+      for (const f of [null, 0.5, 1]) {
+        await Promise.resolve();
+        stopIfAborted(signal);
+        onProgress(f);
+      }
+      const models = [...state.aiStatus.models, { name: model, sizeBytes: 1_900_000_000 }];
+      state.aiStatus = { ...state.aiStatus, models };
+    }),
+    route: vi.fn(async (model: string, messages: AiChatMessage[], _schema: object): Promise<string> => {
+      state.aiRequests.push({ op: 'route', model, messages: structuredClone(messages) });
+      failAi();
+      return state.aiRoutes.shift() ?? '{"type":"none"}';
+    }),
+    chat: vi.fn(
+      async (
+        model: string,
+        messages: AiChatMessage[],
+        onToken: (token: string) => void,
+        signal: AbortSignal,
+      ): Promise<void> => {
+        state.aiRequests.push({ op: 'chat', model, messages: structuredClone(messages) });
+        failAi();
+        for (const token of (state.aiAnswers.shift() ?? '').split(/(?<= )/)) {
+          await Promise.resolve();
+          stopIfAborted(signal);
+          if (token) onToken(token);
+        }
+        stopIfAborted(signal);
+      },
+    ),
+  } satisfies AiService;
   const recoveryKeys = ['7KQ2-M9XD-4TPA-WC81-HN3E-ZR6V', 'B3NW-8XTQ-2RJC-5MZE-9VKH-0PGD'];
   const checkProof = (proof: LockProof): LockCheck => {
     const l = state.lock;
@@ -120,6 +178,7 @@ export function fakePlatform(info: Partial<DataInfo> = {}) {
     lockNow: vi.fn(async (): Promise<void> => {}),
     checkForUpdate: vi.fn(async (): Promise<AvailableUpdate | null> => state.nextUpdate),
     restartApp: vi.fn(async (): Promise<void> => {}),
+    ai,
     dataInfo: vi.fn(async (): Promise<DataInfo> => ({
       path: '/home/me/.local/share/life-db/life.db',
       sizeBytes: 2_516_582,

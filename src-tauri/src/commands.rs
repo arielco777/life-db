@@ -465,7 +465,8 @@ pub async fn ai_route(
     ai.client()?.route(&model, &messages, &schema).await
 }
 
-/// Streams an answer (AI-6).
+/// Streams an answer (AI-6). Returns how many tokens were sent: a channel keeps their order,
+/// but the last ones can reach the frontend after this result.
 #[tauri::command]
 pub async fn ai_chat(
     ai: State<'_, Ai>,
@@ -473,11 +474,14 @@ pub async fn ai_chat(
     model: String,
     messages: Vec<ChatMessage>,
     channel: Channel<String>,
-) -> AiResult<()> {
-    let chat = ai
-        .client()?
-        .chat(&model, &messages, |token| channel.send(token).is_ok());
-    ai.requests.run(request_id, chat).await
+) -> AiResult<u32> {
+    let mut sent = 0;
+    let chat = ai.client()?.chat(&model, &messages, |token| {
+        sent += 1;
+        channel.send(token).is_ok()
+    });
+    ai.requests.run(request_id, chat).await?;
+    Ok(sent)
 }
 
 /// Stops a download or an answer. Does nothing if it has already ended.

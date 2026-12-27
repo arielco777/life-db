@@ -1,3 +1,5 @@
+import type { AiChatMessage } from '@/domain/types';
+
 /** Where the database lives and how big it is (EXP-7). */
 export interface DataInfo {
   /** Full path of the database file. */
@@ -66,6 +68,48 @@ export interface ExportFolderFile {
   text: string;
 }
 
+/** A model Ollama has (AI-3). */
+export interface AiModel {
+  name: string;
+  sizeBytes: number;
+}
+
+/** What asking Ollama for its state found (AI-2). `version` is missing when it isn't running. */
+export interface AiStatus {
+  running: boolean;
+  version?: string;
+  models: AiModel[];
+}
+
+export type AiErrorKind = 'unreachable' | 'timeout' | 'model_missing' | 'http' | 'cancelled';
+
+/** Why a model request failed; `kind` picks the message to show (AI-13). */
+export class AiError extends Error {
+  override name = 'AiError';
+  readonly kind: AiErrorKind;
+  constructor(kind: AiErrorKind, message: string = kind) {
+    super(message);
+    this.kind = kind;
+  }
+}
+
+/** The language model on this computer (V1.4.0 design §3.2). Every call rejects with an `AiError`. */
+export interface AiService {
+  /** Whether Ollama runs, and its models. Not running is a result, not a rejection. */
+  status(): Promise<AiStatus>;
+  /** Downloads a model. `onProgress` gets 0–1, or null while the size is unknown. */
+  pull(model: string, onProgress: (fraction: number | null) => void, signal: AbortSignal): Promise<void>;
+  /** One whole reply in the shape of a JSON schema, as the model wrote it. */
+  route(model: string, messages: AiChatMessage[], schema: object): Promise<string>;
+  /** Streams an answer; every token has been given to `onToken` when it resolves. */
+  chat(
+    model: string,
+    messages: AiChatMessage[],
+    onToken: (token: string) => void,
+    signal: AbortSignal,
+  ): Promise<void>;
+}
+
 /**
  * Everything the UI needs from the device beyond the database's rows (FC-4): native file
  * dialogs, the file manager, and copying or replacing the database file. Desktop uses the
@@ -114,7 +158,7 @@ export interface PlatformService {
   reloadApp(): void;
   dataInfo(): Promise<DataInfo>;
   appInfo(): Promise<AppInfo>;
-  /** Opens a web page in the user's browser (only the project's issue tracker is allowed). */
+  /** Opens a web page in the user's browser (only the addresses in the opener capability are allowed). */
   openInBrowser(url: string): Promise<void>;
   /**
    * Writes one line to the local log file (DIST-6). Callers must keep user content out
@@ -145,4 +189,6 @@ export interface PlatformService {
   checkForUpdate(): Promise<AvailableUpdate | null>;
   /** Restarts the app, e.g. into an installed update. */
   restartApp(): Promise<void>;
+  /** The AI companion's model. */
+  ai: AiService;
 }
