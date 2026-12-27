@@ -1,0 +1,121 @@
+# Life DB V1.4.1 — Requirements
+
+> Builds on: [V1.4.0 requirements](../v1.4.0/requirements.md) (AI) · [V1 requirements](../v1/requirements.md) (SRCH-1..5, JRN) · [V2.0.1 requirements](../v2.0.1/requirements.md) (SRCH-6..11)
+> Source: [`life-db-developer-overview.md`](../../life-db-developer-overview.md), *How the AI companion works*, *Semantic search*
+> Companion docs: [`design.md`](./design.md) · [`tasks.md`](./tasks.md)
+
+## 1. Purpose
+
+V1.4.1 adds **search by meaning** for the journal. A small embedding model, running in Ollama on the user's computer, turns each journal entry into numbers that capture what it's about. Searching "times I felt overwhelmed" then finds entries that say "everything piled up this week", even though they share no words.
+
+It is used in two places:
+
+- **Search** (SRCH): journal results gain *Similar in meaning*, below the word matches;
+- **Ask** (AI-16): the companion picks journal excerpts by meaning as well as by words.
+
+It follows V1.4.0's privacy rules. Journal text goes to the embedding model only when **journal access** is on (AI-14), never for entries kept from the companion (AI-15), and only to Ollama on this computer (AI-18).
+
+## 2. Scope
+
+### 2.1 In scope
+
+| Area | Requirements |
+| --- | --- |
+| Embedding model and the index | SEM-1..4 |
+| Search by meaning | SEM-5, SEM-6 |
+| Ask uses meaning | SEM-7 |
+| Privacy and export | SEM-8, SEM-9 |
+| Updated earlier requirements | AI-1, AI-3, AI-14, AI-16, SRCH-2 (see §5) |
+
+### 2.2 Out of scope
+
+| Item | Status |
+| --- | --- |
+| Search by meaning for habits, goals, events, money | Not planned. Their names are short and word search finds them |
+| A vector database or SQLite extension | Not planned. A few thousand entries are compared directly (overview, *Semantic search*) |
+| Exporting the index | Not planned. It's rebuilt from the journal (SEM-9) |
+| Other endpoints for embeddings | V1.4.2, with chat |
+| Similar entries on a journal entry's page ("More like this") | Later |
+
+## 3. Glossary
+
+| Term | Meaning |
+| --- | --- |
+| **Embedding model** | A small model that turns text into a list of numbers (a **vector**) so texts with similar meaning get similar vectors |
+| **Chunk** | A piece of an entry, up to about 1,000 characters, split at paragraphs. Long entries have several |
+| **Index** | The vectors of every chunk of every entry that may be indexed (SEM-2) |
+| **Similarity** | How close two vectors are, from 0 to 1 (cosine similarity) |
+
+## 4. Functional requirements
+
+### 4.1 Embedding model and the index
+
+**SEM-1 Embedding model.** Settings → AI SHALL have **Search model** below *Model*, listing the embedding models Ollama has. The chat model list (AI-3) SHALL list only models that can chat, and the search model list only models that can embed. **Download a search model** offers the recommended embedding model (design §3) with its size, through the same download dialog. The first one downloaded becomes the chosen one. Cloud models are refused as for chat (NFR-51).
+
+**SEM-2 What's indexed.** The index SHALL hold the chunks of live journal entries (title and body), except entries kept from the companion. Entries are indexed only while **the companion is on, journal access is on, and a search model is chosen and ready**.
+
+**SEM-3 Building and keeping it current.**
+- Indexing runs in the background, starting after the app is up. It continues where it stopped on the next launch.
+- An entry is (re)indexed **30 seconds after its text last changed**. Only chunks whose text changed are sent again.
+- Choosing a different search model rebuilds the whole index.
+- Settings → AI shows the progress: "**Search by meaning:** 1,240 of 3,000 entries ready", then "Ready" or the reason it's paused (companion off, journal access off, no search model, Ollama not running).
+- Indexing never makes typing or scrolling slower (NFR-56).
+
+**SEM-4 Clearing.** Vectors SHALL be deleted at once when:
+- their entry is deleted, or marked *Keep from companion*;
+- **journal access is turned off**: the whole index. Turning it on again rebuilds it;
+- the user presses **Clear search index** in Settings → AI.
+
+Turning the companion off pauses indexing but keeps the index. Vectors are journal content in another form, so they're treated like journal text.
+
+### 4.2 Search by meaning
+
+**SEM-5 In Search.** When the index is ready, or at least partly built, a search with text SHALL also find journal entries **by meaning**:
+- they're listed under **Similar in meaning**, after the journal word matches, at most 5, most similar first;
+- entries already in the word matches aren't repeated;
+- only entries at or above the similarity threshold are shown (design §4.2). With none, the section isn't shown;
+- each shows its title or date and the start of its most similar chunk (no highlighting: there's no matching word);
+- the search's filters (date range, category, tag, SRCH-4) apply to them as to word matches.
+
+While the index is still being built, the section's heading adds "(still learning your journal: 40%)".
+
+**SEM-6 When it's not available.** With the companion off, journal access off, no search model or Ollama not running, Search works exactly as before, with no new section and no message. Search never waits more than **2 seconds** for the query's vector: after that it shows word matches only.
+
+### 4.3 Ask uses meaning
+
+**SEM-7 Excerpts by meaning.** With the index available, the companion SHALL pick journal excerpts (AI-16) from both:
+- chunks similar to the question (above the threshold), and
+- word matches, as in V1.4.0.
+
+They're merged without repeats, the most relevant first, at most 5 per answer. A meaning excerpt is its chunk, cut to about 400 characters. All of AI-14..16 still applies.
+
+### 4.4 Privacy and export
+
+**SEM-8 Privacy.** Journal text SHALL go to the embedding model only for indexing (SEM-2) and only from the one place allowed to read journal text for AI (NFR-52, design §4.4). The query a user types in Search is sent to the embedding model only when the conditions of SEM-2 hold. Requests go only to Ollama on this computer.
+
+**SEM-9 Not exported.** The index SHALL NOT be in exports. After an import, it's rebuilt as in SEM-3.
+
+## 5. Changes to earlier requirements
+
+- **AI-1 / AI-3:** Settings → AI gains *Search model*, its download, the index progress and *Clear search index*. The chat model list shows only chat models.
+- **AI-14 Journal access:** the switch's hint adds "This also lets Life DB search your journal by meaning." Turning it off deletes the index (SEM-4).
+- **AI-16 Excerpts:** also by meaning (SEM-7).
+- **SRCH-2 Results:** journal results may have a *Similar in meaning* section (SEM-5).
+
+## 6. Open questions
+
+None blocking. **Decided by the spec agent while the user was away** (the user asked for the recommended options):
+
+- **One switch:** journal access (AI-14) also governs search by meaning. Indexing sends journal text to a model, so it needs the same consent. A separate switch would be a second privacy control to understand.
+- **Turning journal access off deletes the index** (not just pauses it), because vectors are journal content in another form.
+- **The index isn't exported** and is rebuilt after an import.
+- **Recommended search model:** `nomic-embed-text` (design §3), small (~270 MB) and widely used; checked at release.
+- **Similar in meaning comes after word matches**, so the exact matches users expect stay first.
+
+## 7. Non-functional requirements
+
+All earlier NFRs still apply. Dataset: the NFR-1 journal (3,000 entries) with every entry indexed (about 6,000 chunks).
+
+- **NFR-55 Meaning search speed.** Comparing a query vector with the whole index SHALL take under **50 ms**. A search with *Similar in meaning*, including embedding the query on a computer with Ollama running, should show within **500 ms**; word matches never wait for it (SEM-6).
+- **NFR-56 Indexing stays out of the way.** Indexing runs in small batches with pauses between them. A perf test SHALL show that typing in the journal editor and opening pages stay within their NFR-1 limits while indexing runs.
+- **NFR-57 Journal privacy, extended.** NFR-52's tests SHALL also cover embedding: with journal access off, or an entry kept from the companion, no embedding request contains its text, and its vectors are gone.

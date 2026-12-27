@@ -796,7 +796,8 @@ Local AI Companion: Ask
 Planned (1.4.1)
 Local AI Companion: semantic journal search
 │
-└── Local embeddings; Ask finds journal excerpts by meaning
+├── Search model in Ollama; journal index built in the background (needs journal access)
+└── Search and Ask find journal entries by meaning (docs/v1.4.1)
         │
         ▼
 Planned (1.4.2)
