@@ -108,7 +108,7 @@ export function createJournalIndexer({
   let checkAgain = false;
   const stops: (() => void)[] = [];
   let busy = 0;
-  let idleWaiters: (() => void)[] = [];
+  const idleWaiters: (() => void)[] = [];
   /** Counts work in flight, for `whenIdle`. */
   const tracked = async <T>(work: () => Promise<T>): Promise<T> => {
     busy++;
