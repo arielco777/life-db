@@ -1,5 +1,7 @@
 import type {
   Account,
+  Budget,
+  BudgetMonth,
   AccountKind,
   Category,
   Cents,
@@ -34,6 +36,7 @@ import type {
   Weekday,
 } from './types';
 import type { ImportMode, ImportPlan } from './importFile';
+import type { SpentByCategory } from './services/budgets';
 import type { CategoryTotal, MonthTotal } from './services/money';
 import type { ExportFile } from './transfer';
 
@@ -460,7 +463,10 @@ export interface MoneyCategoryRepository {
   restore(id: UUID): Promise<void>;
   /** Live transactions using it (MNY-10's question). */
   usage(id: UUID): Promise<number>;
-  /** Deletes it and makes its transactions and recurring items uncategorized, in one transaction. */
+  /**
+   * Deletes it, makes its transactions and recurring items uncategorized, and deletes its
+   * budget (MNY-10, BUD-13), in one transaction.
+   */
   remove(id: UUID): Promise<void>;
 }
 
@@ -556,6 +562,21 @@ export interface TransactionRepository {
   firstDate(): Promise<ISODate | null>;
 }
 
+// ───────── Budgets (V1.3.1, design §2.2) ─────────
+
+export interface BudgetRepository {
+  /** Live budgets. */
+  list(): Promise<Budget[]>;
+  /** Every live month row, of every budget (a small table). */
+  months(): Promise<BudgetMonth[]>;
+  /** BUD-3, BUD-4: sets a budget from a month on; creates or revives it. `categoryId` null is the total. */
+  set(categoryId: UUID | null, fromMonth: ISOMonth, amountCents: Cents, carryOver: boolean): Promise<void>;
+  /** BUD-3: removes a budget from a month on (a row with no amount). */
+  remove(categoryId: UUID | null, fromMonth: ISOMonth): Promise<void>;
+  /** BUD-5: other spending per expense category and month, from `from` to `to`, in one GROUP BY. */
+  spent(from: ISOMonth, to: ISOMonth): Promise<SpentByCategory[]>;
+}
+
 // ───────── Export & import (V1.5) ─────────
 
 export interface TransferRepository {
@@ -587,4 +608,5 @@ export interface Repositories {
   moneyCategories: MoneyCategoryRepository;
   recurringItems: RecurringItemRepository;
   transactions: TransactionRepository;
+  budgets: BudgetRepository;
 }

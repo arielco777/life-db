@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Route, Routes, useSearchParams } from 'react-router-dom';
 import { AccountDialog } from './AccountDialog';
 import { AccountPage } from './AccountPage';
+import { BudgetsTab } from './BudgetsTab';
 import { useAccounts } from './hooks';
 import { MonthsTab } from './MonthsTab';
 import { Overview } from './Overview';
@@ -12,11 +13,12 @@ import { TRANSACTION_PARAMS, TransactionsTab } from './TransactionsTab';
 import type { ISODate, RecurringItem, Transaction } from '@/domain/types';
 import { Tabs, type TabDef } from '@/ui/Tabs';
 
-type Tab = 'overview' | 'transactions' | 'recurring' | 'months';
+type Tab = 'overview' | 'transactions' | 'recurring' | 'budgets' | 'months';
 const TABS: TabDef<Tab>[] = [
   { key: 'overview', label: 'Overview' },
   { key: 'transactions', label: 'Transactions' },
   { key: 'recurring', label: 'Recurring' },
+  { key: 'budgets', label: 'Budgets' },
   { key: 'months', label: 'Months' },
 ];
 
@@ -58,6 +60,16 @@ export function MoneyPage() {
       return out;
     });
   const open = (transaction: Transaction) => setDialog({ kind: 'transaction', transaction });
+  /** The Months and Budgets tabs keep their month in the URL. */
+  const selectMonth = (m: string) =>
+    setParams(
+      (p) => {
+        const out = new URLSearchParams(p);
+        out.set('month', m);
+        return out;
+      },
+      { replace: true },
+    );
 
   return (
     <section className="stack">
@@ -85,23 +97,15 @@ export function MoneyPage() {
               onOpen={open}
               onRecord={(item, due) => setDialog({ kind: 'record', item, due })}
               onSeeAll={() => select('transactions')}
+              onSeeBudgets={() => select('budgets')}
             />
           )}
           {tab === 'transactions' && <TransactionsTab onOpen={open} />}
           {tab === 'months' && (
-            <MonthsTab
-              selected={params.get('month') ?? undefined}
-              onSelect={(m) =>
-                setParams(
-                  (p) => {
-                    const out = new URLSearchParams(p);
-                    out.set('month', m);
-                    return out;
-                  },
-                  { replace: true },
-                )
-              }
-            />
+            <MonthsTab selected={params.get('month') ?? undefined} onSelect={selectMonth} />
+          )}
+          {tab === 'budgets' && (
+            <BudgetsTab selected={params.get('month') ?? undefined} onSelect={selectMonth} />
           )}
           {tab === 'recurring' && (
             <RecurringTab

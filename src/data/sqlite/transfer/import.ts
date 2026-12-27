@@ -138,14 +138,39 @@ function combineSameNames(file: ExportFile, app: AppIndex) {
     renamed.has(a.id) ? { ...a, name: renamed.get(a.id) } : a,
   );
   // Two links can become the same one (the entity was tagged with both): keep the newest.
-  const links = new Map<string, Row>();
-  for (const r of rowsOf(file, 'entityTags')) {
-    const moved = tags.has(r.tagId as string) ? { ...r, tagId: tags.get(r.tagId as string) } : r;
-    const link = { ...moved, id: expectedNaturalId('entityTags', moved)! } as Row;
-    const prev = links.get(link.id);
-    if (!prev || link.updatedAt > prev.updatedAt) links.set(link.id, link);
-  }
-  out.entityTags = [...links.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
+  const newest = (rows: Row[]) => {
+    const byId = new Map<string, Row>();
+    for (const r of rows) {
+      const prev = byId.get(r.id);
+      if (!prev || r.updatedAt > prev.updatedAt) byId.set(r.id, r);
+    }
+    return [...byId.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
+  };
+  out.entityTags = newest(
+    rowsOf(file, 'entityTags').map((r) => {
+      const moved = tags.has(r.tagId as string) ? { ...r, tagId: tags.get(r.tagId as string) } : r;
+      return { ...moved, id: expectedNaturalId('entityTags', moved)! } as Row;
+    }),
+  );
+  // A budget on a combined spending category moves to the app's category, and its ID (and its
+  // month rows' IDs) follow, so it lines up with the app's budget on it (V1.3.1 design §2.3).
+  const budgetIds = new Map<string, string>();
+  out.budgets = newest(
+    rowsOf(file, 'budgets').map((r) => {
+      const moved = moveCategory(moneyCategories)(r);
+      const id = expectedNaturalId('budgets', moved)!;
+      if (id !== r.id) budgetIds.set(r.id, id);
+      return { ...moved, id } as Row;
+    }),
+  );
+  out.budgetMonths = newest(
+    rowsOf(file, 'budgetMonths').map((r) => {
+      const moved = budgetIds.has(r.budgetId as string)
+        ? { ...r, budgetId: budgetIds.get(r.budgetId as string) }
+        : r;
+      return { ...moved, id: expectedNaturalId('budgetMonths', moved)! } as Row;
+    }),
+  );
   return { file: out as ExportFile, combined, renamedAccounts: renamed.size };
 }
 

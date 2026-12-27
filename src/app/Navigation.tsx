@@ -2,7 +2,8 @@ import { useEffect, useId } from 'react';
 import { NavLink } from 'react-router-dom';
 import { SHOW_DEBUG } from './features';
 import { useDutiesLeft } from '@/features/duties/hooks';
-import { useMoneyDue } from '@/features/money/hooks';
+import { overText } from '@/features/money/budgetText';
+import { useMoneyBadge } from '@/features/money/hooks';
 import { lockNow, useLockKind, useLocking } from '@/features/lock/AppLockSection';
 import { NavSearch } from '@/features/search/NavSearch';
 import { useSearchState } from '@/features/search/SearchProvider';
@@ -53,36 +54,41 @@ export function DutiesBadge() {
   );
 }
 
-/** MNY-17: how many recurring items are due today or earlier, on *Money*. */
+/** MNY-17, BUD-12: recurring items due today or earlier plus budgets over, on *Money*. */
 export function MoneyBadge() {
-  const count = useMoneyDue();
-  if (count === 0) return null;
+  const { due, over } = useMoneyBadge();
+  if (due + over === 0) return null;
   return (
     <span className="nav-badge">
-      <span aria-hidden>{count}</span>
-      <span className="sr-only">, {dueText(count)}</span>
+      <span aria-hidden>{due + over}</span>
+      <span className="sr-only">, {moneyParts(due, over).join(', ')}</span>
     </span>
   );
 }
 
 const dueText = (n: number) => (n === 1 ? '1 recurring item due' : `${n} recurring items due`);
+/** The label's non-zero parts (BUD-12). */
+const moneyParts = (due: number, over: number) => [
+  ...(due > 0 ? [dueText(due)] : []),
+  ...(over > 0 ? [overText(over)] : []),
+];
 
 /**
- * NAV-7: the menu button's badge, duties left plus recurring items due, labelled with both:
- * "Menu, 3 duties left, 2 recurring items due".
+ * NAV-7: the menu button's badge, duties left plus recurring items due plus budgets over,
+ * labelled with the non-zero parts: "Menu, 3 duties left, 2 recurring items due, 1 budget over".
  */
 export function MenuBadge() {
   const duties = useDutiesLeft().count;
-  const due = useMoneyDue();
-  if (duties + due === 0) return null;
+  const { due, over } = useMoneyBadge();
+  if (duties + due + over === 0) return null;
   const parts = [
-    duties > 0 && (duties === 1 ? '1 duty left' : `${duties} duties left`),
-    due > 0 && dueText(due),
+    ...(duties > 0 ? [duties === 1 ? '1 duty left' : `${duties} duties left`] : []),
+    ...moneyParts(due, over),
   ];
   return (
     <span className="nav-badge">
-      <span aria-hidden>{duties + due}</span>
-      <span className="sr-only">, {parts.filter(Boolean).join(', ')}</span>
+      <span aria-hidden>{duties + due + over}</span>
+      <span className="sr-only">, {parts.join(', ')}</span>
     </span>
   );
 }

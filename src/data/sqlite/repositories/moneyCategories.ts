@@ -119,6 +119,15 @@ export function createMoneyCategoryRepository(ctx: RepoContext): MoneyCategoryRe
           params: [now, id],
         },
         {
+          sql: `UPDATE budget_months SET deleted_at = ?, updated_at = ?
+                WHERE deleted_at IS NULL AND budget_id IN (SELECT id FROM budgets WHERE category_id = ?)`,
+          params: [now, now, id],
+        },
+        {
+          sql: 'UPDATE budgets SET deleted_at = ?, updated_at = ? WHERE category_id = ? AND deleted_at IS NULL',
+          params: [now, now, id],
+        },
+        {
           sql: 'UPDATE money_categories SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL',
           params: [now, now, id],
         },

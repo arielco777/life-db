@@ -2584,3 +2584,83 @@ button.tab.active {
   border-radius: 0 4px 4px 0;
   background: var(--chart-series);
 }
+
+/* Budgets (V1.3.1, design §4.1) */
+.budget-head {
+  flex-wrap: wrap;
+}
+.budget-month {
+  margin: 0;
+  min-width: 10em;
+  text-align: center;
+  font-size: 1.1rem;
+}
+.budget-committed {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.budget-rows {
+  margin: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+.budget-row {
+  display: grid;
+  grid-template-columns: minmax(8em, 1fr) 4fr;
+  gap: var(--space-1) var(--space-3);
+  align-items: center;
+}
+.budget-open {
+  display: grid;
+  grid-template-columns: minmax(10em, 1.5fr) minmax(7em, 1fr) minmax(6em, 1.5fr) 8em;
+  gap: var(--space-3);
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  color: inherit;
+  border: 1px solid transparent;
+  padding: var(--space-1) var(--space-2);
+  font-variant-numeric: tabular-nums;
+}
+.budget-open:hover {
+  border-color: var(--border);
+  background: var(--paper);
+}
+.budget-left {
+  text-align: right;
+  white-space: nowrap;
+}
+.budget-track {
+  display: block;
+  height: 10px;
+  border-radius: 4px;
+  background: var(--border);
+  overflow: hidden;
+}
+.budget-fill {
+  display: block;
+  height: 100%;
+  background: var(--chart-series);
+}
+.budget-over .budget-fill {
+  background: var(--error);
+}
+.budget-status {
+  white-space: nowrap;
+}
+.budget-hint {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+@media (max-width: 640px) {
+  .budget-row {
+    grid-template-columns: 1fr;
+  }
+  .budget-open {
+    grid-template-columns: 1fr auto;
+  }
+  .budget-track {
+    grid-column: 1 / -1;
+  }
+}

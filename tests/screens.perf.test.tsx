@@ -31,6 +31,9 @@ const BUDGET = {
   money: 300,
   moneyFilter: 200,
   moneySave: 100,
+  budgets: 300,
+  budgetMonth: 200,
+  budgetSave: 100,
 };
 /**
  * Shared CI runners are slower and noisier than a desktop, and these tests run React's
@@ -498,6 +501,67 @@ describe('screen performance on a multi-year dataset (NFR-1, task 9.6)', () => {
       expect(list).toBeLessThan(BUDGET.money * SLACK);
       expect(filter).toBeLessThan(BUDGET.moneyFilter * SLACK);
       expect(save).toBeLessThan(BUDGET.moneySave * SLACK);
+    } finally {
+      vi.useRealTimers();
+    }
+  }, 120_000);
+  it(`Budgets: the tab and the Overview with budgets < ${BUDGET.budgets} ms, a month < ${BUDGET.budgetMonth} ms, budgets after a save < ${BUDGET.budgetSave} ms (NFR-42)`, async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 7, 14, 12, 0) });
+    try {
+      const app = await openSeeded('/day/2026-08-13', {}, true);
+      await waitFor(() => expect(screen.getAllByRole('checkbox').length).toBeGreaterThan(0), SLOW);
+      const overviewReady = () => {
+        expect(screen.getByRole('list', { name: 'Budgets · August' }).children.length).toBeGreaterThan(0);
+        expect(screen.getByRole('table').textContent).not.toContain('…');
+      };
+      const tabReady = (month: string) => () => {
+        expect(screen.getByRole('list', { name: `Budgets for ${month}` }).children).toHaveLength(40);
+      };
+      // Warm-up visits.
+      await app.user.click(screen.getByRole('link', { name: /^Money/ }));
+      await waitFor(overviewReady, SLOW);
+      await app.user.click(screen.getByRole('tab', { name: 'Budgets' }));
+      await waitFor(tabReady('August 2026'), SLOW);
+      await app.user.click(screen.getByRole('link', { name: 'Today' }));
+      await screen.findByRole('heading', { level: 1 }, SLOW);
+
+      const overview = await timeUntil(
+        () => app.user.click(screen.getByRole('link', { name: /^Money/ })),
+        overviewReady,
+      );
+      const tab = await timeUntil(
+        () => app.user.click(screen.getByRole('tab', { name: 'Budgets' })),
+        tabReady('August 2026'),
+      );
+      const month = await timeUntil(
+        () => app.user.click(screen.getByRole('button', { name: 'Previous month' })),
+        tabReady('July 2026'),
+      );
+      await app.user.click(screen.getByRole('button', { name: 'Next month' }));
+      await waitFor(tabReady('August 2026'), SLOW);
+
+      // A save: from Save until the total budget's row shows it.
+      const total = () => screen.getByRole('button', { name: /^Total budget: / }).getAttribute('aria-label');
+      const before = total();
+      await app.user.click(screen.getByRole('button', { name: '+ Add transaction' }));
+      const dialog = screen.getByRole('dialog');
+      await app.user.click(within(dialog).getByRole('radio', { name: 'Expense' }));
+      await app.user.type(within(dialog).getByLabelText('Amount'), '12.34');
+      await app.user.selectOptions(within(dialog).getByLabelText('Account'), 'Account 1');
+      const save = await timeUntil(
+        () => app.user.click(within(dialog).getByRole('button', { name: 'Save' })),
+        () => {
+          expect(screen.queryByRole('dialog')).toBeNull();
+          expect(total()).not.toBe(before);
+        },
+      );
+      console.info(
+        `budgets: overview ${overview.toFixed(0)} ms, tab ${tab.toFixed(0)} ms, month ${month.toFixed(0)} ms, save ${save.toFixed(0)} ms`,
+      );
+      expect(overview).toBeLessThan(BUDGET.budgets * SLACK);
+      expect(tab).toBeLessThan(BUDGET.budgets * SLACK);
+      expect(month).toBeLessThan(BUDGET.budgetMonth * SLACK);
+      expect(save).toBeLessThan(BUDGET.budgetSave * SLACK);
     } finally {
       vi.useRealTimers();
     }

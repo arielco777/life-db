@@ -1,15 +1,19 @@
 import { useId, useState, type FormEvent } from 'react';
-import { useMoneyCategories, useMoneyCategoryActions, useMoneyCategoryUsage } from './hooks';
+import { useBudgets, useMoneyCategories, useMoneyCategoryActions, useMoneyCategoryUsage } from './hooks';
 import type { MoneyCategory, MoneyCategoryKind } from '@/domain/types';
 import { ConfirmDialog } from '@/ui/ConfirmDialog';
 import { Modal } from '@/ui/Modal';
 
-/** MNY-10: "12 transactions use Dining out. They'll become Uncategorized." */
-export function deleteCategoryText(name: string, n: number): string {
-  if (n === 0) return `No transactions use ${name}.`;
+/**
+ * MNY-10: "12 transactions use Dining out. They'll become Uncategorized, and its budget is
+ * removed." The budget part only when it has one (V1.3.1).
+ */
+export function deleteCategoryText(name: string, n: number, hasBudget = false): string {
+  if (n === 0) return `No transactions use ${name}.${hasBudget ? ' Its budget is removed.' : ''}`;
+  const tail = hasBudget ? ', and its budget is removed.' : '.';
   return n === 1
-    ? `1 transaction uses ${name}. It will become Uncategorized.`
-    : `${n.toLocaleString()} transactions use ${name}. They’ll become Uncategorized.`;
+    ? `1 transaction uses ${name}. It will become Uncategorized${tail}`
+    : `${n.toLocaleString()} transactions use ${name}. They’ll become Uncategorized${tail}`;
 }
 
 /**
@@ -36,6 +40,7 @@ export function ManageCategories({ onClose }: { onClose(): void }) {
 
 function DeleteCategory({ category, onDone }: { category: MoneyCategory; onDone(): void }) {
   const usage = useMoneyCategoryUsage(category.id).data;
+  const hasBudget = !!useBudgets().data?.budgets.some((b) => b.categoryId === category.id);
   const { remove } = useMoneyCategoryActions();
   return (
     <ConfirmDialog
@@ -46,7 +51,11 @@ function DeleteCategory({ category, onDone }: { category: MoneyCategory; onDone(
       onCancel={onDone}
       onConfirm={() => void remove.mutateAsync(category.id).then(onDone, onDone)}
     >
-      <p>{usage === undefined ? 'Counting its transactions…' : deleteCategoryText(category.name, usage)}</p>
+      <p>
+        {usage === undefined
+          ? 'Counting its transactions…'
+          : deleteCategoryText(category.name, usage, hasBudget)}
+      </p>
     </ConfirmDialog>
   );
 }

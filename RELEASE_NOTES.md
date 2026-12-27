@@ -1,10 +1,9 @@
-# Life DB 1.3.0
+# Life DB 1.3.1
 
-**This update adds Money: your accounts, what you spend and earn, and the bills that repeat.** Your other data stays as it was. Life DB makes a backup before it adds the new tables.
+**This update adds budgets to Money: monthly limits on your spending, so you can see what's left this month.** Your data stays as it was. Life DB makes a backup before it adds the new tables.
 
-- **Accounts:** add cash, bank accounts, savings and credit cards, each with a starting balance. The Overview shows every balance, what each card owes, and the total.
-- **Transactions:** add expenses, incomes and transfers by hand in a few keystrokes. Life DB remembers the last account and type you used, and **Save and add another** keeps the dialog open for the next one. Filter the list by month, account, type, category, recurring or other, or by words in the description or note.
-- **Recurring items:** add rent, bills, subscriptions and pay with their schedule. When one is due, it waits on the Overview for you to **Record** it, with the amount changed if it was different, or **Skip** it. Nothing is recorded without you, and the **Money** badge shows how many are due.
-- **Recurring and other spending:** expenses linked to a recurring item are shown apart from everything else, so you can see what's fixed and what you choose.
-- **Months:** income, expenses and net for the last 12 months, and each month by category, with links to its transactions. Spending categories can be renamed, added, archived or deleted from **Manage categories**.
-- **Export:** a full export now includes Money, and **Transactions (CSV)** opens in any spreadsheet. Exports from earlier versions still import.
+- **Budgets:** set a monthly limit on any spending category, and one total budget on all your spending. A change applies from this month or next month on; past months keep the budgets they had.
+- **What's left after recurring:** the new **Budgets** tab shows the month's income, what recurring bills take (including those still due), and what's left. Budgets count everything else, so the bills you can't change don't use them up.
+- **Carry over:** turn it on for a budget to add what's left to next month, or take overspending from it.
+- **On track, near the limit, or over:** each budget shows what's spent, what's left and its status in words. The Overview shows the budgets that need a look, a message tells you when an expense pushes a budget over, and the **Money** badge counts budgets over.
+- **Export:** a full export now includes budgets. Exports from earlier versions still import.

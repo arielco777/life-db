@@ -10,6 +10,7 @@ import {
   upgradeFormat1To2,
   upgradeFormat2To3,
   upgradeFormat3To4,
+  upgradeFormat4To5,
   type ExportFile,
   type ExportRow,
   type ExportTable,
@@ -41,6 +42,8 @@ export const TABLE_LABELS: Record<ExportTable, { one: string; many: string }> = 
   moneyCategories: { one: 'spending category', many: 'spending categories' },
   recurringItems: { one: 'recurring item', many: 'recurring items' },
   transactions: { one: 'transaction', many: 'transactions' },
+  budgets: { one: 'budget', many: 'budgets' },
+  budgetMonths: { one: 'budget amount', many: 'budget amounts' },
 };
 
 /** Table an `entityTags.entityType` points into. */
@@ -86,6 +89,8 @@ export const REFERENCES: {
     { column: 'categoryId', to: 'moneyCategories', required: false },
     { column: 'recurringId', to: 'recurringItems', required: false },
   ],
+  budgets: [{ column: 'categoryId', to: 'moneyCategories', required: false }],
+  budgetMonths: [{ column: 'budgetId', to: 'budgets', required: true }],
 };
 
 /** The table a reference points into, for this row. */
@@ -112,6 +117,13 @@ export function expectedNaturalId(table: ExportTable, r: Record<string, unknown>
       return naturalId('goal_progress', s('goalId'), s('mode'), s('date'));
     case 'entityTags':
       return naturalId('entity_tag', s('tagId'), s('entityType'), s('entityId'));
+    case 'budgets':
+      return naturalId(
+        'budget',
+        r.categoryId === null || r.categoryId === undefined ? 'total' : s('categoryId'),
+      );
+    case 'budgetMonths':
+      return naturalId('budget_month', s('budgetId'), s('fromMonth'));
     default:
       return null;
   }
@@ -167,6 +179,8 @@ export function parseExport(text: string): ExportFile {
   if (format === 1) raw = upgradeFormat1To2(raw as Record<string, unknown>);
   if (format === 1 || format === 2) raw = upgradeFormat2To3(raw as Record<string, unknown>);
   if (format === 1 || format === 2 || format === 3) raw = upgradeFormat3To4(raw as Record<string, unknown>);
+  if (typeof format === 'number' && format >= 1 && format <= 4)
+    raw = upgradeFormat4To5(raw as Record<string, unknown>);
 
   const parsed = exportFileSchema.safeParse(raw);
   if (!parsed.success) {

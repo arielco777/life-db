@@ -72,12 +72,12 @@ async function seed(ctx: Ctx) {
   return { checking, visa, coffee, rent, paid, latte, gym };
 }
 
-describe('Money in export and import (format 4)', () => {
+describe('Money in export and import (format 4, now 5)', () => {
   it('export → replace → export gives the same file; tombstones keep refs, never amounts or text', async () => {
     const a = await setup();
     const { latte, gym, checking } = await seed(a);
     const file = await exportOf(a);
-    expect(file).toMatchObject({ format: 4, schemaVersion: 6 });
+    expect(file).toMatchObject({ format: 5, schemaVersion: 7 });
     expect(file.accounts).toHaveLength(2);
     expect(file.moneyCategories).toHaveLength(14);
     expect(file.recurringItems).toHaveLength(2);
@@ -123,12 +123,20 @@ describe('Money in export and import (format 4)', () => {
     const a = await setup();
     await a.repos.habits.create({ name: 'Run', type: 'duration', startDate: '2026-01-01' });
     const rest = JSON.parse(await exportText(a));
-    for (const t of ['accounts', 'moneyCategories', 'recurringItems', 'transactions']) delete rest[t];
+    for (const t of [
+      'accounts',
+      'moneyCategories',
+      'recurringItems',
+      'transactions',
+      'budgets',
+      'budgetMonths',
+    ])
+      delete rest[t];
     const v126 = JSON.stringify({ ...rest, format: 3, schemaVersion: 5, appVersion: '1.2.6' });
 
     const file = parseExport(v126);
     expect(file).toMatchObject({
-      format: 4,
+      format: 5,
       accounts: [],
       moneyCategories: [],
       recurringItems: [],

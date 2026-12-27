@@ -761,18 +761,21 @@ Money: accounts and transactions
 └── Income / Expenses: months, spending categories, recurring vs other spending (docs/v1.3.0)
         │
         ▼
-Planned (1.3.1)
+V1.3.1
 Money: budgets
 │
-└── Budgets
+├── Monthly budgets per expense category and a total, from a month on
+├── Other spending only; recurring shown as committed; carry-over
+└── Near / over warnings, toast and badge (docs/v1.3.1)
         │
         ▼
-Planned (1.3.2)
+V1.3.2
 Money: savings, debt, net worth
 │
-├── Savings
-├── Debt
-└── Net Worth
+├── Savings goals: Life DB goals that follow account balances, with pace
+├── Debt: loans and mortgages, APR, payoff estimates, pay more
+├── Net worth: accounts only, month by month
+└── Recurring transfers (docs/v1.3.2)
         │
         ▼
 Planned (1.4.x)

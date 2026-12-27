@@ -3,15 +3,15 @@ import { isoDate, isoMonth } from './schemas';
 import type { Settings } from './types';
 
 /**
- * The Life DB export file, format 4 (V1.5 design §2.1, EXP-1; duties added in V1.6, DUTY-14;
- * goal progress history in V2.2, GOAL-8; Money in V1.3.0, MNY-13). It mirrors the tables, one
+ * The Life DB export file, format 5 (V1.5 design §2.1, EXP-1; duties added in V1.6, DUTY-14;
+ * goal progress history in V2.2, GOAL-8; Money in V1.3.0, MNY-13; budgets in V1.3.1, BUD-13). It mirrors the tables, one
  * array per table with columns in camelCase, so it is lossless and import is plain inserts.
  * Defined once here: export output is typed by it and import parses with it.
  *
  * Deleted rows are **tombstones**: id, timestamps and their reference columns (required
  * foreign keys and natural-ID parts), never names, text, values or notes.
  */
-export const EXPORT_FORMAT = 4;
+export const EXPORT_FORMAT = 5;
 export const EXPORT_APP = 'life-db';
 
 const timestamp = z
@@ -247,6 +247,18 @@ export const EXPORT_TABLES = {
     refs: ['accountId', 'toAccountId', 'categoryId', 'recurringId'],
     booleans: [],
   }),
+  budgets: spec({
+    sql: 'budgets',
+    columns: { categoryId: nullable(id) },
+    refs: ['categoryId'],
+    booleans: [],
+  }),
+  budgetMonths: spec({
+    sql: 'budget_months',
+    columns: { budgetId: id, fromMonth: isoMonth, amountCents: nullable(cents), carryOver: z.boolean() },
+    refs: ['budgetId', 'fromMonth'],
+    booleans: ['carryOver'],
+  }),
 } as const;
 
 export type ExportTable = keyof typeof EXPORT_TABLES;
@@ -280,6 +292,8 @@ const S = {
   moneyCategories: rowSchemas(EXPORT_TABLES.moneyCategories),
   recurringItems: rowSchemas(EXPORT_TABLES.recurringItems),
   transactions: rowSchemas(EXPORT_TABLES.transactions),
+  budgets: rowSchemas(EXPORT_TABLES.budgets),
+  budgetMonths: rowSchemas(EXPORT_TABLES.budgetMonths),
 };
 export const EXPORT_ROW_SCHEMAS = S;
 
@@ -333,6 +347,8 @@ export const exportFileSchema = z.object({
   moneyCategories: z.array(S.moneyCategories.row),
   recurringItems: z.array(S.recurringItems.row),
   transactions: z.array(S.transactions.row),
+  budgets: z.array(S.budgets.row),
+  budgetMonths: z.array(S.budgetMonths.row),
 });
 
 export type ExportFile = z.infer<typeof exportFileSchema>;
@@ -366,6 +382,11 @@ export function upgradeFormat3To4(raw: Record<string, unknown>): Record<string, 
     recurringItems: raw.recurringItems ?? [],
     transactions: raw.transactions ?? [],
   };
+}
+
+/** Format 4 (V1.3.0) → 5 (V1.3.1): no budgets (design §2.3). */
+export function upgradeFormat4To5(raw: Record<string, unknown>): Record<string, unknown> {
+  return { ...raw, format: 5, budgets: raw.budgets ?? [], budgetMonths: raw.budgetMonths ?? [] };
 }
 
 export type ExportRow<T extends ExportTable> = ExportFile[T][number];
