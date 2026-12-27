@@ -43,14 +43,17 @@ export function lastExchanges(messages: readonly AiMessage[], n = HISTORY_EXCHAN
 
 const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
-/** The names the model may use. Names only: no journal text, notes or values (design §4.1). */
+/**
+ * The names the model may use. Names only: no journal text, notes or values (design §4.1).
+ * No tag names either: a tag can name what an entry kept from the companion is about (AI-15),
+ * and the model doesn't need them to pick search words.
+ */
 export interface RouteNames {
   habits: string[];
   goals: string[];
   categories: string[];
   accounts: string[];
   events: string[];
-  tags: string[];
 }
 
 const list = (label: string, names: string[]) => `${label}: ${names.length ? names.join(', ') : '(none)'}`;
@@ -80,7 +83,6 @@ export function routeSystemMessage(today: ISODate, names: RouteNames): string {
     list('Spending categories', names.categories),
     list('Accounts', names.accounts),
     list('Life events', names.events),
-    list('Journal tags', names.tags),
   ].join('\n');
 }
 
