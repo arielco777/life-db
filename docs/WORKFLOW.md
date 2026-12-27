@@ -10,6 +10,11 @@ Life DB is built by two Claude sessions working together, with the user deciding
 
 A new session should know which of the two it is. If it doesn't, it asks the user.
 
+[`CLAUDE.md`](../CLAUDE.md) at the repository root is the quick start for any agent: where
+things are, what CI runs, and the conventions that aren't obvious from the code. Claude Code
+loads it into every session. Whoever loses time to something a new agent would hit adds a
+line there.
+
 ## Naming
 
 A spec is named by the app version it ships as: V1.3.2 ships as app version **1.3.2**. The
