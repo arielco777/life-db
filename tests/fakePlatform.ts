@@ -45,10 +45,18 @@ export function fakePlatform(info: Partial<DataInfo> = {}) {
     aiRoutes: [] as string[],
     /** What the next `ai.chat` calls stream, word by word, in order; nothing when empty. */
     aiAnswers: [] as string[],
-    /** When set, the next route, chat or pull rejects with it. */
+    /**
+     * What texts mean to the fake search model: any text containing the key gets this vector,
+     * so texts without a shared word can be made similar. Any other text is similar only to
+     * itself.
+     */
+    aiVectors: new Map<string, number[]>(),
+    /** When set, the next route, chat, embed or pull rejects with it. */
     aiError: null as AiError | null,
     /** Everything sent to the model, whole (NFR-52, NFR-53). */
     aiRequests: [] as { op: 'route' | 'chat'; model: string; messages: AiChatMessage[] }[],
+    /** Every text sent to the search model, with its prefix (SEM-8, NFR-57). */
+    aiEmbeds: [] as { model: string; inputs: string[] }[],
   };
   const failAi = () => {
     const e = state.aiError;
@@ -57,6 +65,22 @@ export function fakePlatform(info: Partial<DataInfo> = {}) {
   };
   const stopIfAborted = (signal: AbortSignal) => {
     if (signal.aborted) throw new AiError('cancelled');
+  };
+  /** Set vectors use the first dimensions; every other text gets one of its own after them. */
+  const DIMS = 512;
+  const OWN_FROM = 16;
+  const ownDimension = new Map<string, number>();
+  const vectorOf = (text: string): number[] => {
+    const vector = new Array<number>(DIMS).fill(0);
+    const set = [...state.aiVectors].find(([key]) => text.includes(key))?.[1];
+    if (set) {
+      if (set.length > OWN_FROM) throw new Error(`Set vectors have at most ${OWN_FROM} numbers`);
+      set.forEach((x, i) => (vector[i] = x));
+      return vector;
+    }
+    if (!ownDimension.has(text)) ownDimension.set(text, OWN_FROM + (ownDimension.size % (DIMS - OWN_FROM)));
+    vector[ownDimension.get(text)!] = 1;
+    return vector;
   };
   const ai = {
     status: vi.fn(async (): Promise<AiStatus> => state.aiStatus),
@@ -70,7 +94,12 @@ export function fakePlatform(info: Partial<DataInfo> = {}) {
       }
       const models = [
         ...state.aiStatus.models,
-        { name: model, sizeBytes: 1_900_000_000, kind: 'chat' as const },
+        {
+          name: model,
+          sizeBytes: 1_900_000_000,
+          kind: model.includes('embed') ? ('embedding' as const) : ('chat' as const),
+          digest: `sha-${model}`,
+        },
       ];
       state.aiStatus = { ...state.aiStatus, models };
     }),
@@ -108,6 +137,15 @@ export function fakePlatform(info: Partial<DataInfo> = {}) {
         stopIfAborted(signal);
       },
     ),
+    embed: vi.fn(async (model: string, inputs: string[], signal: AbortSignal): Promise<number[][]> => {
+      stopIfAborted(signal);
+      state.aiEmbeds.push({ model, inputs: [...inputs] });
+      failAi();
+      // The model takes a moment, so a test can abort in between.
+      await Promise.resolve();
+      stopIfAborted(signal);
+      return inputs.map(vectorOf);
+    }),
   } satisfies AiService;
   const recoveryKeys = ['7KQ2-M9XD-4TPA-WC81-HN3E-ZR6V', 'B3NW-8XTQ-2RJC-5MZE-9VKH-0PGD'];
   const checkProof = (proof: LockProof): LockCheck => {

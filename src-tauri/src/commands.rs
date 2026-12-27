@@ -467,6 +467,18 @@ pub async fn ai_route(
     ai.requests.run(request_id, route).await
 }
 
+/// A vector for each text, in the same order (SEM-1).
+#[tauri::command]
+pub async fn ai_embed(
+    ai: State<'_, Ai>,
+    request_id: String,
+    model: String,
+    inputs: Vec<String>,
+) -> AiResult<Vec<Vec<f32>>> {
+    let embed = ai.client()?.embed(&model, &inputs);
+    ai.requests.run(request_id, embed).await
+}
+
 /// Streams an answer (AI-6). Returns how many tokens were sent: a channel keeps their order,
 /// but the last ones can reach the frontend after this result.
 #[tauri::command]

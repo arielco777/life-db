@@ -8,8 +8,8 @@ import { renderWithApp } from '../../../tests/render';
 import type { Settings } from '@/domain/types';
 import { AiError } from '@/platform/PlatformService';
 
-const QWEN = { name: 'qwen2.5:3b', sizeBytes: 1_929_912_432, kind: 'chat' as const };
-const LLAMA = { name: 'llama3.2:3b', sizeBytes: 2_019_393_189, kind: 'chat' as const };
+const QWEN = { name: 'qwen2.5:3b', sizeBytes: 1_929_912_432, kind: 'chat' as const, digest: 'a' };
+const LLAMA = { name: 'llama3.2:3b', sizeBytes: 2_019_393_189, kind: 'chat' as const, digest: 'b' };
 
 function withModels(...models: (typeof QWEN)[]): FakePlatform {
   const platform = fakePlatform();
@@ -55,7 +55,12 @@ describe('Settings → AI (AI-1…3, AI-8, AI-14)', () => {
 
   it('offers and chooses only models that can chat', async () => {
     const platform = withModels(QWEN);
-    const embed = { name: 'nomic-embed-text:latest', sizeBytes: 274_302_450, kind: 'embedding' as const };
+    const embed = {
+      name: 'nomic-embed-text:latest',
+      sizeBytes: 274_302_450,
+      kind: 'embedding' as const,
+      digest: 'c',
+    };
     platform.aiStatus.models.unshift(embed);
     const app = await open(platform);
     expect(await screen.findByText('Ollama is running with qwen2.5:3b.')).toBeInTheDocument();
