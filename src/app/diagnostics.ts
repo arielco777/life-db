@@ -2,6 +2,8 @@ import type { PlatformService } from '@/platform/PlatformService';
 
 /** Where "Report an issue" goes (DIST-4). */
 export const ISSUES_URL = 'https://github.com/arielco777/life-db/issues';
+/** The latest release's page, for installs the updater can't update (UPD-2). */
+export const RELEASES_URL = 'https://github.com/arielco777/life-db/releases/latest';
 
 /**
  * Removes anything quoted from text bound for the log or an issue (SEC-3). Error messages

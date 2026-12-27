@@ -17,9 +17,9 @@ V1.3.3 ships as **app version 1.3.3** through the updater. It has no data migrat
 
 ## Phase 68 — Updates
 
-- [ ] 68.1 `BootUpdate`: the platform `Pick` gains `checkForUpdate`, `restartApp` and `log`; states and transitions; release notes; progress; error messages (check, none, install, restart) with *Try again* and *Open download page* (`RELEASES_URL`); live region and focus. Wired into `BootScreen`'s `too-new` case, which also gains the `<Actions>` row. Capability: add `https://github.com/arielco777/life-db/releases/*` to `opener:allow-open-url` in `src-tauri/capabilities/default.json` and update its description. [UPD-1..3, DIST-4, NFR-48, NFR-49]
-- [ ] 68.2 `useReconnectUpdateCheck` in `updates.ts` with `useEffectEvent`, called from `UpdateNotice`. [UPD-4, DIST-2]
-- [ ] 68.3 Tests: `BootUpdate.test.tsx` for every outcome (restart failure included) with a fake platform and no providers; the `too-new` screen in `src/app/boot.test.tsx`, whose fake platform gains `checkForUpdate`, `restartApp` and `log`; reconnect cases with `window.dispatchEvent(new Event('online'))`; axe. [UPD-1..4, NFR-48, NFR-49]
+- [x] 68.1 `BootUpdate`: the platform `Pick` gains `checkForUpdate`, `restartApp` and `log`; states and transitions; release notes; progress; error messages (check, none, install, restart) with *Try again* and *Open download page* (`RELEASES_URL`); live region and focus. Wired into `BootScreen`'s `too-new` case, which also gains the `<Actions>` row. Capability: add `https://github.com/arielco777/life-db/releases/*` to `opener:allow-open-url` in `src-tauri/capabilities/default.json` and update its description. [UPD-1..3, DIST-4, NFR-48, NFR-49]
+- [x] 68.2 `useReconnectUpdateCheck` in `updates.ts` with `useEffectEvent`, called from `UpdateNotice`. *(Its "already checking" guard uses `useIsMutating` on a shared `['update', 'check']` mutation key, so it also sees the daily check and Check now.)* [UPD-4, DIST-2]
+- [x] 68.3 Tests: `BootUpdate.test.tsx` for every outcome (restart failure included) with a fake platform and no providers, and the `too-new` screen (the shared `tests/fakePlatform.ts` already had `checkForUpdate`, `restartApp` and `log`); reconnect cases with `window.dispatchEvent(new Event('online'))`; `tests/network.test.ts` allows the releases pages; axe. [UPD-1..4, NFR-48, NFR-49]
 
 Checking *Update now* for real needs an installed, signed older build and a published newer release, so it's a manual check listed in the release PR.
 
