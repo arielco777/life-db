@@ -185,7 +185,7 @@ A constant `RECOMMENDED_MODELS` in `src/features/ask/models.ts`. Names and sizes
 | `qwen2.5:3b` | ~1.9 GB | Lighter and faster, for 8 GB of memory; makes more mistakes |
 | `ministral-3:8b` | ~6.0 GB | Close to the best; needs 16 GB of memory and Ollama 0.13.1 or newer |
 
-The first is listed first and marked *Recommended*. All must support structured outputs. A model with a higher Ollama minimum than the app's (0.5.0) shows it in its note; the download fails with AI-2's *update Ollama* message on older versions.
+The first is listed first and marked *Recommended*. All must support structured outputs. A model with a higher Ollama minimum than the app's (0.5.0) shows it in its note; Life DB compares versions **before** downloading and shows *"Your Ollama is too old for <model>. Update it from ollama.com."* (#195).
 
 **Chosen from a live comparison** (Track A, on d65a8ae, 9 questions × 3 runs, made-up data, on a desktop graphics card; decided by the spec agent while the user was away):
 
