@@ -195,7 +195,7 @@ They're merged by entry, ordered by the best of (similarity, or 1.0 for a word m
 
 - **"my / the / this weekend":** asked Monday to Friday, the weekend just past (Saturday–Sunday). Asked on Saturday or Sunday, the current weekend, up to today.
 - **Single dates:** "August 5", "Aug 5", "5th of August", "the 5th". A date later than today means the same day last year (or, for "the 20th", last month).
-- **Not read, unchanged:** ranges and starts ("since August 5", "Aug 5–9") and several dates in one question; they're left to the model's period as before.
+- **Not read as single dates, unchanged:** ranges and starts ("since August 5", "Aug 5–9") and several dates in one question. As before, when a month's name is written out the whole month is read ("since August 5" asked on Aug 14 gives Aug 1–14); with no phrase Life DB knows ("Aug 5–9"), the model's period counts.
 
 As before, a period read from the question wins over the model's. Tests: each phrase on a weekday and on a weekend day, a future date moving back a year or a month, and the unchanged cases.
 

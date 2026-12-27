@@ -123,7 +123,7 @@ The real app is unchanged. Its identifier, data folder and keyring entry stay as
 ## 5. Changes to earlier requirements
 
 - **AI-1 / AI-3:** Settings → AI gains *Search model*, its download, the index progress and *Clear search index*. The chat model list shows only chat models.
-- **AI-9 Routing:** Life DB reads more dates from the question itself: "my / the / this weekend" (the weekend just past, or the current one when asked on a weekend) and single dates ("August 5", "Aug 5", "5th of August", "the 5th"; a date after today means last year, or last month for "the 20th"). Ranges like "since August 5" or "Aug 5–9" and several dates in one question are left to the model, as before (design §4.7).
+- **AI-9 Routing:** Life DB reads more dates from the question itself: "my / the / this weekend" (the weekend just past, or the current one when asked on a weekend) and single dates ("August 5", "Aug 5", "5th of August", "the 5th"; a date after today means last year, or last month for "the 20th"). Ranges like "since August 5" or "Aug 5–9" and several dates in one question are unchanged: the whole month when its name is written out, otherwise the model's period (design §4.7).
 - **AI-14 Journal access:** the switch's hint adds "This also lets Life DB search your journal by meaning, with your chat model checking the results." Turning it off deletes the index (SEM-4).
 - **AI-16 Excerpts:** also by meaning (SEM-7).
 - **SRCH-2 Results:** journal results may have a *Similar in meaning* section (SEM-5).
