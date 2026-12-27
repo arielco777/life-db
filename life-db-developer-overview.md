@@ -808,7 +808,27 @@ Local AI Companion: other AI programs on this computer
 └── Still local only: online AI services are not planned (docs/v1.4.2)
         │
         ▼
-Planned (1.5.x, last, once there are enough users)
+Planned (1.5.0)
+Money everywhere: search, daily view, timeline
+│
+├── Search finds transactions, recurring items and accounts (also by amount)
+├── Daily view: the day's money, due items, Add transaction
+└── Timeline: large transactions, budget results, savings and debt, recurring changes (docs/v1.5.0)
+        │
+        ▼
+Planned (1.5.1)
+Money everywhere: analytics
+│
+└── Spending as a factor in Connections; spending trends on the Overview
+        │
+        ▼
+Planned (1.5.2)
+Money everywhere: smaller items
+│
+└── Splitting a transaction, tags on transactions, more schedules
+        │
+        ▼
+To be decided (last, once there are enough users)
 Cloud
 │
 ├── Authentication
