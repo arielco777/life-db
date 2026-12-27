@@ -778,6 +778,13 @@ Money: savings, debt, net worth
 └── Recurring transfers (docs/v1.3.2)
         │
         ▼
+V1.3.3
+Updates patch
+│
+├── "Please update" screen: Update now (check, notes, install, restart)
+└── Retry a due update check when back online (docs/v1.3.3)
+        │
+        ▼
 Planned (1.4.x)
 Local AI Companion (Ollama)
 │
