@@ -2,6 +2,7 @@ import type { SqlDriver, SqlStatement } from '@/data/driver';
 import { entryId } from '@/data/sqlite/repositories/entries';
 import { naturalId, newId } from '@/domain/ids';
 import { toISODate } from '@/domain/services/clock';
+import { addMonths as addMonthsIso } from '@/domain/services/dates';
 import type { HabitType } from '@/domain/types';
 
 export interface SeedOptions {
@@ -309,16 +310,29 @@ export interface MoneySeedOptions {
   /** Last day of generated data. */
   endDate?: string;
   seed?: number;
+  /** Budgets (V1.3.1, NFR-42): the total and category budgets, 8 years of amount changes. */
+  budgets?: number;
 }
 
 /**
  * The Money dataset (V1.3.0, NFR-38): 5 accounts (one credit card), recurring items (a few
  * due on `endDate`, a few coming up), and by default 10,000 transactions over 5 years: about
  * 70% expenses, 20% incomes and 10% transfers, a sixth of the expenses linked to an item. Uses
- * the seeded spending categories.
+ * the seeded spending categories, plus custom ones so there are enough for the budgets.
+ *
+ * Budgets (V1.3.1, NFR-42): by default 40, the total and 39 category budgets, each with an
+ * amount change every quarter for 8 years up to the month after `endDate`; carry over on for
+ * every other one.
  */
 export async function seedMoney(db: SqlDriver, opts: MoneySeedOptions = {}) {
-  const { transactions = 10_000, recurringItems = 20, years = 5, endDate = '2026-08-14', seed = 7 } = opts;
+  const {
+    transactions = 10_000,
+    recurringItems = 20,
+    years = 5,
+    endDate = '2026-08-14',
+    seed = 7,
+    budgets = 40,
+  } = opts;
   const rand = rng(seed);
   const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rand() * xs.length)]!;
   const now = '2026-08-14T12:00:00.000Z';
@@ -330,6 +344,18 @@ export async function seedMoney(db: SqlDriver, opts: MoneySeedOptions = {}) {
 
   const kinds = ['checking', 'savings', 'cash', 'credit_card', 'checking'] as const;
   const accounts = kinds.map((kind, i) => ({ id: newId(), kind, name: `Account ${i + 1}` }));
+  const seeded = await db.query<{ n: number }>(
+    "SELECT count(*) AS n FROM money_categories WHERE kind = 'expense'",
+  );
+  const extra = Math.max(0, budgets - 1 - seeded[0]!.n);
+  if (extra > 0)
+    await db.transaction(
+      Array.from({ length: extra }, (_, i) => ({
+        sql: `INSERT INTO money_categories (id, name, kind, sort_order, created_at, updated_at)
+              VALUES (?, ?, 'expense', ?, ?, ?)`,
+        params: [newId(), `Spending ${i + 1}`, 100 + i, now, now],
+      })),
+    );
   const expense = (
     await db.query<{ id: string }>("SELECT id FROM money_categories WHERE kind = 'expense'")
   ).map((r) => r.id);
@@ -403,5 +429,32 @@ export async function seedMoney(db: SqlDriver, opts: MoneySeedOptions = {}) {
     }
     await db.transaction(batch);
   }
+
+  const budgetRows: SqlStatement[] = [];
+  const lastMonth = addMonthsIso(endDate.slice(0, 7), 1);
+  const firstMonth = addMonthsIso(lastMonth, -8 * 12);
+  for (let b = 0; b < budgets; b++) {
+    const categoryId = b === 0 ? null : expense[b - 1]!;
+    const id = naturalId('budget', categoryId ?? 'total');
+    budgetRows.push({
+      sql: 'INSERT INTO budgets (id, category_id, created_at, updated_at) VALUES (?, ?, ?, ?)',
+      params: [id, categoryId, now, now],
+    });
+    for (let m = firstMonth, q = 0; m <= lastMonth; m = addMonthsIso(m, 3), q++)
+      budgetRows.push({
+        sql: `INSERT INTO budget_months (id, budget_id, from_month, amount_cents, carry_over, created_at, updated_at)
+              VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        params: [
+          naturalId('budget_month', id, m),
+          id,
+          m,
+          b === 0 ? 400000 + q * 1000 : 10000 + ((b * 7919 + q * 104729) % 90000),
+          b % 2,
+          now,
+          now,
+        ],
+      });
+  }
+  if (budgetRows.length) await db.transaction(budgetRows);
   return { accountIds: accounts.map((a) => a.id), recurringItems: items.length, transactions };
 }

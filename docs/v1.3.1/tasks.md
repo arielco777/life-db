@@ -29,12 +29,12 @@ V1.3.1 ships as **app version 1.3.1** through the updater. It has a data migrati
 
 ## Phase 61 — Budgets UI
 
-- [ ] 61.1 Budgets tab after Recurring: month picker in the URL, committed line, total and category rows with bars and statuses, carry-over text, over-total hint, Not budgeted, empty state. [BUD-2, BUD-7, BUD-8, MNY-1]
-- [ ] 61.2 Budget dialog: for, amount, carry over, this month or next month, remove, past months read-only. [BUD-3, BUD-4, BUD-10]
-- [ ] 61.3 Overview Budgets section. [BUD-9]
-- [ ] 61.4 Over-budget toast on transaction save, edit, delete and record. [BUD-11]
-- [ ] 61.5 `useMoneyBadge`: Money and menu badges with budgets over, labels with non-zero parts only. [BUD-12, NAV-7]
-- [ ] 61.6 Component tests and axe; perf tests on the dataset with 40 budgets (added to `tests/fixtures/seed.ts`). [NFR-42, NFR-44]
+- [x] 61.1 Budgets tab after Recurring: month picker in the URL, committed line, total and category rows with bars and statuses, carry-over text, over-total hint, Not budgeted, empty state. [BUD-2, BUD-7, BUD-8, MNY-1]
+- [x] 61.2 Budget dialog: for, amount, carry over, this month or next month, remove, past months read-only. [BUD-3, BUD-4, BUD-10]
+- [x] 61.3 Overview Budgets section. [BUD-9]
+- [x] 61.4 Over-budget toast on transaction save, edit, delete and record. [BUD-11]
+- [x] 61.5 `useMoneyBadge`: Money and menu badges with budgets over, labels with non-zero parts only. [BUD-12, NAV-7]
+- [x] 61.6 Component tests and axe; perf tests on the dataset with 40 budgets (added to `tests/fixtures/seed.ts`). [NFR-42, NFR-44]
 
 **✅ Done when:** in the running app you can set a total and category budgets, see what's left after recurring, watch a budget carry over into the next month, get a toast when an expense goes over, and see the badge count it.
 

@@ -1,7 +1,7 @@
 import { setup } from './helpers';
 import { DEFAULT_MONEY_CATEGORY_IDS as CAT } from '@/domain/ids';
 import { parseExport } from '@/domain/importFile';
-import { budgetId, budgetMonthId } from '@/data/sqlite/repositories/budgets';
+import { budgetId, budgetMonthId } from '@/domain/services/budgets';
 import type { ExportFile } from '@/domain/transfer';
 
 // Budgets (V1.3.1, tasks 60.2 and 60.4; BUD-1..5, BUD-13, MNY-10).

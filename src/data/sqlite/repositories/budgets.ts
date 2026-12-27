@@ -1,8 +1,7 @@
 import type { RepoContext } from '../context';
 import { DomainError } from '@/domain/errors';
-import { naturalId } from '@/domain/ids';
 import type { BudgetRepository } from '@/domain/repositories';
-import type { SpentByCategory } from '@/domain/services/budgets';
+import { budgetId, budgetMonthId, type SpentByCategory } from '@/domain/services/budgets';
 import { isoMonth, parseOrThrow, setBudgetSchema } from '@/domain/schemas';
 import { endOfMonth } from '@/domain/services/dates';
 import type { Budget, BudgetMonth, UUID } from '@/domain/types';
@@ -23,11 +22,6 @@ interface BudgetMonthRow {
   created_at: string;
   updated_at: string;
 }
-
-/** A budget's natural ID (FC-5): from its category, or `'total'`. */
-export const budgetId = (categoryId: UUID | null) => naturalId('budget', categoryId ?? 'total');
-/** A month row's natural ID: from its budget and month. */
-export const budgetMonthId = (id: UUID, fromMonth: string) => naturalId('budget_month', id, fromMonth);
 
 const toBudget = (r: BudgetRow): Budget => ({
   id: r.id,

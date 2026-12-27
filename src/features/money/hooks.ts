@@ -11,10 +11,14 @@ import type {
   TransactionPatch,
 } from '@/domain/repositories';
 import { StaleOccurrenceError } from '@/domain/errors';
+import { budgetsIn, firstMonth, type BudgetInMonth } from '@/domain/services/budgets';
+import { monthOf } from '@/domain/services/dates';
 import { dueList } from '@/domain/services/recurring';
+import type { Repositories } from '@/domain/repositories';
 import type { ISODate, ISOMonth, UUID } from '@/domain/types';
 import { useToday } from '@/features/settings/hooks';
 import { useToast } from '@/ui/Toast';
+import { overBudgetText } from './budgetText';
 
 /**
  * Money queries (V1.3.0 design §4). Every key starts with `money`, so one invalidation after a
@@ -30,6 +34,8 @@ export const moneyKeys = {
     ['money', 'transactions', filters, limit] as const,
   account: (id: UUID, limit: number) => ['money', 'account', id, limit] as const,
   monthTotals: (from: ISOMonth, to: ISOMonth) => ['money', 'monthTotals', from, to] as const,
+  budgets: ['money', 'budgets'] as const,
+  spent: (from: ISOMonth, to: ISOMonth) => ['money', 'spent', from, to] as const,
 };
 
 /** Rows per page of a transactions list (MNY-9). */
@@ -133,13 +139,23 @@ export function useAccountUsage(id: UUID) {
 }
 
 export function useTransactionActions() {
-  const { transactions } = useRepositories();
+  const repos = useRepositories();
+  const { transactions } = repos;
+  const watch = useBudgetWatch();
+  const monthOfTx = async (id: UUID) => {
+    const t = await transactions.get(id);
+    return t ? [monthOf(t.date)] : [];
+  };
   return {
-    create: useMoneyMutation((input: NewTransaction) => transactions.create(input)),
-    update: useMoneyMutation(({ id, patch }: { id: UUID; patch: TransactionPatch }) =>
-      transactions.update(id, patch),
+    create: useMoneyMutation((input: NewTransaction) =>
+      watch([monthOf(input.date)], () => transactions.create(input)),
     ),
-    remove: useMoneyMutation((id: UUID) => transactions.remove(id)),
+    update: useMoneyMutation(async ({ id, patch }: { id: UUID; patch: TransactionPatch }) => {
+      const months = await monthOfTx(id);
+      if (patch.date) months.push(monthOf(patch.date));
+      return watch(months, () => transactions.update(id, patch));
+    }),
+    remove: useMoneyMutation(async (id: UUID) => watch(await monthOfTx(id), () => transactions.remove(id))),
   };
 }
 
@@ -158,6 +174,7 @@ const stale = (e: unknown) => e instanceof StaleOccurrenceError;
 export function useRecurringActions() {
   const { recurringItems } = useRepositories();
   const today = useToday();
+  const watch = useBudgetWatch();
   return {
     create: useMoneyMutation((input: NewRecurringItem) => recurringItems.create(input)),
     update: useMoneyMutation(({ id, patch }: { id: UUID; patch: RecurringItemPatch }) =>
@@ -169,7 +186,7 @@ export function useRecurringActions() {
     remove: useMoneyMutation((id: UUID) => recurringItems.remove(id)),
     record: useMoneyMutation(
       ({ id, occurrence, input }: { id: UUID; occurrence: ISODate; input: NewTransaction }) =>
-        recurringItems.record(id, occurrence, input),
+        watch([monthOf(input.date)], () => recurringItems.record(id, occurrence, input)),
       stale,
     ),
     skip: useMoneyMutation(
@@ -195,6 +212,119 @@ export function useDueList() {
 /** MNY-17, NAV-7: how many recurring items are due today or earlier, for the badges. */
 export function useMoneyDue(): number {
   return useDueList().overdue.length;
+}
+
+// ───────── Budgets (V1.3.1, design §4) ─────────
+
+/** Every live budget and its month rows (a small table). */
+export function useBudgets() {
+  const { budgets } = useRepositories();
+  return useQuery({
+    queryKey: moneyKeys.budgets,
+    queryFn: async () => {
+      const [list, rows] = await Promise.all([budgets.list(), budgets.months()]);
+      return { budgets: list, rows };
+    },
+  });
+}
+
+/** BUD-5: other spending per category and month, in one query. */
+export function useSpent(from: ISOMonth, to: ISOMonth, enabled = true) {
+  const { budgets } = useRepositories();
+  return useQuery({
+    queryKey: moneyKeys.spent(from, to),
+    queryFn: () => budgets.spent(from, to),
+    enabled,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/**
+ * The budgets that apply in `month`, with their states (BUD-6, BUD-7), and that month's other
+ * spending by category. Spending loads from the first budget month, for carry-over.
+ */
+export function useBudgetMonth(month: ISOMonth) {
+  const budgets = useBudgets();
+  const first = firstMonth(budgets.data?.rows ?? []);
+  const from = first !== null && first < month ? first : month;
+  const spent = useSpent(from, month, !!budgets.data);
+  const loaded = !!budgets.data && !!spent.data;
+  const list: BudgetInMonth[] = loaded
+    ? budgetsIn(budgets.data!.budgets, budgets.data!.rows, spent.data!, month)
+    : [];
+  const spentThisMonth = (spent.data ?? []).filter((s) => s.month === month);
+  return { loaded, first, budgets: list, all: budgets.data, spent: spentThisMonth };
+}
+
+export function useBudgetActions() {
+  const { budgets } = useRepositories();
+  return {
+    set: useMoneyMutation(
+      (b: { categoryId: UUID | null; fromMonth: ISOMonth; amountCents: number; carryOver: boolean }) =>
+        budgets.set(b.categoryId, b.fromMonth, b.amountCents, b.carryOver),
+    ),
+    remove: useMoneyMutation((b: { categoryId: UUID | null; fromMonth: ISOMonth }) =>
+      budgets.remove(b.categoryId, b.fromMonth),
+    ),
+  };
+}
+
+/** The budgets over in each of `months`, read straight from the database. */
+async function overIn(repos: Repositories, months: ISOMonth[]): Promise<Map<ISOMonth, BudgetInMonth[]>> {
+  const out = new Map<ISOMonth, BudgetInMonth[]>();
+  const [list, rows] = await Promise.all([repos.budgets.list(), repos.budgets.months()]);
+  if (list.length === 0 || months.length === 0) return out;
+  const last = months.reduce((a, b) => (a > b ? a : b));
+  const first = firstMonth(rows) ?? last;
+  const spent = await repos.budgets.spent(first < last ? first : last, last);
+  for (const m of months)
+    out.set(
+      m,
+      budgetsIn(list, rows, spent, m).filter((b) => b.status === 'over'),
+    );
+  return out;
+}
+
+/**
+ * BUD-11: runs a transaction write and then shows one toast naming every budget it pushed
+ * over, in the months it touched. Budgets already over before the write aren't named.
+ */
+export function useBudgetWatch() {
+  const repos = useRepositories();
+  const toast = useToast();
+  const categories = useMoneyCategories().data;
+  return async <R>(months: ISOMonth[], write: () => Promise<R>): Promise<R> => {
+    const unique = [...new Set(months)];
+    // The check never fails the write: without it, there's just no toast.
+    const before = await overIn(repos, unique).catch(() => null);
+    const result = await write();
+    const after = before && (await overIn(repos, unique).catch(() => null));
+    if (!before || !after) return result;
+    const names = new Map((categories ?? []).map((c) => [c.id, c.name]));
+    const went = unique.flatMap((m) => {
+      const was = new Set((before.get(m) ?? []).map((b) => b.budget.id));
+      return (after.get(m) ?? []).filter((b) => !was.has(b.budget.id)).map((b) => ({ month: m, b }));
+    });
+    if (went.length > 0)
+      toast.show(
+        overBudgetText(
+          went.map(({ month, b }) => ({
+            name: b.budget.categoryId === null ? null : (names.get(b.budget.categoryId) ?? 'A category'),
+            month,
+            overBy: -b.state.left,
+          })),
+        ),
+      );
+    return result;
+  };
+}
+
+/** BUD-12, NAV-7: recurring items due and budgets over this month, for the badges. */
+export function useMoneyBadge(): { due: number; over: number } {
+  const today = useToday();
+  const due = useMoneyDue();
+  const { budgets } = useBudgetMonth(monthOf(today));
+  return { due, over: budgets.filter((b) => b.status === 'over').length };
 }
 
 /** MNY-12: one month's totals per kind and category. */

@@ -243,7 +243,7 @@ describe('committed (BUD-8)', () => {
     // Gym: Dec 16, 23 and 30.
     expect(committed('2026-12', '2026-12-14', total, items)).toEqual({
       income: 480000,
-      recurring: 218000,
+      recurring: 218000 + 7500,
       stillDue: 4500 + 3000,
       leftAfterRecurring: 480000 - 218000 - 7500,
     });
@@ -254,7 +254,7 @@ describe('committed (BUD-8)', () => {
     const items = [item({ nextDue: '2026-10-10', firstDate: '2026-01-10', amountCents: 2000 })];
     expect(committed('2026-12', '2026-12-01', undefined, items)).toEqual({
       income: 0,
-      recurring: 0,
+      recurring: 2000,
       stillDue: 2000,
       leftAfterRecurring: -2000,
     });

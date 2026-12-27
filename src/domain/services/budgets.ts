@@ -1,4 +1,5 @@
 import type { Budget, BudgetMonth, Cents, ISODate, ISOMonth, RecurringItem, UUID } from '../types';
+import { naturalId } from '../ids';
 import { addMonths, endOfMonth, monthOf } from './dates';
 import type { MonthTotal } from './money';
 import { after, nextOnOrAfter } from './recurring';
@@ -8,6 +9,12 @@ import { after, nextOnOrAfter } from './recurring';
  * committed money, as pure functions over plain data (NFR-43). Nothing here is stored:
  * carry-over is worked out from a budget's first month every time.
  */
+
+/** A budget's natural ID (FC-5): from its category, or `'total'`. */
+export const budgetId = (categoryId: UUID | null): UUID => naturalId('budget', categoryId ?? 'total');
+/** A budget month row's natural ID: from its budget and month. */
+export const budgetMonthId = (id: UUID, fromMonth: ISOMonth): UUID =>
+  naturalId('budget_month', id, fromMonth);
 
 /** One budget in one month (BUD-6). */
 export interface BudgetMonthState {
@@ -152,10 +159,11 @@ export const overBudgets = (
 /** The money already promised this month (BUD-8's committed line). */
 export interface Committed {
   income: Cents;
-  /** Recurring expenses recorded this month. */
+  /** Recurring expenses: those recorded this month plus {@link stillDue}. */
   recurring: Cents;
   /** The usual amounts of recurring expenses still due this month; 0 for other months. */
   stillDue: Cents;
+  /** Income minus recurring. */
   leftAfterRecurring: Cents;
 }
 
@@ -167,7 +175,7 @@ type DueSchedule = Pick<
 };
 
 /**
- * BUD-8: income and recurring expenses recorded in `month`, plus (in the current month only)
+ * BUD-8: income and recurring expenses in `month`: those recorded, plus (in the current month only)
  * each live expense item's occurrences from the later of its next due date and the month's
  * start to the month's end. Earlier missed occurrences belong to their own months.
  */
@@ -178,7 +186,7 @@ export function committed(
   items: readonly DueSchedule[],
 ): Committed {
   const income = total?.incomeCents ?? 0;
-  const recurring = total?.recurringExpenseCents ?? 0;
+  const recorded = total?.recurringExpenseCents ?? 0;
   let stillDue = 0;
   if (month === monthOf(today)) {
     const start = `${month}-01`;
@@ -189,5 +197,6 @@ export function committed(
       for (; d <= end; d = after(item, d)) stillDue += item.amountCents;
     }
   }
-  return { income, recurring, stillDue, leftAfterRecurring: income - recurring - stillDue };
+  const recurring = recorded + stillDue;
+  return { income, recurring, stillDue, leftAfterRecurring: income - recurring };
 }
