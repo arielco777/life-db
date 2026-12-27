@@ -83,7 +83,7 @@ Turning the companion off pauses indexing but keeps the index. Vectors are journ
 
 While the index is still being built, the section's heading adds "(still learning your journal: 40%)".
 
-Search by meaning finds many entries that don't share the search's words, but **not all**: small local models miss some feelings and topics (in testing, "grief" didn't find entries about a grandparent's death). The section is a help, not a promise.
+Search by meaning finds many entries that don't share the search's words, but **not all**: small local models miss some feelings and topics (in testing, "grief" didn't find entries about a grandparent's death). The recheck can also leave out a right entry when what matters is near the end of a long one (design §4.2). The section is a help, not a promise.
 
 **SEM-6 When it's not available.** With the companion off, journal access off, no search model or Ollama not running, Search works exactly as before, with no new section and no message. Search never waits more than **2 seconds** for meaning results (the query's vector and the recheck together): with no vector by then it shows word matches only, and with a vector but no recheck it shows the unchecked results (SEM-5).
 
