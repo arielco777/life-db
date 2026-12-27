@@ -4,6 +4,7 @@ import { onJournalChanged } from './journalChanges';
 import type { Repositories } from '@/domain/repositories';
 import type { Settings } from '@/domain/types';
 import { searchModelState } from '@/features/ask/aiState';
+import { aiKeys } from '@/features/ask/keys';
 import {
   dropIndex,
   indexBatch,
@@ -133,6 +134,11 @@ export function createJournalIndexer({
     cancelNext = null;
     running = null;
   };
+
+  const waitingOnOllama = () =>
+    snapshot.state === 'failed' ||
+    (snapshot.state === 'paused' &&
+      (snapshot.reason === 'ollama_not_running' || snapshot.reason === 'search_model_missing'));
 
   const retryLater = () => {
     cancelNext?.();
@@ -276,11 +282,12 @@ export function createJournalIndexer({
       // Settings changed (any of them: the AI ones decide): look again at once.
       stops.push(
         queryClient.getQueryCache().subscribe((event) => {
-          if (
-            event.type === 'updated' &&
-            event.action.type === 'success' &&
-            event.query.queryKey[0] === settingsKeys.all[0]
-          )
+          if (event.type !== 'updated' || event.action.type !== 'success') return;
+          const key = event.query.queryKey;
+          if (key[0] === settingsKeys.all[0]) void check();
+          // Ollama was asked again (Check again, a page opening): if waiting on it, look now
+          // rather than at the next retry.
+          else if (key[0] === aiKeys.status[0] && key[1] === aiKeys.status[1] && waitingOnOllama())
             void check();
         }),
       );
