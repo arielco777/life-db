@@ -97,7 +97,13 @@ export function factText(fact: Fact, ctx: FactTextContext): string | null {
     }
     case 'goal': {
       const g = fact.goal;
-      const status = g.status === 'active' ? (g.targetDate ? 'active' : 'active, no target date') : g.status;
+      // A goal here has no pace: say so, or models call a bare "active" goal on track.
+      const status =
+        g.status !== 'active'
+          ? g.status
+          : g.targetDate
+            ? `active, target date ${fmt(g.targetDate)}, no target amount to judge its pace by`
+            : 'active, no target date, so no pace';
       const amount =
         fact.amount !== null && fact.target !== null ? `${amountText(g, fact.amount, fact.target)}, ` : '';
       const overdue = fact.overdue ? `, ${overdueText(fact.overdue)}` : '';
