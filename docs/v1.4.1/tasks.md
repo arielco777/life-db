@@ -16,7 +16,7 @@ V1.4.1 ships as **app version 1.4.1** through the updater. It has a data migrati
 | 79 | Release |
 
 Two tracks, as in V1.4.0:
-- **Track A:** 76.1, 76.2 (Rust, platform, model kinds), then 78.3 (Settings).
+- **Track A:** 76.5 (test copy) first, then 76.1, 76.2 (Rust, platform, model kinds), then 78.3 (Settings).
 - **Track B:** 76.3 and 77 (data, pure parts, indexer, `companionJournal`), then 78.1, 78.2 and 78.5.
 - **The lead:** 76.4, 78.4 and 79.
 
@@ -28,6 +28,7 @@ Two tracks, as in V1.4.0:
 - [ ] 76.2 `platform.ai.embed` with groups of 16, and the fake with vectors set by tests; chat and search model lists split by kind (the `aiState` chat-only auto-choice is already in 1.4.0); `RECOMMENDED_EMBED_MODELS` with prefixes and threshold; MB sizes; search status. [SEM-1, AI-3]
 - [ ] 76.3 `0010_journal_chunks.sql` (chunks and index state), `ai.embed_model`, `JournalChunkRepository`, the privacy sweep deleting chunks and state. Migration and repository tests. [SEM-2, SEM-4]
 
+- [ ] 76.5 **Test copy, first:** `tauri.test.conf.json`, `npm run tauri:test`, the keyring service and updater by identifier, the debug-build guard, `isTestCopy`, the navigation band, the Updates text, *Fill with made-up data*, and the workflow note. Tests. Done first so the rest of V1.4.1 can be tried live. [DIST-7]
 - [ ] 76.4 Perf tests retry a missed limit once, through one shared helper (Budgets save included). [NFR-58]
 
 **✅ Done when:** with Ollama, the app lists chat and search models apart and embeds a batch of text; chunks are deleted when their entry is deleted or kept.
@@ -58,7 +59,7 @@ Two tracks, as in V1.4.0:
 
 ## Phase 79 — V1.4.1 release
 
-- [ ] 79.1 Version 1.4.1 and `RELEASE_NOTES.md` (search by meaning, needs journal access and a search model); an upgrade test from 1.4.0 (schema 9 → 10); the search model's licence checked (design §3); the manual checks in design §6 listed in the PR; the merge to `main` releases it. [DIST-2, DIST-3]
+- [ ] 79.1 Version 1.4.1 and `RELEASE_NOTES.md` (search by meaning, needs journal access and a search model); an upgrade test from 1.4.0 (schema 9 → 10); the search model's licence checked (design §3); the manual checks in design §6 listed in the PR, done in the test copy; the merge to `main` releases it. [DIST-2, DIST-3]
 
 **✅ Done when:** 1.4.1 is published.
 
@@ -73,5 +74,6 @@ Two tracks, as in V1.4.0:
 | Ask uses meaning | SEM-7 | 78 |
 | Privacy and export | SEM-8, SEM-9 | 76, 77 |
 | Period summary line | AI-19 | 78 |
+| Test copy | DIST-7 | 76 |
 | Changed earlier requirements | AI-1, AI-3, AI-14, AI-16, SRCH-2 | 76, 78 |
 | Non-functional | NFR-55..58 (plus earlier NFRs) | 76, 77, 78 |

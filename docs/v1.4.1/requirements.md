@@ -13,6 +13,8 @@ It is used in two places:
 - **Search** (SRCH): journal results gain *Similar in meaning*, below the word matches;
 - **Ask** (AI-16): the companion picks journal excerpts by meaning as well as by words.
 
+It also adds a **test copy** of the app (DIST-7), so developers can try changes in the running app without touching the user's real data or the key that unlocks it.
+
 It follows V1.4.0's privacy rules. Journal text goes to the embedding model only when **journal access** is on (AI-14), never for entries kept from the companion (AI-15), and only to Ollama on this computer (AI-18).
 
 ## 2. Scope
@@ -26,6 +28,7 @@ It follows V1.4.0's privacy rules. Journal text goes to the embedding model only
 | Ask uses meaning | SEM-7 |
 | Privacy and export | SEM-8, SEM-9 |
 | Period answers start with Life DB's own summary | AI-19 |
+| A test copy with its own data and key | DIST-7 |
 | Updated earlier requirements | AI-1, AI-3, AI-14, AI-16, SRCH-2 (see §5) |
 
 ### 2.2 Out of scope
@@ -96,7 +99,20 @@ They're merged without repeats, word matches first, at most 5 per answer. A mean
 
 Small models (3B) often answered "no activity data" while holding the weekend's averages, and a prompt rule telling them to use the sources made larger models get dates wrong. A line built by Life DB is always right.
 
-### 4.5 Privacy and export
+### 4.5 Test copy
+
+**DIST-7 Test copy.** Developers SHALL be able to run a **test copy** of Life DB on the same computer as the user's real one, completely apart from it:
+- **its own identity:** a different app identifier, so its data, settings, cache, logs and backups are in their own folders;
+- **its own key:** a different keyring entry, so nothing done in the test copy (App lock, a lost key, a restore) can read, change or delete the real database's key;
+- **every development run is a test copy:** running the app from source always uses the test identity. A development run with the real identity refuses to start and says how to run it;
+- **it looks different:** the window title is "Life DB (test copy)", and a band at the top of the navigation says *"Test copy: separate data."*;
+- **it doesn't update itself:** update checks are off, and Settings → Updates says *"Updates are off in the test copy."*;
+- **made-up data:** Settings → About in the test copy has **Fill with made-up data**, which adds a small made-up history (habits, goals, journal, money) to an empty test copy. It's not in the real app;
+- it can run while the real app is open.
+
+The real app is unchanged. Its identifier, data folder and keyring entry stay as they are.
+
+### 4.6 Privacy and export
 
 **SEM-8 Privacy.** Journal text SHALL go to the embedding model only for indexing (SEM-2) and only from the one place allowed to read journal text for AI (NFR-52, design §4.4). The query a user types in Search is sent to the embedding model only when the conditions of SEM-2 hold. Requests go only to Ollama on this computer.
 
@@ -119,6 +135,7 @@ None blocking. **Decided by the spec agent while the user was away** (the user a
 - **Recommended search model:** `nomic-embed-text` (design §3), small (274 MB) and widely used; checked at release.
 - **A changed model rebuilds the index** (same name, new digest), rather than relying on the user to clear it.
 - **AI-19, a period summary line written by Life DB**, ships in V1.4.1 rather than a 1.4.0 patch: 1.4.0 is about to be released, and `qwen2.5:7b`, the recommended model, already answers period questions well.
+- **DIST-7, a test copy** (asked for by the user for V1.4.1): development runs always use it, so a developer can't open the real data by mistake. Made-up data is built in, so testing Ask end to end needs no real data.
 - **Ask uses meaning only for journal questions** with words to look for, so other answers don't wait for a second model to load (developer 1's review).
 - **Search stops waiting at 2 s but doesn't cancel** the query's embedding, so a model still loading isn't stopped.
 - **Similar in meaning comes after word matches**, so the exact matches users expect stay first.

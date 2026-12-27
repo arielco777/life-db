@@ -154,6 +154,26 @@ They're merged by entry, ordered by the best of (similarity, or 1.0 for a word m
 - Only for `type: 'period'`. Other types are unchanged.
 - Tests: the line for a weekend with sleep and mood, the line with one figure, no line with none, citation numbers matching the sources, and the runner putting it first.
 
+## 4b. Test copy (DIST-7)
+
+Everything the app stores is under Tauri's `app_data_dir()` / `app_log_dir()` / the webview's data folder, which all follow the **identifier**. The device key is in the OS keyring under service `life-db`, account `device-key` (`src-tauri/src/lib.rs`). So the test copy needs a different identifier and a different keyring service; nothing else moves.
+
+| | Real app | Test copy |
+| --- | --- | --- |
+| Identifier | `com.lifedb.app` | `com.lifedb.app.dev` |
+| Product name / window title | Life DB | Life DB Test / "Life DB (test copy)" |
+| Keyring service | `life-db` | `life-db-test` |
+| Updater | on | not registered; UI says off |
+| Made-up data | – | Settings → About |
+
+- **Config:** `src-tauri/tauri.test.conf.json`, merged over `tauri.conf.json` with Tauri's `--config` (identifier, product name, window title, `createUpdaterArtifacts: false`).
+- **Scripts:** `npm run tauri:test` → `tauri dev --config src-tauri/tauri.test.conf.json`; `npm run tauri:test:build` → `tauri build --debug --no-bundle --config …` for a test build without the dev server.
+- **Rust:** `fn is_test_copy(app) -> bool { app.config().identifier.ends_with(".dev") }`. The keyring service comes from it (`KEYRING_SERVICE` / `KEYRING_SERVICE_TEST`). The updater plugin is registered only when it's false. **Guard:** in a debug build (`cfg!(debug_assertions)`), if it's false, the app shows a one-line error window ("Development runs must use the test copy: npm run tauri:test") and opens nothing: no database, no keyring. Release builds don't check (CI builds them from the real config).
+- **Platform:** `platform.isTestCopy(): Promise<boolean>` (a new `app_is_test_copy` command); the fake returns false unless a test sets it. The band in the navigation and the Settings → Updates text read it.
+- **Made-up data:** `src/dev/sampleData.ts` builds a small history (about a year: 6 habits, 3 goals, 60 journal entries, two accounts with a few months of money) through the **repositories**, not SQL, so it follows today's rules. It's loaded with a dynamic `import()` only when `isTestCopy()` is true, and *Fill with made-up data* is enabled only while the database is empty. It never runs in the real app: the button isn't rendered there, and the function refuses unless `isTestCopy()`.
+- **Docs:** `docs/WORKFLOW.md` (or the developer notes) says to use `npm run tauri:test` for every live run, and that the real app's data and keyring are never touched in development.
+- **Tests:** Rust: the keyring service and updater by identifier, and the debug guard. Config: the test config's identifier ends with `.dev`, and the real one doesn't (a test reads both files). UI: the band and the Updates text with the fake set to a test copy; *Fill with made-up data* only there and only when empty. `network.test.ts` is unchanged (the test copy has the same CSP).
+
 ## 5. UI
 
 ### 5.1 Settings → AI

@@ -797,7 +797,8 @@ Planned (1.4.1)
 Local AI Companion: semantic journal search
 │
 ├── Search model in Ollama; journal index built in the background (needs journal access)
-└── Search and Ask find journal entries by meaning (docs/v1.4.1)
+├── Search and Ask find journal entries by meaning
+└── A test copy with its own data and key, for development (docs/v1.4.1)
         │
         ▼
 Planned (1.4.2)
