@@ -97,7 +97,10 @@ describe('migrations', () => {
     await driver.execute(
       "INSERT INTO habits (id, name, type, start_date, created_at, updated_at) VALUES ('h1', 'Run', 'boolean', '2026-01-01', 'n', 'n')",
     );
-    expect(await migrate(driver)).toEqual({ from: 5, to: 6 });
+    expect(await migrate(driver, { migrations: MIGRATIONS.filter((m) => m.version <= 6) })).toEqual({
+      from: 5,
+      to: 6,
+    });
     expect(await driver.query('SELECT id, name FROM habits')).toEqual([{ id: 'h1', name: 'Run' }]);
     for (const t of ['accounts', 'money_categories', 'recurring_items', 'transactions'])
       expect(
@@ -109,6 +112,19 @@ describe('migrations', () => {
     expect(cats.map((c) => c.id)).toEqual(Object.values(DEFAULT_MONEY_CATEGORY_IDS));
     expect(cats.map((c) => c.kind)).toEqual([...Array(11).fill('expense'), 'income', 'income']);
     expect(cats.every((c) => c.is_default === 1)).toBe(true);
+  });
+
+  it('6 → 7 adds the empty budget tables and keeps existing data (V1.3.1, task 60.1)', async () => {
+    const driver = createNodeDriver();
+    await migrate(driver, { migrations: MIGRATIONS.filter((m) => m.version <= 6) });
+    await driver.execute(
+      "INSERT INTO accounts (id, name, kind, opening_balance_cents, opening_date, created_at, updated_at) VALUES ('a1', 'Cash', 'cash', 500, '2026-01-01', 'n', 'n')",
+    );
+    expect(await migrate(driver)).toEqual({ from: 6, to: 7 });
+    expect(await driver.query('SELECT id, name FROM accounts')).toEqual([{ id: 'a1', name: 'Cash' }]);
+    expect(await driver.query('SELECT count(*) AS n FROM money_categories')).toEqual([{ n: 13 }]);
+    for (const t of ['budgets', 'budget_months'])
+      expect(await driver.query(`SELECT count(*) AS n FROM ${t}`)).toEqual([{ n: 0 }]);
   });
 
   it('enforce foreign keys', async () => {

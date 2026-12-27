@@ -55,8 +55,8 @@ function snapshot(db: ReturnType<typeof createNodeDriver>['db'], only?: string[]
 
 describe('upgrading a V1.0 database to V1.1 (task 15.2, DIST-3)', () => {
   it('leaves the migrations 1.0 shipped untouched', () => {
-    expect(LATEST_SCHEMA_VERSION).toBe(6);
-    expect(MIGRATIONS.map((m) => m.version)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(LATEST_SCHEMA_VERSION).toBe(7);
+    expect(MIGRATIONS.map((m) => m.version)).toEqual([1, 2, 3, 4, 5, 6, 7]);
     for (const m of UP_TO_V1_5) {
       // Files are read as UTF-8 text; hashing the same bytes git stores.
       const sha = createHash('sha256').update(m.sql, 'utf8').digest('hex');
@@ -171,8 +171,8 @@ describe('upgrading a V1.1/V1.5 database to V1.6 (tasks 19.1, 20.1, 24.1, DIST-3
     // V1.6 adds the duties tables and V2.2 goal_progress, with a backup first (NFR-3); nothing
     // else changes.
     const beforeMigrate = vi.fn();
-    expect(await migrate(driver, { clock, beforeMigrate })).toEqual({ from: 3, to: 6 });
-    expect(beforeMigrate).toHaveBeenCalledWith(3, 6);
+    expect(await migrate(driver, { clock, beforeMigrate })).toEqual({ from: 3, to: 7 });
+    expect(beforeMigrate).toHaveBeenCalledWith(3, 7);
     expect(snapshot(db, old)).toEqual({ ...before, schema_migrations: expect.any(Array) });
     expect(db.prepare('SELECT version FROM schema_migrations ORDER BY version').all()).toEqual([
       { version: 1 },
@@ -181,13 +181,14 @@ describe('upgrading a V1.1/V1.5 database to V1.6 (tasks 19.1, 20.1, 24.1, DIST-3
       { version: 4 },
       { version: 5 },
       { version: 6 },
+      { version: 7 },
     ]);
     expect(await repos.duties.list()).toEqual([]);
 
     // What reads the data since V1.5: an export (format 2, with empty duties), and the
     // preview of importing it.
     const file = parseExport(JSON.stringify(await repos.transfer.exportAll({ appVersion: '1.1.6' })));
-    expect(file).toMatchObject({ format: 4, schemaVersion: 6, duties: [], dutyChecks: [], goalProgress: [] });
+    expect(file).toMatchObject({ format: 5, schemaVersion: 7, duties: [], dutyChecks: [], goalProgress: [] });
     expect(file.goals.map((g) => 'title' in g && g.title)).toEqual(['Run a 10k']);
     const plan = await repos.transfer.plan(file, 'merge');
     for (const c of Object.values(plan.counts)) expect(c).toMatchObject({ add: 0, update: 0, remove: 0 });
@@ -285,8 +286,8 @@ describe('upgrading a 1.2.2 database to 1.2.3 (V2.2, task 42.1, DIST-3)', () => 
     // Startup in 1.2.3: back up, migrate 4 → 5, then the backfill.
     clock.advance(86_400_000);
     const beforeMigrate = vi.fn();
-    expect(await migrate(driver, { clock, beforeMigrate })).toEqual({ from: 4, to: 6 });
-    expect(beforeMigrate).toHaveBeenCalledWith(4, 6);
+    expect(await migrate(driver, { clock, beforeMigrate })).toEqual({ from: 4, to: 7 });
+    expect(beforeMigrate).toHaveBeenCalledWith(4, 7);
     expect(await backfillGoalProgress(driver, clock)).toBe(2);
 
     // Every row that was there is unchanged.
@@ -365,8 +366,8 @@ describe('upgrading a 1.2.6 database to 1.3.0 (V1.3.0, task 59.1, DIST-3)', () =
     // Startup in 1.3.0: back up, then migrate 5 → 6.
     clock.advance(86_400_000);
     const beforeMigrate = vi.fn();
-    expect(await migrate(driver, { clock, beforeMigrate })).toEqual({ from: 5, to: 6 });
-    expect(beforeMigrate).toHaveBeenCalledWith(5, 6);
+    expect(await migrate(driver, { clock, beforeMigrate })).toEqual({ from: 5, to: 7 });
+    expect(beforeMigrate).toHaveBeenCalledWith(5, 7);
     expect(snapshot(db, old)).toEqual({ ...before, schema_migrations: expect.any(Array) });
     expect((await repos.moneyCategories.list()).map((c) => c.id)).toEqual(
       Object.values(DEFAULT_MONEY_CATEGORY_IDS),
@@ -387,7 +388,7 @@ describe('upgrading a 1.2.6 database to 1.3.0 (V1.3.0, task 59.1, DIST-3)', () =
     });
     expect((await repos.accounts.balances()).get(checking.id)).toBe(7500);
     const file = parseExport(JSON.stringify(await repos.transfer.exportAll({ appVersion: '1.3.0' })));
-    expect(file).toMatchObject({ format: 4, schemaVersion: 6 });
+    expect(file).toMatchObject({ format: 5, schemaVersion: 7 });
     expect(file.transactions).toHaveLength(1);
     expect(file.habitEntries).toHaveLength(1);
     expect(snapshot(db, old)).toEqual({ ...before, schema_migrations: expect.any(Array) });

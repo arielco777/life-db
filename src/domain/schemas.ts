@@ -183,6 +183,15 @@ export const newTransactionSchema = z
     path: ['categoryId'],
   });
 
+// ───────── Budgets (V1.3.1) ─────────
+
+export const setBudgetSchema = z.object({
+  categoryId: uuid.nullable(),
+  fromMonth: isoMonth,
+  amountCents,
+  carryOver: z.boolean(),
+});
+
 /** Parses with a zod schema and converts failures into a DomainError('validation'). */
 export function parseOrThrow<S extends z.ZodType>(schema: S, input: unknown): z.output<S> {
   const r = schema.safeParse(input);
