@@ -161,12 +161,16 @@ export function numberedSources(facts: readonly string[], excerpts: readonly Pro
   ];
 }
 
-/** The answer prompt (design §4.4): rules and sources, the last exchanges, then the question. */
+/**
+ * The answer prompt (design §4.4): rules and sources, the last exchanges, then the question.
+ * `shown` is a line the user already sees above the answer (AI-19), so it isn't repeated.
+ */
 export function answerMessages(
   facts: readonly string[],
   excerpts: readonly PromptExcerpt[],
   history: readonly Exchange[],
   question: string,
+  shown?: string,
 ): AiChatMessage[] {
   const sources = numberedSources(facts, excerpts);
   const messages: AiChatMessage[] = [
@@ -176,6 +180,10 @@ export function answerMessages(
     messages.push({ role: 'user', content: x.question });
     messages.push({ role: 'assistant', content: x.answer });
   }
-  messages.push({ role: 'user', content: question });
+  // With the question rather than the rules: small models follow it better there.
+  const note = shown
+    ? `\n\n(The user can already see this above your answer: “${shown}” Don’t repeat those figures or dates. In one or two sentences, say what else the sources show, or what stands out.)`
+    : '';
+  messages.push({ role: 'user', content: question + note });
   return messages;
 }
