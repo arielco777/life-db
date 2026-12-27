@@ -7,8 +7,7 @@ import { exampleQuestions } from './examples';
 import { fakePlatform } from '../../../tests/fakePlatform';
 import type { setup } from '../../../tests/helpers';
 import { renderWithApp } from '../../../tests/render';
-import { JOURNAL_OFF_TEXT, type AskRun, type AskRunner } from '@/app/askRunner';
-import { AskRunnerProvider } from '@/app/AskRunnerProvider';
+import { CANT_ANSWER_TEXT, JOURNAL_OFF_TEXT, type AskRun, type AskRunner } from '@/app/askRunner';
 import type { NewAiMessage } from '@/domain/repositories';
 import type { Settings, UUID } from '@/domain/types';
 
@@ -61,19 +60,17 @@ async function open(
         await ctx.repos.settings.set(k as keyof Settings, v as never);
       start = typeof route === 'string' ? route : await route(ctx);
       return (
-        <AskRunnerProvider runner={runner}>
-          <main className="page">
-            <GoTo to={() => start} />
-            <Routes>
-              <Route path="/ask/:id?" element={<AskPage />} />
-              <Route path="*" element={<p>Elsewhere</p>} />
-            </Routes>
-            <Where />
-          </main>
-        </AskRunnerProvider>
+        <main className="page">
+          <GoTo to={() => start} />
+          <Routes>
+            <Route path="/ask/:id?" element={<AskPage />} />
+            <Route path="*" element={<p>Elsewhere</p>} />
+          </Routes>
+          <Where />
+        </main>
       );
     },
-    { route: '/start', platform },
+    { route: '/start', platform, runner },
   );
   await screen.findByRole('heading', { name: 'Ask' });
   return { ...app, runner };
@@ -223,6 +220,33 @@ describe('Ask page (AI-5, AI-6)', () => {
     await app.user.click(await button('How has Sleep been going?'));
     expect(app.runner.ask).toHaveBeenCalledWith(null, 'How has Sleep been going?');
   });
+});
+
+it('works with the real runner: ask, notice, try again, answer', async () => {
+  const platform = fakePlatform();
+  platform.aiStatus = { running: true, version: '0.6.2', models: [{ name: 'qwen2.5:3b', sizeBytes: 1.9e9 }] };
+  const app = await renderWithApp(
+    async ({ repos }) => {
+      await repos.settings.set('ai.enabled', true);
+      await repos.settings.set('ai.model', 'qwen2.5:3b');
+      return (
+        <Routes>
+          <Route path="/ask/:id?" element={<AskPage />} />
+        </Routes>
+      );
+    },
+    { route: '/ask', platform },
+  );
+  await app.user.type(await box(), 'Hello{Enter}');
+  expect(await screen.findByText(CANT_ANSWER_TEXT)).toBeInTheDocument();
+  expect(screen.getByRole('article', { name: 'You' })).toHaveTextContent('Hello');
+  expect(screen.getByRole('link', { name: 'Hello' })).toHaveAttribute('aria-current', 'page');
+
+  platform.aiRoutes = ['not json', 'still not json'];
+  await app.user.click(await button('Try again'));
+  expect(await screen.findByText(/I didn’t understand that question/)).toBeInTheDocument();
+  expect(screen.getAllByRole('article', { name: 'You' })).toHaveLength(1);
+  expect(screen.getAllByRole('button', { name: 'Try again' })).toHaveLength(1);
 });
 
 describe('exampleQuestions', () => {

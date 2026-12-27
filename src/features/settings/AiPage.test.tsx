@@ -159,6 +159,19 @@ describe('Settings → AI (AI-1…3, AI-8, AI-14)', () => {
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['the companion', 'Use the AI companion'],
+    ['journal access', 'Let the companion read my journal'],
+  ])('turning %s off stops an answer being written (AI-14, AI-18)', async (_name, label) => {
+    const app = await open(withModels(QWEN), { 'ai.enabled': true, 'ai.journal_access': true });
+    const stop = vi.spyOn(app.runner, 'stop');
+    const box = screen.getByRole('checkbox', { name: label });
+    await waitFor(() => expect(box).toBeChecked());
+    expect(stop).not.toHaveBeenCalled();
+    await app.user.click(box);
+    expect(stop).toHaveBeenCalledOnce();
+  });
+
   it('cleans up chats, with the companion off too', async () => {
     const app = await open(undefined, {});
     await app.repos.aiChats.create('How did I sleep?');

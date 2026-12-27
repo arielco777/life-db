@@ -14,7 +14,6 @@ const names: RouteNames = {
   categories: ['Groceries'],
   accounts: ['Checking'],
   events: ['New job'],
-  tags: ['travel'],
 };
 
 let seq = 0;
@@ -49,7 +48,7 @@ describe('the route prompt (task 72.1, AI-7, AI-9)', () => {
     ])
       expect(system!.content).toContain(`"${type}"`);
     expect(system!.content).toContain('Habits: Sleep, Run');
-    expect(system!.content).toContain('Journal tags: travel');
+    expect(system!.content).not.toContain('tags');
     expect(system!.content).toContain('Output only the JSON object');
     expect(question).toEqual({ role: 'user', content: 'How’s my sleep?' });
     expect(routeMessages('2026-08-14', { ...names, accounts: [] }, [], 'x')[0]!.content).toContain(
