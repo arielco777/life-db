@@ -17,7 +17,20 @@ describe('numbers the sources don’t contain (AI-12)', () => {
     ).toEqual([]);
     expect(
       unsupportedNumbers('You wrote about it on Aug 3, 2026 [1].', ['[1] Journal, 2026-08-02: We moved.']),
-    ).toEqual(['3']);
+    ).toEqual(['Aug 3']);
+  });
+
+  it('checks dates as whole days (five-model run: “Aug 6–8” passed on a stray 6 h)', () => {
+    const src = [
+      'Sleep: averaged 6 h from Aug 8, 2026 to Aug 9, 2026 (2 logged days).',
+      '[2] Journal, 2026-08-02: Moved.',
+    ];
+    expect(unsupportedNumbers('Last weekend, Aug 8–9, you slept 6 h [1].', src)).toEqual([]);
+    expect(unsupportedNumbers('On August 2nd, 2026 you moved [2].', src)).toEqual([]);
+    expect(unsupportedNumbers('From Aug 6–8 you slept 6 h [1].', src)).toEqual(['Aug 6']);
+    expect(unsupportedNumbers('You slept 8 h on Aug 9 [1].', src)).toEqual(['8']);
+    // The month name "May" only counts before a day.
+    expect(unsupportedNumbers('You may want 6 h [1].', src)).toEqual([]);
   });
 
   it('the answer prompt’s own example carries no numbers to copy (live test: 7.1 h leaked)', () => {
