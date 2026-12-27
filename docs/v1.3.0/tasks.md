@@ -89,7 +89,7 @@ V1.3.0 ships as **app version 1.3.0** through the updater. It has a data migrati
 
 ## Phase 59 — V1.3.0 release
 
-- [ ] 59.1 Version 1.3.0 and `RELEASE_NOTES.md` in the dev PR; an upgrade test from 1.2.6 (schema 5 → 6, data kept); the merge to `main` releases it (`docs/RELEASING.md`). [DIST-2, DIST-3]
+- [x] 59.1 Version 1.3.0 and `RELEASE_NOTES.md` in the dev PR; an upgrade test from 1.2.6 (schema 5 → 6, data kept); the merge to `main` releases it (`docs/RELEASING.md`). [DIST-2, DIST-3] *(Published 2026-12-27 as v1.3.0 by the automatic release workflow on the merge of #154.)*
 
 **✅ Done when:** 1.3.0 is published.
 
