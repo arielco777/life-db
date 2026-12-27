@@ -15,8 +15,6 @@ export function useAiStatus(): {
   state: AiState;
   /** The chat models Ollama has. */
   models: AiModel[];
-  /** Ollama's version, once it answered. */
-  version: string | undefined;
   checking: boolean;
   checkAgain: () => void;
 } {
@@ -47,7 +45,6 @@ export function useAiStatus(): {
   return {
     state,
     models: data ? chatModels(data) : [],
-    version: data?.version,
     checking: isFetching,
     checkAgain: () => void refetch(),
   };

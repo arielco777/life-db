@@ -47,8 +47,8 @@ describe('aiState (AI-2, design §3.3)', () => {
     expect(aiState(running(version, 'a'), 'a').kind).toBe(kind);
   });
 
-  it('recommends three different models', () => {
-    expect(new Set(RECOMMENDED_MODELS.map((m) => m.name)).size).toBe(3);
+  it('recommends only qwen2.5:7b', () => {
+    expect(RECOMMENDED_MODELS.map((m) => m.name)).toEqual(['qwen2.5:7b']);
   });
 });
 

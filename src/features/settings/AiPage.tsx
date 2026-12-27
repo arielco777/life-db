@@ -62,7 +62,7 @@ export function AiPage() {
 function ModelSettings() {
   const id = useId();
   const set = useSetSetting();
-  const { state, models, version, checking, checkAgain } = useAiStatus();
+  const { state, models, checking, checkAgain } = useAiStatus();
   const [downloading, setDownloading] = useState(false);
   const usable = state.kind === 'ready' || state.kind === 'model_missing';
 
@@ -110,7 +110,6 @@ function ModelSettings() {
       {downloading && (
         <DownloadModelDialog
           installed={models}
-          version={version}
           onDownloaded={downloaded}
           onClose={() => setDownloading(false)}
         />

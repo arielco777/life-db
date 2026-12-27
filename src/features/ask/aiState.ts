@@ -15,7 +15,7 @@ export type AiState =
   | { kind: 'ready'; model: string };
 
 /** Compares major.minor.patch; a pre-release counts as its release (0.5.0-rc1 is 0.5.0). */
-export function isOlder(version: string, than: string): boolean {
+function isOlder(version: string, than: string): boolean {
   const parse = (v: string) => /^v?(\d+)\.(\d+)\.(\d+)/.exec(v)?.slice(1).map(Number);
   const a = parse(version);
   const b = parse(than)!;
