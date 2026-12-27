@@ -83,7 +83,7 @@ Without an APR or a payment, the page says which is missing, with a link to edit
 
 **DEBT-4 Pay more.** Under the estimate, **Pay more each month** takes an extra amount and shows the new payoff date, how many months sooner, and the interest saved: "Paid off by **August 2029**, 19 months sooner, saving about **$1,104.00** in interest." It changes nothing saved.
 
-**DEBT-5 Debts list.** The Net worth tab (NET-2) SHALL list the debts with money owed, largest first, each with what's owed, APR, payment, payoff date, and a link to its account page, then the **total owed** and "**Debt-free by** <the latest payoff date>" when every debt has an estimate.
+**DEBT-5 Debts list.** The Net worth tab (NET-2) SHALL list, under a **Paying off** heading (so it doesn't repeat the *Debts* group of accounts), the debts with money owed, largest first, each with what's owed, APR, payment, payoff date, and a link to its account page, then the **total owed** and "**Debt-free by** <the latest payoff date>" when every debt has an estimate.
 
 ### 4.4 Net worth
 
@@ -117,4 +117,4 @@ All earlier NFRs still apply, with V1.3.1's dataset plus **3 loans, 5 savings go
 
 - **NFR-45 Net worth and debt speed.** The Net worth tab SHALL show in under **300 ms** with all time chosen. A payoff estimate and *Pay more* SHALL update in under **50 ms**. An account-balance goal's page, pace included, SHALL show in under **300 ms**.
 - **NFR-46 Pure money rules.** Payoff estimates, net worth by month and account-balance series SHALL be pure functions in `src/domain/services/` returning plain data (NFR-41), with unit tests, in whole cents.
-- **NFR-47 Safe table changes.** The migration rebuilds tables whose CHECK constraints change (accounts, recurring items). It SHALL keep every row and every reference, and leave the database at schema 7 if anything fails (DIST-3).
+- **NFR-47 Safe table changes.** The migration rebuilds tables whose CHECK constraints change (accounts, recurring items, transactions). It SHALL keep every row and every reference, and leave the database at schema 7 if anything fails (DIST-3).
