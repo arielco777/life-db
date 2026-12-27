@@ -3,6 +3,7 @@ import type { AiService } from '../../platform/PlatformService';
 import type { TagDays } from '../../domain/services/ai/facts/types';
 import type { ResolvedQuestion } from '../../domain/services/ai/resolve';
 import { chunkEntry, contentHash } from '../../domain/services/ai/chunks';
+import { closeEnough, RECHECK_CANDIDATES } from '../../domain/services/ai/recheck';
 import { decode, encode, normalize, topK } from '../../domain/services/ai/vectors';
 import { embedModelInfo } from './models';
 import { onJournalChanged } from '@/app/journalChanges';
@@ -280,9 +281,6 @@ export interface MeaningMatch {
 
 /** Candidates looked at before the filters, and kept after them (design §4.2 steps 2–3). */
 const MEANING_CANDIDATES = 20;
-const MEANING_KEPT = 10;
-/** At most this many entries found by meaning are shown (SEM-5, SEM-6). */
-export const MAX_MEANING_RESULTS = 5;
 
 /**
  * Journal entries similar in meaning to `query` (SEM-5, SEM-6, design §4.2). Nothing with the
@@ -320,19 +318,16 @@ export async function meaningSearch(
     filters,
   );
   for (const f of found) if (!allowed.has(f.chunk.entryId)) memory.forget(f.chunk.entryId);
-  const candidates = found.filter((f) => allowed.get(f.chunk.entryId)).slice(0, MEANING_KEPT);
+  // The candidates, most similar first: what the recheck (77.4) is given.
+  const candidates = found.filter((f) => allowed.get(f.chunk.entryId)).slice(0, RECHECK_CANDIDATES);
   if (!candidates.length) return [];
 
   // SEM-6: the closest, at or above the model's floor and near the best.
-  const best = candidates[0]!.similarity;
-  return candidates
-    .filter((c) => c.similarity >= info.floor && c.similarity >= best - info.margin)
-    .slice(0, MAX_MEANING_RESULTS)
-    .map((c) => ({
-      entryId: c.chunk.entryId,
-      similarity: c.similarity,
-      start: c.chunk.start,
-      length: c.chunk.length,
-      checked: false,
-    }));
+  return closeEnough(candidates, info).map((c) => ({
+    entryId: c.chunk.entryId,
+    similarity: c.similarity,
+    start: c.chunk.start,
+    length: c.chunk.length,
+    checked: false,
+  }));
 }
