@@ -57,7 +57,7 @@ It follows V1.4.0's privacy rules. Journal text goes to the embedding model only
 **SEM-3 Building and keeping it current.**
 - Indexing runs in the background, starting after the app is up. It continues where it stopped on the next launch.
 - An entry is (re)indexed **30 seconds after its text last changed**. Only chunks whose text changed are sent again.
-- Choosing a different search model rebuilds the whole index.
+- Choosing a different search model, or Ollama updating the chosen one under the same name, rebuilds the whole index.
 - Settings → AI shows the progress: "**Search by meaning:** 1,240 of 3,000 entries ready", then "Ready" or the reason it's paused (companion off, journal access off, no search model, Ollama not running).
 - Indexing never makes typing or scrolling slower (NFR-56).
 
@@ -109,7 +109,9 @@ None blocking. **Decided by the spec agent while the user was away** (the user a
 - **One switch:** journal access (AI-14) also governs search by meaning. Indexing sends journal text to a model, so it needs the same consent. A separate switch would be a second privacy control to understand.
 - **Turning journal access off deletes the index** (not just pauses it), because vectors are journal content in another form.
 - **The index isn't exported** and is rebuilt after an import.
-- **Recommended search model:** `nomic-embed-text` (design §3), small (~270 MB) and widely used; checked at release.
+- **Recommended search model:** `nomic-embed-text` (design §3), small (274 MB) and widely used; checked at release.
+- **A changed model rebuilds the index** (same name, new digest), rather than relying on the user to clear it.
+- **Search stops waiting at 2 s but doesn't cancel** the query's embedding, so a model still loading isn't stopped.
 - **Similar in meaning comes after word matches**, so the exact matches users expect stay first.
 
 ## 7. Non-functional requirements

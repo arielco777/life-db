@@ -18,7 +18,7 @@ src/domain/services/ai/
   vectors.ts     encode/decode base64 float32, cosine, topK (pure)
         │
 platform.ai.embed(model, inputs, signal)  ──▶  Rust: core/src/ai.rs embed() ──▶ 127.0.0.1:11434/api/embed
-JournalChunkRepository · migration 0010_journal_chunks.sql (schema 10) · no export change
+JournalChunkRepository · migration 0010_journal_chunks.sql (journal_chunks, journal_index_state; schema 10) · no export change
 ```
 
 ## 2. Data
@@ -43,11 +43,21 @@ CREATE TABLE journal_chunks (
 );
 CREATE UNIQUE INDEX ux_journal_chunks ON journal_chunks(entry_id, model, seq);
 CREATE INDEX ix_journal_chunks_model ON journal_chunks(model);
+
+-- One row per indexed entry, written even when it has no chunks (empty entry) or none changed,
+-- so "pending" always empties and progress reaches the total.
+CREATE TABLE journal_index_state (
+  entry_id      TEXT NOT NULL REFERENCES journal_entries(id),
+  model         TEXT NOT NULL,
+  model_digest  TEXT NOT NULL,              -- Ollama's digest of the model that made the vectors
+  indexed_at    TEXT NOT NULL,
+  PRIMARY KEY (entry_id, model)
+);
 ```
 
 - **Text, not BLOB:** `SqlDriver` binds only strings, numbers and null, so vectors are base64 text. 768 float32 values are about 4 KB of text; 6,000 chunks are about 24 MB, loaded once per session (§4.1).
 - The chunk's text isn't stored: it's re-cut from the entry when a snippet is needed (`start`, `length`). So clearing an entry's journal text leaves no copy here.
-- **Hard deletes:** this is a cache. Deleting rows is what SEM-4 requires.
+- **Hard deletes:** this is a cache. Deleting rows is what SEM-4 requires. Both tables are always cleared together.
 - Migration test 9 → 10: data unchanged, table present and empty.
 
 ### 2.2 Settings
@@ -62,7 +72,8 @@ CREATE INDEX ix_journal_chunks_model ON journal_chunks(model);
 interface JournalChunkRepository {
   forModel(model: string): Promise<StoredChunk[]>;              // id, entryId, seq, start, length, vector, dims
   hashes(entryId: UUID, model: string): Promise<Map<number, string>>;   // seq → content_hash
-  replace(entryId: UUID, model: string, chunks: NewChunk[]): Promise<void>;   // one transaction
+  replace(entryId: UUID, model: string, digest: string, chunks: NewChunk[]): Promise<void>;
+      // one transaction: chunks replaced (unchanged ones kept) and the state row written, even with no chunks
   removeEntry(entryId: UUID): Promise<void>;
   removeAll(): Promise<void>;
   removeOtherModels(model: string): Promise<void>;
@@ -71,16 +82,26 @@ interface JournalChunkRepository {
 }
 ```
 
-- `pending` and `count` take only **indexable** entries: live, `keep_from_ai = 0`. "Stale" means the entry's `updated_at` is after its newest chunk's `created_at`.
-- **The privacy sweep** (V1.4.0: journal delete, `setKeepFromAi(true)`, import) also deletes the entry's chunks, in the same transaction. Turning journal access off calls `removeAll()`.
+- `pending` and `count` take only **indexable** entries: live, `keep_from_ai = 0`. Pending means no state row for the model, or the entry's `updated_at` is after the row's `indexed_at`. Ready means a state row that isn't stale.
+- **The privacy sweep** (V1.4.0: journal delete, `setKeepFromAi(true)`, import) also deletes the entry's chunks **and state row**, in the same transaction. Turning journal access off calls `removeAll()`.
 - The repository is reachable only through `companionJournal`'s `Pick<Repositories, 'journal' | 'search' | 'journalChunks'>` (NFR-52, NFR-57).
 
 ## 3. The embedding model
 
-- **Rust:** `embed(model, inputs: string[], request_id) → { vectors: f32[][] }` in `core/src/ai.rs`, a non-streaming `POST /api/embed` through the same `post(path, body)` helper, with the `local_only` cloud-model refusal (#191) and a request ID for `ai_cancel`. Batches up to 16 inputs. 60 s timeout.
-- **Platform:** `ai.embed(model, inputs, signal): Promise<number[][]>`; the fake returns deterministic vectors (e.g. a hash of the words into 64 dims), so tests can check similar-vs-different.
-- **Telling models apart (SEM-1):** `status()` asks `/api/show` for each model's `capabilities` (`"completion"`, `"embedding"`) and caches it by model digest. Chat pickers list `completion`; search pickers list `embedding`. If an Ollama version doesn't report capabilities, a model whose family or name contains `embed` (e.g. `nomic-bert`, `nomic-embed-text`) counts as embedding, everything else as chat.
-- **Recommended:** `RECOMMENDED_EMBED_MODELS = [{ name: 'nomic-embed-text', download: '~270 MB', note: 'Small and fast' }]`, checked against the Ollama library at release.
+- **Rust:** `ai_embed(model, inputs: string[], request_id) → { vectors: f32[][] }` in `core/src/ai.rs`, a non-streaming `POST /api/embed` through the same `post(path, body)` helper, with the `local_only` cloud-model refusal (#191) and a request ID for `ai_cancel`. 60 s timeout. Rust checks that there's one vector per input and that all have the same length.
+- **Platform:** `ai.embed(model, inputs, signal): Promise<number[][]>`. **`tauriPlatform` splits** the inputs into groups of 16 and sends one `ai_embed` per group, each with its own request ID. The vectors reach JS as `number[][]` and are encoded to base64 there. The fake lets tests **set vectors for given texts** (as `aiRoutes` and `aiAnswers` do), so a test can make two texts with no shared words similar.
+- **Telling models apart (SEM-1):** `/api/tags`, which `status()` already calls, returns each model's `capabilities` and `digest`. Rust works out `AiModel.kind: 'chat' | 'embedding'` from them (`embedding` in capabilities → embedding). If an Ollama version leaves capabilities out, a model whose family or name contains `embed` (e.g. `nomic-bert`, `nomic-embed-text`) counts as embedding, everything else as chat. `AiModel` also carries `digest`. Chat pickers list `chat` models; search pickers list `embedding` ones. **`aiState`'s automatic chat model choice** (no model chosen → the first) takes the first *chat* model, never an embedding one.
+- **Recommended:**
+  ```ts
+  RECOMMENDED_EMBED_MODELS = [{
+    name: 'nomic-embed-text:latest', download: '274 MB', note: 'Small and fast',
+    documentPrefix: 'search_document: ', queryPrefix: 'search_query: ', threshold: 0.55,
+  }]
+  ```
+  The name includes `:latest`, because Ollama lists an untagged pull that way and models are compared by exact name. Checked against the Ollama library at release.
+- **Task prefixes:** some embedding models expect texts marked as documents or queries (nomic: `search_document: ` and `search_query: `). `companionJournal` adds the chosen model's prefixes before calling `embed`. Models not in the recommended list get no prefix.
+- **Threshold per model:** the similarity threshold is stored with each recommended model and tuned with prefixes on (78.4). Other models use 0.55.
+- **Sizes:** `modelSize()` gains an MB form below 1 GB ("274 MB", not "0.3 GB").
 - **Status** for search: Ready · No search model · Search model missing (as AI-2's rows).
 
 ## 4. Domain
@@ -94,8 +115,8 @@ interface JournalChunkRepository {
 
 ### 4.2 Search (`meaningSearch(query, filters)`)
 
-1. Embed the query (2 s limit, SEM-6).
-2. `topK` over the in-memory index with **threshold 0.55** (a constant, tuned on the made-up journal at build time; reported in the PR), best chunk per entry, and 20 candidates.
+1. Embed the query, with the model's query prefix. **After 2 s Search stops waiting** and shows word matches only, but the request isn't cancelled: the first search may be loading the model into Ollama, and cancelling could stop the load so every first search times out. A late vector is dropped.
+2. `topK` over the in-memory index with the model's **threshold** (§3), best chunk per entry, and 20 candidates.
 3. Drop entries kept from the companion or deleted since (a cheap ID check against the repository), and entries outside the search's filters (one SQL query over the candidate IDs with the filters' date, category and tag conditions).
 4. Return at most 5 `{ entryId, similarity, start, length }`. The snippet is re-cut from the entry's current text.
 
@@ -109,6 +130,7 @@ A module object created in `App`, like the ask runner, with `subscribe`/`getSnap
 - **Loop:** `pending(model, 8)` → for each entry, `chunkEntry` → compare hashes → embed the changed chunks in one batch → `replace`. Then wait 250 ms (NFR-56). Before each batch it waits for idle time (`requestIdleCallback`, with a 2 s fallback). It stops at once when paused, or when the app closes (`onAppClose`).
 - **Entry edits:** the journal's save path notifies the indexer, which re-queues the entry 30 s after its last change (SEM-3).
 - **Model change:** `removeOtherModels(newModel)` → full rebuild.
+- **Same name, new model:** if the chosen model's `digest` (from status) differs from the digest in the index's state rows, vectors aren't comparable any more. The indexer clears the index for that model and rebuilds it.
 - **Journal access off:** `removeAll()` and drop the in-memory index, at once (SEM-4).
 - **Import:** after an import completes, the indexer restarts (pending finds everything).
 
@@ -165,5 +187,5 @@ Similar in meaning
 
 ## 7. Open questions
 
-- **Threshold 0.55** is a starting point. The developer reports the value that works on the made-up journal, and the spec is updated.
+- **Threshold 0.55** is a starting point. The developer reports the value that works on the made-up journal, with prefixes on, and the spec is updated.
 - **Base64 text vectors** follow from `SqlDriver`'s parameter types. If the developers prefer adding binary parameters to the driver, that's fine: record it.
