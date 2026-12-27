@@ -98,8 +98,8 @@ describe('the answer prompt (task 72.5, AI-12)', () => {
       '[4] Journal, Nov 9, 2026: Long week',
     ]);
     const [system, question] = answerMessages(facts, excerpts, [], 'How’s my sleep?');
-    expect(system!.content).toContain('Put [n] after each sentence that uses source n.');
-    expect(system!.content).toContain('Never add numbers that aren’t in the sources.');
+    expect(system!.content).toContain('Put [n] after each sentence that uses source n, like this:');
+    expect(system!.content).toContain('Use dates exactly as the sources write them.');
     expect(system!.content).toContain('[4] Journal, Nov 9, 2026: Long week');
     expect(question).toEqual({ role: 'user', content: 'How’s my sleep?' });
   });

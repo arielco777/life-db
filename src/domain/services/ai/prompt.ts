@@ -54,6 +54,8 @@ export interface RouteNames {
   categories: string[];
   accounts: string[];
   events: string[];
+  /** Period phrases with their dates (`periodHints`), for the model to copy. */
+  periods?: string[];
 }
 
 const list = (label: string, names: string[]) => `${label}: ${names.length ? names.join(', ') : '(none)'}`;
@@ -64,18 +66,19 @@ export function routeSystemMessage(today: ISODate, names: RouteNames): string {
     'You turn a question about the user’s own life data into JSON. Output only the JSON object, nothing else.',
     '',
     'Pick "type":',
-    '- "habit": how a habit has been going. Example: "How’s my sleep been?" → {"type":"habit","habits":["Sleep"]}',
-    '- "what_changed": what changed over a period. Example: "What changed this spring?" → {"type":"what_changed","period":{"kind":"range","from":"2026-03-01","to":"2026-05-31"}}',
-    '- "connections": what goes with a habit doing better or worse. Example: "What makes my mood better?" → {"type":"connections","habits":["Mood"]}',
-    '- "goals": progress and pace of goals. Example: "Am I on track with my goals?" → {"type":"goals"}',
-    '- "money": spending, income, budgets, accounts, net worth. Example: "Where did my money go last month?" → {"type":"money","period":{"kind":"range","from":"<first day of last month>","to":"<last day of last month>"}}',
-    '- "period": what the user did on a day or in a period. Example: "What did I do last weekend?" → {"type":"period","period":{"kind":"range","from":"<Saturday>","to":"<Sunday>"}}',
-    '- "journal": what the user wrote. Example: "When did I write about the move?" → {"type":"journal","words":["move"]}',
+    '- "habit": how a habit has been going. Example: "How’s my sleep been?" → {"type":"habit","habits":["Sleep"],"goals":[],"categories":[],"accounts":[],"words":[]}',
+    '- "what_changed": what changed over a period. Example: "What changed this year?" → {"type":"what_changed","habits":[],"goals":[],"categories":[],"accounts":[],"words":[],"period":{"kind":"range","from":"<this year’s first day>","to":"<today>"}}',
+    '- "connections": what goes with a habit doing better or worse. Example: "What makes my mood better?" → {"type":"connections","habits":["Mood"],"goals":[],"categories":[],"accounts":[],"words":[]}',
+    '- "goals": progress and pace of goals. Example: "Am I on track with my goals?" → {"type":"goals","habits":[],"goals":[],"categories":[],"accounts":[],"words":[]}',
+    '- "money": spending, income, budgets, accounts, net worth. Example: "Where did my money go last month?" → {"type":"money","habits":[],"goals":[],"categories":[],"accounts":[],"words":[],"period":{"kind":"range","from":"<last month’s first day>","to":"<last month’s last day>"}}',
+    '- "period": what the user did on a day or in a period. Example: "What did I do last weekend?" → {"type":"period","habits":[],"goals":[],"categories":[],"accounts":[],"words":[],"period":{"kind":"range","from":"<Saturday>","to":"<Sunday>"}}',
+    '- "journal": what the user wrote. Example: "When did I write about the move?" → {"type":"journal","habits":[],"goals":[],"categories":[],"accounts":[],"words":["move"]}',
     '- "none": anything else.',
     '',
-    'Use names exactly as listed below. Leave a list empty when the question names nothing.',
-    '"period" is optional: {"kind":"last_days","days":N}, {"kind":"range","from":"YYYY-MM-DD","to":"YYYY-MM-DD"} or {"kind":"all"}.',
-    '"words": a few words to search the journal for, when the question is about something written or a topic.',
+    'Only put a name in a list when the question itself names it. Most questions name one thing or nothing: then the other lists stay empty. Use names exactly as listed below.',
+    'A follow-up such as "What about June?" keeps the previous question’s type and names, and changes only what it asks about.',
+    '"period": include it whenever the question names a time, with dates copied from the list below: {"kind":"range","from":"YYYY-MM-DD","to":"YYYY-MM-DD"}, {"kind":"last_days","days":N} or {"kind":"all"}.',
+    '"words": a few words to search the journal for, only for questions about something written.',
     `Today is ${WEEKDAY_NAMES[weekdayOf(today)]}, ${today}.`,
     '',
     list('Habits', names.habits),
@@ -83,6 +86,7 @@ export function routeSystemMessage(today: ISODate, names: RouteNames): string {
     list('Spending categories', names.categories),
     list('Accounts', names.accounts),
     list('Life events', names.events),
+    ...(names.periods?.length ? ['', 'Periods:', ...names.periods] : []),
   ].join('\n');
 }
 
@@ -138,8 +142,8 @@ const ANSWER_RULES = [
   'You are a companion in Life DB, a private notebook app. Answer the user’s question about their own data.',
   'Rules:',
   '- Answer only from the numbered sources below, in a few short paragraphs.',
-  '- Put [n] after each sentence that uses source n.',
-  '- Never add numbers that aren’t in the sources.',
+  '- Put [n] after each sentence that uses source n, like this: “You slept 6.4 h a night lately [1], down from 7.1 h [2].” Write only the number in brackets.',
+  '- Never add numbers that aren’t in the sources. Use dates exactly as the sources write them.',
   '- If the sources don’t answer the question, say so.',
   '- Talk to the user as “you”.',
 ].join('\n');

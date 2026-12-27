@@ -6,6 +6,15 @@ const MAX_PER_CITATION = 10;
 
 /** `[1]`, `[1, 3]`, `[2-4]`, `[1,2–3]`: brackets of numbers, commas and ranges. */
 const CITATION = /\s*\[(\s*\d+(?:\s*[-–]\s*\d+)?(?:\s*,\s*\d+(?:\s*[-–]\s*\d+)?)*\s*)\]/g;
+/**
+ * Small models cite in their own ways: "source 1", "(source 1)", "[source 1]", "in source [1]",
+ * "sources 1 and 2". These become plain "[1]", "[1, 2]".
+ */
+const WORDY =
+  /\s*(?:\(|\[)?\s*(?:\b(?:in|from)\s+)?\bsources?\s*\[?\s*(\d+(?:\s*(?:,|and|&)\s*\d+)*)\s*\]?\s*(?:\)|\])?/gi;
+const tidy = (text: string) =>
+  text.replace(WORDY, (_, list: string) => ` [${list.split(/\s*(?:,|and|&)\s*/i).join(', ')}]`);
+
 /** A bracket still being written at the end of a streamed answer. */
 const PARTIAL = /\s*\[[\d\s,\-–]*$/;
 
@@ -25,7 +34,7 @@ function numbers(inner: string): number[] {
  * whole. While `streaming`, a bracket still being written at the end is held back.
  */
 export function parseCitations(text: string, sourceCount: number, { streaming = false } = {}): AnswerPart[] {
-  const body = streaming ? text.replace(PARTIAL, '') : text;
+  const body = tidy(streaming ? text.replace(PARTIAL, '') : text);
   const parts: AnswerPart[] = [];
   const pushText = (t: string) => {
     if (!t) return;

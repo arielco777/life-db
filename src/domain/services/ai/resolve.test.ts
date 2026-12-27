@@ -1,4 +1,4 @@
-import { editDistance, resolve, resolvePeriod, type ResolveRecords } from './resolve';
+import { editDistance, focusRoute, mentions, resolve, resolvePeriod, type ResolveRecords } from './resolve';
 import { routeResultSchema, type RouteResult } from './route';
 
 const today = '2026-08-14'; // a Friday
@@ -181,4 +181,56 @@ describe('editDistance', () => {
     ['kitten', 'sitting', 3],
     ['abc', '', 3],
   ])('%s → %s is %i', (a, b, d) => expect(editDistance(a, b)).toBe(d));
+});
+
+describe('focusRoute: keeping the model to the question (live test findings)', () => {
+  const full = {
+    habits: ['Sleep', 'Mood', 'Groceries', 'Utilities', 'Transport'],
+    goals: ['Learn French'],
+    categories: ['Groceries', 'Dining out', 'Housing'],
+    accounts: ['Checking'],
+  };
+
+  it('keeps only the kinds the type uses, and only names the question mentions', () => {
+    expect(focusRoute(route({ type: 'habit', ...full }), ['How’s my sleep been?'])).toMatchObject({
+      habits: ['Sleep'],
+      goals: [],
+      categories: [],
+      accounts: [],
+    });
+    expect(
+      focusRoute(route({ type: 'goals', ...full, habits: ['Learn French'] }), [
+        'Am I on track with my goals?',
+      ]),
+    ).toMatchObject({
+      habits: [],
+      goals: [],
+    });
+    expect(
+      focusRoute(route({ type: 'money', ...full }), ['How much on dining out and groceries in my checking?']),
+    ).toMatchObject({
+      habits: [],
+      categories: ['Groceries', 'Dining out'],
+      accounts: ['Checking'],
+    });
+    expect(
+      focusRoute(route({ type: 'what_changed', ...full }), ['What changed with my sleep?']),
+    ).toMatchObject({ habits: [] });
+  });
+
+  it('counts the question a follow-up follows', () => {
+    expect(
+      focusRoute(route({ type: 'habit', ...full }), ['What about June?', 'How’s my sleep been?']),
+    ).toMatchObject({
+      habits: ['Sleep'],
+    });
+  });
+
+  it.each([
+    ['How is running going?', 'Run', true],
+    ['How was my sleep’s quality', 'Sleep quality', true],
+    ['How is my meditaton?', 'Meditation', true],
+    ['What makes my mood better?', 'Mood', true],
+    ['How are my goals?', 'Learn French', false],
+  ])('“%s” mentions %s: %s', (q, name, yes) => expect(mentions([q], name)).toBe(yes));
 });
