@@ -82,7 +82,7 @@ Turning the companion off hides nothing else: chats stay until deleted, and the 
 - **Model missing:** the chosen model was removed from Ollama: *"qwen2.5:7b isn't in Ollama any more. Choose another model."*
 - **Ollama too old:** a version without structured answers (design §3.1): *"Your Ollama is too old for Life DB. Update it from ollama.com."*
 
-**AI-3 Models.** The Model list SHALL show the models Ollama has, with their size. When Ollama has none, or from **Download a model**, the tab SHALL offer the recommended models (design §3.4) with their download size and a short note ("good on most laptops", "better answers, needs 16 GB of memory"), and download the chosen one through Ollama with progress and **Cancel**. The first model downloaded becomes the chosen one.
+**AI-3 Models.** The Model list SHALL show the models Ollama has, with their size. When Ollama has none, or from **Download a model**, the tab SHALL offer the recommended models (design §3.4) with their download size and a short note ("good on most laptops", "better answers, needs 16 GB of memory"), and download the chosen one through Ollama with progress and **Cancel**. The first model downloaded becomes the chosen one. **Cloud models** (names ending in `:cloud` or `-cloud`, such as `gemma4:cloud`) are left out of the list, and Life DB refuses to download or use them (NFR-51).
 
 **AI-4 First use.** The first time the user opens Ask with the companion ready, Ask SHALL show once, above the chat:
 > *"Answers are written by a model running on your computer, from numbers Life DB works out. Nothing leaves this computer. The companion can't read your journal right now. You can let it in Settings → AI, and keep single entries private."*
@@ -138,7 +138,7 @@ A question that fits none of them gets: *"I can't answer that from your data yet
 - Journal questions (AI-10) answer: *"I can't read your journal right now. You can let me in Settings → AI."* with **Open settings**;
 - other questions are answered from numbers, events and goals only.
 
-Turning it on asks first: *"Let the companion read your journal? It runs on this computer, and nothing leaves it. Entries marked Keep from companion are never read."*
+Turning it on asks first: *"Let the companion read your journal? It runs on this computer, and nothing leaves it. Entries marked Keep from companion are never read."* Turning it off while an answer is being written stops that answer.
 
 **AI-15 Keep from companion.** Each journal entry SHALL have a **Keep from companion** checkbox in the editor (off by default). An entry with it checked is never sent to the model, whatever the setting, and isn't counted or mentioned in answers. The journal list marks these entries with a small *Private* label.
 
@@ -150,7 +150,7 @@ When an entry is deleted, or marked *Keep from companion* later, its excerpts ar
 
 **AI-17 Export.** The JSON export (EXP-1) SHALL include chats and their messages (deleted ones as tombstones), the facts and excerpts each answer was based on, and each journal entry's *Keep from companion*. This is export **format 7**. AI settings, such as the chosen model, are settings and export like other settings.
 
-**AI-18 Privacy.** Life DB SHALL send requests only to Ollama on this computer (`127.0.0.1`, port 11434) in V1.4.0, only while the companion is on, and only when the user opens the AI tab, opens Ask, asks a question or downloads a model. The privacy statement says so (DIST-5, §5).
+**AI-18 Privacy.** Life DB SHALL send requests only to Ollama on this computer (`127.0.0.1`, port 11434) in V1.4.0, only while the companion is on, and only when the user opens the AI tab, opens Ask, asks a question or downloads a model. Turning the companion off stops an answer that's being written. The privacy statement says so (DIST-5, §5).
 
 ## 5. Changes to earlier requirements
 
@@ -174,7 +174,7 @@ Decided while writing, open to review:
 All earlier NFRs still apply.
 
 - **NFR-50 Facts are fast.** Routing aside, Life DB SHALL compute a question's facts in under **500 ms** on the NFR-1 dataset with Money (NFR-38). The time to the first word of an answer depends on the user's computer and isn't a requirement; the progress steps (AI-6) show where it is.
-- **NFR-51 Local only.** Model requests SHALL be made from Rust, never the webview, to the loopback address only. Any other host is refused in Rust. The webview's CSP stays local-only, and `tests/network.test.ts` checks both.
+- **NFR-51 Local only.** Model requests SHALL be made from Rust, never the webview, to the loopback address only. Any other host is refused in Rust. The webview's CSP stays local-only, and `tests/network.test.ts` checks both. Newer Ollama versions offer **cloud models** that forward prompts to ollama.com even though the request goes to `127.0.0.1`. Life DB SHALL leave them out of the model list and refuse to download or use them, so "local only" holds whatever the model.
 - **NFR-52 Journal privacy is enforced in one place.** Journal text SHALL reach the model only through one function, which applies journal access and *Keep from companion*. Tests prove that with access off, or with an entry kept from the companion, its text never appears in any request.
 - **NFR-53 Testable without a model.** Routing, name matching, facts, prompts and citations SHALL be tested with a fake model in the platform service. A real Ollama is only needed for the manual check before release.
 - **NFR-54 Accessible Ask.** The chat is a log (`role="log"`) whose new answers are announced politely; the answer being written is marked busy (`aria-busy`), so it's announced once, when it's finished. Progress steps are announced. Citations are links with text names ("source 1: Sleep, last 30 days"). The page passes axe.
