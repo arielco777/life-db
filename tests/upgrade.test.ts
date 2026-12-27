@@ -37,6 +37,9 @@ const SHIPPED_IN_1_3_0 = { 6: 'cc39ce8e6d2956d39b23ff557ce1ab482143c47c63225214a
 /** Migration 7 as released in v1.3.1 (`git show v1.3.1:<file> | sha256sum`). */
 const SHIPPED_IN_1_3_1 = { 7: '837b2d91f92e960b395ae9ac2271c96153fe9541df62b9065969e69fd6097e14' } as const;
 
+/** Migration 8 as released in v1.3.2 (`git show v1.3.2:<file> | sha256sum`). */
+const SHIPPED_IN_1_3_2 = { 8: '6143a3b014c2c13c5c55f88bfec74bba07418ef98fecd506ddb6105457852056' } as const;
+
 /** Every row of every table (or of `only`), for before/after comparison. */
 function snapshot(db: ReturnType<typeof createNodeDriver>['db'], only?: string[]) {
   const tables = (
@@ -583,5 +586,13 @@ describe('upgrading a 1.3.1 database to 1.3.2 (V1.3.2, task 67.1, DIST-3, NFR-47
     expect(file.goalAccounts).toHaveLength(1);
     expect(file.budgets).toHaveLength(1);
     expect(file.transactions).toHaveLength(2);
+  });
+});
+
+describe('1.3.3 (V1.3.3, task 69.1)', () => {
+  it('leaves migration 8 as 1.3.2 shipped it, and adds none', () => {
+    const m = MIGRATIONS.find((x) => x.version === 8)!;
+    expect(createHash('sha256').update(m.sql, 'utf8').digest('hex')).toBe(SHIPPED_IN_1_3_2[8]);
+    expect(MIGRATIONS.at(-1)!.version).toBe(8);
   });
 });
