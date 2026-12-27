@@ -29,7 +29,7 @@ Checking *Update now* for real needs an installed, signed older build and a publ
 
 ## Phase 69 — V1.3.3 release
 
-- [ ] 69.1 Version 1.3.3 and `RELEASE_NOTES.md` in the dev PR; the merge to `main` releases it (`docs/RELEASING.md`). [DIST-2]
+- [x] 69.1 Version 1.3.3 and `RELEASE_NOTES.md` in the dev PR; the merge to `main` releases it (`docs/RELEASING.md`). [DIST-2] *(Published 2026-12-27 as v1.3.3 by the automatic release workflow on the merge of #177.)*
 
 **✅ Done when:** 1.3.3 is published.
 

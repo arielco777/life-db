@@ -37,6 +37,11 @@ export function AboutPage() {
 
       <section className="card stack" aria-labelledby="about-privacy">
         <h2 id="about-privacy">Privacy</h2>
+        <p>
+          All data stays on this computer. The app makes no requests except the optional update check and,
+          when you turn on the AI companion, requests to Ollama running on this computer. Nothing is sent
+          anywhere else.
+        </p>
         <ul className="security-list">
           <li>
             Everything you enter stays on this device, in an encrypted file. There is no account and no cloud.
@@ -48,6 +53,10 @@ export function AboutPage() {
             The only time it goes online is to check GitHub for a new version, at most once a day. The check
             sends nothing about you, though like any web request it reveals your IP address to GitHub. You can
             turn it off below.
+          </li>
+          <li>
+            The <Link to="/settings/ai">AI companion</Link> is off until you turn it on. It reads your journal
+            only if you allow it, and never the entries you keep from it.
           </li>
           <li>
             Exports are files you choose to create. Unless you protect an export with a password, anyone who

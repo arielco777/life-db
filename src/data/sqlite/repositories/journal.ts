@@ -1,4 +1,4 @@
-import type { SqlParam } from '../../driver';
+import type { SqlParam, SqlStatement } from '../../driver';
 import { n, u, type RepoContext } from '../context';
 import { clearTagsStatement, loadTagIds, setTagsStatements } from './tags';
 import { DomainError } from '@/domain/errors';
@@ -13,6 +13,7 @@ interface JournalRow {
   title: string | null;
   body: string;
   category_id: string | null;
+  keep_from_ai: number;
   created_at: string;
   updated_at: string;
 }
@@ -24,8 +25,19 @@ const toEntry = (r: JournalRow, tagIds: string[]): JournalEntry => ({
   body: r.body,
   categoryId: u(r.category_id),
   tagIds,
+  keepFromAi: r.keep_from_ai === 1,
   createdAt: r.created_at,
   updatedAt: r.updated_at,
+});
+
+/**
+ * Design §2.1: an entry that is deleted or kept from the companion leaves no excerpt in saved
+ * answers. Its rows are deleted with their text and title blanked; the answers stay as written.
+ */
+const clearExcerptsStatement = (now: string, entryId: string): SqlStatement => ({
+  sql: `UPDATE ai_message_excerpts SET text = '', title = NULL, deleted_at = ?, updated_at = ?
+        WHERE entry_id = ? AND deleted_at IS NULL`,
+  params: [now, now, entryId],
 });
 
 export function createJournalRepository(ctx: RepoContext): JournalRepository {
@@ -104,7 +116,7 @@ export function createJournalRepository(ctx: RepoContext): JournalRepository {
       ]);
       return { categoryIds: cats.map((r) => r.category_id), tagIds: tags.map((r) => r.tag_id) };
     },
-    async tagDays({ from, to }) {
+    async tagDays({ from, to }, { excludeKeptFromAi = false } = {}) {
       // Left join: untagged entry days keep a row. Deleted tags or links are left out.
       const rows = await db.query<{ entry_date: string; tag_id: string | null }>(
         `SELECT DISTINCT j.entry_date, t.id AS tag_id
@@ -112,7 +124,7 @@ export function createJournalRepository(ctx: RepoContext): JournalRepository {
          LEFT JOIN entity_tags et ON et.entity_type = 'journal_entry' AND et.entity_id = j.id
            AND et.deleted_at IS NULL
          LEFT JOIN tags t ON t.id = et.tag_id AND t.deleted_at IS NULL
-         WHERE j.deleted_at IS NULL AND j.entry_date BETWEEN ? AND ?
+         WHERE j.deleted_at IS NULL AND j.entry_date BETWEEN ? AND ?${excludeKeptFromAi ? ' AND j.keep_from_ai = 0' : ''}
          ORDER BY j.entry_date`,
         [from, to],
       );
@@ -164,10 +176,22 @@ export function createJournalRepository(ctx: RepoContext): JournalRepository {
       ]);
       return (await get(id))!;
     },
+    async setKeepFromAi(id, on) {
+      if (!(await get(id))) throw new DomainError('not_found', 'Journal entry not found');
+      const now = ctx.now();
+      await db.transaction([
+        {
+          sql: 'UPDATE journal_entries SET keep_from_ai = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL',
+          params: [on ? 1 : 0, now, id],
+        },
+        ...(on ? [clearExcerptsStatement(now, id)] : []),
+      ]);
+    },
     async remove(id) {
       const now = ctx.now();
       await db.transaction([
         clearTagsStatement(now, 'journal_entry', id),
+        clearExcerptsStatement(now, id),
         {
           sql: 'UPDATE journal_entries SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL',
           params: [now, now, id],

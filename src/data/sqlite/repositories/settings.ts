@@ -16,6 +16,11 @@ const validators: { [K in keyof Settings]: (v: unknown) => boolean } = {
   'updates.last_checked': (v) => typeof v === 'string' && (v === '' || !Number.isNaN(Date.parse(v))),
   'onboarding.completed': (v) => typeof v === 'boolean',
   'day.group_by_category': (v) => typeof v === 'boolean',
+  'ai.enabled': (v) => typeof v === 'boolean',
+  'ai.model': (v) => typeof v === 'string' && v.length <= 200,
+  'ai.journal_access': (v) => typeof v === 'boolean',
+  'ai.chats_keep_days': (v) => v === 0 || v === 30 || v === 90 || v === 365,
+  'ai.intro_seen': (v) => typeof v === 'boolean',
 };
 
 /** Whether `value` is allowed for setting `key` (also used by import, IMP-3). */

@@ -3,16 +3,17 @@ import { isoDate, isoMonth } from './schemas';
 import type { Settings } from './types';
 
 /**
- * The Life DB export file, format 6 (V1.5 design §2.1, EXP-1; duties added in V1.6, DUTY-14;
+ * The Life DB export file, format 7 (V1.5 design §2.1, EXP-1; duties added in V1.6, DUTY-14;
  * goal progress history in V2.2, GOAL-8; Money in V1.3.0, MNY-13; budgets in V1.3.1, BUD-13;
- * debts, recurring transfers and savings goals' accounts in V1.3.2, MNY-22). It mirrors the tables, one
+ * debts, recurring transfers and savings goals' accounts in V1.3.2, MNY-22; AI chats and
+ * *Keep from companion* in V1.4.0, AI-17). It mirrors the tables, one
  * array per table with columns in camelCase, so it is lossless and import is plain inserts.
  * Defined once here: export output is typed by it and import parses with it.
  *
  * Deleted rows are **tombstones**: id, timestamps and their reference columns (required
  * foreign keys and natural-ID parts), never names, text, values or notes.
  */
-export const EXPORT_FORMAT = 6;
+export const EXPORT_FORMAT = 7;
 export const EXPORT_APP = 'life-db';
 
 const timestamp = z
@@ -162,9 +163,15 @@ export const EXPORT_TABLES = {
   }),
   journalEntries: spec({
     sql: 'journal_entries',
-    columns: { entryDate: isoDate, title: nullable(text), body: text, categoryId: nullable(id) },
+    columns: {
+      entryDate: isoDate,
+      title: nullable(text),
+      body: text,
+      categoryId: nullable(id),
+      keepFromAi: z.boolean(),
+    },
     refs: [],
-    booleans: [],
+    booleans: ['keepFromAi'],
   }),
   lifeEvents: spec({
     sql: 'life_events',
@@ -269,6 +276,44 @@ export const EXPORT_TABLES = {
     refs: ['budgetId', 'fromMonth'],
     booleans: ['carryOver'],
   }),
+  // AI companion (V1.4.0, design §2.4). Tombstones keep no titles, text, sources or options.
+  aiChats: spec({
+    sql: 'ai_chats',
+    columns: { title: z.string().min(1).max(120) },
+    refs: [],
+    booleans: [],
+  }),
+  aiMessages: spec({
+    sql: 'ai_messages',
+    columns: {
+      chatId: id,
+      seq: int.min(1),
+      role: z.enum(['user', 'assistant']),
+      kind: z.enum(['text', 'clarify', 'notice', 'error']),
+      content: text,
+      status: z.enum(['done', 'stopped', 'error']),
+      route: nullable(text),
+      sources: nullable(text),
+      options: nullable(text),
+      model: nullable(text),
+    },
+    // seq too: (chat, seq) is unique, so a deleted message keeps its place.
+    refs: ['chatId', 'seq'],
+    booleans: [],
+  }),
+  aiMessageExcerpts: spec({
+    sql: 'ai_message_excerpts',
+    columns: {
+      messageId: id,
+      entryId: id,
+      n: int.min(1),
+      entryDate: isoDate,
+      title: nullable(text),
+      text,
+    },
+    refs: ['messageId', 'entryId'],
+    booleans: [],
+  }),
 } as const;
 
 export type ExportTable = keyof typeof EXPORT_TABLES;
@@ -305,6 +350,9 @@ const S = {
   goalAccounts: rowSchemas(EXPORT_TABLES.goalAccounts),
   budgets: rowSchemas(EXPORT_TABLES.budgets),
   budgetMonths: rowSchemas(EXPORT_TABLES.budgetMonths),
+  aiChats: rowSchemas(EXPORT_TABLES.aiChats),
+  aiMessages: rowSchemas(EXPORT_TABLES.aiMessages),
+  aiMessageExcerpts: rowSchemas(EXPORT_TABLES.aiMessageExcerpts),
 };
 export const EXPORT_ROW_SCHEMAS = S;
 
@@ -361,6 +409,9 @@ export const exportFileSchema = z.object({
   goalAccounts: z.array(S.goalAccounts.row),
   budgets: z.array(S.budgets.row),
   budgetMonths: z.array(S.budgetMonths.row),
+  aiChats: z.array(S.aiChats.row),
+  aiMessages: z.array(S.aiMessages.row),
+  aiMessageExcerpts: z.array(S.aiMessageExcerpts.row),
 });
 
 export type ExportFile = z.infer<typeof exportFileSchema>;
@@ -417,6 +468,24 @@ export function upgradeFormat5To6(raw: Record<string, unknown>): Record<string, 
     ),
     recurringItems: rows('recurringItems').map((r) => ({ ...r, toAccountId: r.toAccountId ?? null })),
     goalAccounts: raw.goalAccounts ?? [],
+  };
+}
+
+/**
+ * Format 6 (V1.3.2) → 7 (V1.4.0): no AI chats, and no journal entry kept from the
+ * companion (design §2.4).
+ */
+export function upgradeFormat6To7(raw: Record<string, unknown>): Record<string, unknown> {
+  const rows = (key: string) => (Array.isArray(raw[key]) ? (raw[key] as Record<string, unknown>[]) : []);
+  return {
+    ...raw,
+    format: 7,
+    journalEntries: rows('journalEntries').map((j) =>
+      j.deletedAt ? j : { ...j, keepFromAi: j.keepFromAi ?? false },
+    ),
+    aiChats: raw.aiChats ?? [],
+    aiMessages: raw.aiMessages ?? [],
+    aiMessageExcerpts: raw.aiMessageExcerpts ?? [],
   };
 }
 

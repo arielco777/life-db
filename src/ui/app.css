@@ -427,11 +427,13 @@ label:has(:disabled) {
 .boot-update > * + * {
   margin-top: var(--space-3);
 }
-.boot-progress {
+.boot-progress,
+.download-progress {
   display: grid;
   gap: var(--space-2);
 }
-.boot-progress progress {
+.boot-progress progress,
+.download-progress progress {
   width: 100%;
 }
 .boot pre {
@@ -2693,4 +2695,107 @@ button.tab.active {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
   gap: var(--space-4);
+}
+
+/* ───────── Ask (V1.4.0) ───────── */
+.ask-columns {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: start;
+}
+.ask-chat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  max-width: 720px;
+}
+.ask-chat-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.ask-chat-link {
+  flex: 1;
+  min-width: 0;
+  padding: var(--space-2);
+  border-radius: var(--radius);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: inherit;
+  text-decoration: none;
+}
+.ask-chat-link:hover,
+.ask-chat-link.active {
+  background: var(--paper-raised);
+}
+.ask-chat-link.active {
+  font-weight: 600;
+}
+.ask-log {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.ask-question {
+  align-self: flex-end;
+  max-width: 85%;
+  padding: var(--space-2) var(--space-3);
+  background: var(--paper-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.ask-question,
+.ask-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ask-sources ul {
+  margin-top: var(--space-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.ask-step {
+  min-height: 1.4em;
+  margin: 0;
+}
+/* The question box stays in reach under a long chat. */
+.ask-foot {
+  position: sticky;
+  bottom: calc(-1 * var(--space-6));
+  padding: var(--space-3) 0 var(--space-4);
+  background: var(--paper);
+}
+.ask-foot > p {
+  margin: var(--space-2) 0 0;
+}
+.ask-box {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: var(--space-2);
+  align-items: end;
+}
+.ask-box textarea {
+  resize: vertical;
+}
+.ask-elsewhere {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.ask-examples {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+@media (max-width: 767px) {
+  .ask-columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+  .ask-foot {
+    bottom: calc(-1 * var(--space-4));
+  }
 }

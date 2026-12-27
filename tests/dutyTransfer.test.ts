@@ -43,7 +43,7 @@ describe('duties in export and import (Phase 23, DUTY-14)', () => {
     const a = await setup('2026-12-12T10:00:00');
     const { gone } = await seedDuties(a);
     const file = await exportOf(a);
-    expect(file).toMatchObject({ format: 6, schemaVersion: 8 });
+    expect(file).toMatchObject({ format: 7, schemaVersion: 9 });
     expect(file.duties).toHaveLength(4);
     expect(file.dutyChecks).toHaveLength(3);
     // The deleted duty is a tombstone: no title (V1.5 §2.1).
@@ -77,7 +77,7 @@ describe('duties in export and import (Phase 23, DUTY-14)', () => {
     const v15 = JSON.stringify({ ...rest, format: 1, schemaVersion: 3, appVersion: '1.1.5' });
 
     const file = parseExport(v15);
-    expect(file).toMatchObject({ format: 6, duties: [], dutyChecks: [], goalProgress: [], transactions: [] });
+    expect(file).toMatchObject({ format: 7, duties: [], dutyChecks: [], goalProgress: [], transactions: [] });
     const b = await setup('2026-12-12T10:00:00');
     const [kept] = await b.repos.duties.saveDay('sat', [{ title: 'Mop' }], LONG_AGO);
     await b.repos.transfer.apply(await b.repos.transfer.plan(file, 'merge'));

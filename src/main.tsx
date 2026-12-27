@@ -4,12 +4,15 @@ import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { HashRouter } from 'react-router-dom';
 import { App } from './app/App';
+import { createAskRunner, type AskRunner } from './app/askRunner';
+import { AskRunnerProvider } from './app/AskRunnerProvider';
 import { boot, type BootResult } from './app/boot';
 import { BootScreen } from './app/BootScreen';
 import { installCloseGuard } from './app/closeGuard';
 import { installErrorLogging } from './app/diagnostics';
 import { createQueryClient } from './app/queryClient';
 import { RepositoryProvider } from './app/RepositoryProvider';
+import type { Repositories } from './domain/repositories';
 import { LockScreen } from './features/lock/LockScreen';
 import { PlatformProvider } from './platform/PlatformProvider';
 import { tauriPlatform } from './platform/tauriPlatform';
@@ -21,6 +24,20 @@ import './ui/app.css';
 if (isTauri()) installErrorLogging(tauriPlatform);
 
 const queryClient = createQueryClient();
+
+/**
+ * One ask runner per open database, beside the query client (design §4.7): it outlives the
+ * Ask page, so an answer keeps streaming and is saved while the user is elsewhere.
+ */
+const runners = new WeakMap<Repositories, AskRunner>();
+function askRunnerFor(repos: Repositories): AskRunner {
+  let runner = runners.get(repos);
+  if (!runner) {
+    runner = createAskRunner({ repos, ai: tauriPlatform.ai, queryClient });
+    runners.set(repos, runner);
+  }
+  return runner;
+}
 
 function Root() {
   const [result, setResult] = useState<BootResult | null>(null);
@@ -47,11 +64,13 @@ function Root() {
     <RepositoryProvider repos={result.repos}>
       <PlatformProvider platform={tauriPlatform}>
         <QueryClientProvider client={queryClient}>
-          <ToastProvider>
-            <HashRouter>
-              <App />
-            </HashRouter>
-          </ToastProvider>
+          <AskRunnerProvider runner={askRunnerFor(result.repos)}>
+            <ToastProvider>
+              <HashRouter>
+                <App />
+              </HashRouter>
+            </ToastProvider>
+          </AskRunnerProvider>
         </QueryClientProvider>
       </PlatformProvider>
     </RepositoryProvider>

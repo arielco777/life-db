@@ -1,8 +1,8 @@
-# Life DB 1.3.3
+# Life DB 1.4.0
 
-**This update makes updating easier.** Your data isn't changed.
+**This update adds Ask, a companion that answers questions about your own data.** It runs entirely on your computer through Ollama. Nothing is sent to the internet. Life DB makes a backup before it updates your data.
 
-- **Update from the "Please update" screen:** if you open an older copy of Life DB on data saved by a newer version, the screen now has **Update now**. It finds the latest version, shows what's new, and installs it. If that can't work, **Open download page** takes you to the download page. The screen also has **Report an issue** and **Open log file**.
-- **Checks again when you're back online:** if the daily update check ran while you were offline, Life DB tries again when the connection comes back, instead of waiting for the next start.
-
-Copies older than 1.3.3 don't have the new button. If one of them asks you to update, download the latest version from the release page.
+- **Ask:** the new **Ask** page answers questions like "How's my sleep been?", "What changed this summer?", "What makes my mood better?", "Am I on track with my goals?" or "Where did my money go last month?". Every answer shows the numbers it's based on, and each [1] links to the page it comes from. If an answer has numbers that aren't in its sources, a note under it says so. Chats are saved on your computer, and you can delete them.
+- **Getting started:** install Ollama from ollama.com and start it. Then, in **Settings → AI**, turn on the companion and download a model. Life DB recommends **qwen2.5:7b**, which needs 16 GB of memory. You can also use a model you already have in Ollama. Answers come from a small model and can be wrong, so check them against *Based on*.
+- **Your journal stays private by default:** the companion can't read your journal until you allow it in **Settings → AI**. Even then, any entry marked **Keep from companion** is never read. If you delete an entry or mark it later, its excerpts are removed from saved chats.
+- **Export:** a full export now includes your saved chats. Exports from earlier versions still import.

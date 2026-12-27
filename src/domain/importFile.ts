@@ -12,6 +12,7 @@ import {
   upgradeFormat3To4,
   upgradeFormat4To5,
   upgradeFormat5To6,
+  upgradeFormat6To7,
   type ExportFile,
   type ExportRow,
   type ExportTable,
@@ -46,6 +47,9 @@ export const TABLE_LABELS: Record<ExportTable, { one: string; many: string }> = 
   goalAccounts: { one: 'savings goal account', many: 'savings goal accounts' },
   budgets: { one: 'budget', many: 'budgets' },
   budgetMonths: { one: 'budget amount', many: 'budget amounts' },
+  aiChats: { one: 'chat', many: 'chats' },
+  aiMessages: { one: 'chat message', many: 'chat messages' },
+  aiMessageExcerpts: { one: 'journal excerpt', many: 'journal excerpts' },
 };
 
 /** Table an `entityTags.entityType` points into. */
@@ -98,6 +102,11 @@ export const REFERENCES: {
   ],
   budgets: [{ column: 'categoryId', to: 'moneyCategories', required: false }],
   budgetMonths: [{ column: 'budgetId', to: 'budgets', required: true }],
+  aiMessages: [{ column: 'chatId', to: 'aiChats', required: true }],
+  aiMessageExcerpts: [
+    { column: 'messageId', to: 'aiMessages', required: true },
+    { column: 'entryId', to: 'journalEntries', required: true },
+  ],
 };
 
 /** The table a reference points into, for this row. */
@@ -190,6 +199,8 @@ export function parseExport(text: string): ExportFile {
     raw = upgradeFormat4To5(raw as Record<string, unknown>);
   if (typeof format === 'number' && format >= 1 && format <= 5)
     raw = upgradeFormat5To6(raw as Record<string, unknown>);
+  if (typeof format === 'number' && format >= 1 && format <= 6)
+    raw = upgradeFormat6To7(raw as Record<string, unknown>);
 
   const parsed = exportFileSchema.safeParse(raw);
   if (!parsed.success) {

@@ -180,3 +180,78 @@ describe('Journal in the daily view (task 7.4, JRN-2)', () => {
     await waitFor(async () => expect(await app.repos.journal.forDate(THU)).toHaveLength(3), SLOW);
   });
 });
+
+describe('Keep from companion (AI-15)', () => {
+  const keep = () => screen.findByRole('checkbox', { name: 'Keep from companion' });
+
+  it('is saved at once and clears the excerpts in saved chats, also when the text cannot be saved', async () => {
+    let entryId = '';
+    let chatId = '';
+    const app = await open('/journal', async ({ repos }) => {
+      const e = await repos.journal.create({ entryDate: THU, body: 'Slept badly' });
+      entryId = e.id;
+      const chat = await repos.aiChats.create('Why am I tired?');
+      chatId = chat.id;
+      const answer = await repos.aiChats.addMessage(chat.id, { role: 'assistant', content: '' });
+      await repos.aiChats.finishMessage(answer.id, {
+        content: 'You slept badly [1].',
+        status: 'done',
+        excerpts: [{ n: 1, entryId: e.id, entryDate: THU, title: '', text: 'Slept badly' }],
+      });
+    });
+    const excerpt = async () => (await app.repos.aiChats.get(chatId))!.messages[0]!.excerpts[0];
+    expect(await excerpt()).toMatchObject({ text: 'Slept badly', available: true });
+
+    await app.user.click(await screen.findByRole('link', { name: /^Slept badly/ }));
+    const update = vi.spyOn(app.repos.journal, 'update').mockRejectedValue(new Error('disk full'));
+    await app.user.type(await screen.findByRole('textbox', { name: 'Entry' }), ' again');
+    await app.user.click(await keep());
+    await waitFor(async () => expect((await app.repos.journal.get(entryId))!.keepFromAi).toBe(true));
+    expect(await excerpt()).toMatchObject({ text: '', available: false });
+    expect(await screen.findByText(/Couldn’t save/)).toBeInTheDocument();
+
+    // The text is still there to retry, and doesn't undo the checkbox.
+    update.mockRestore();
+    await app.user.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(async () =>
+      expect(await app.repos.journal.get(entryId)).toMatchObject({
+        body: 'Slept badly again',
+        keepFromAi: true,
+      }),
+    );
+    expect(await keep()).toBeChecked();
+  });
+
+  it('on a new entry, waits for the first save; the list then says Private', async () => {
+    const app = await open(`/journal/new?date=${THU}`);
+    await app.user.click(await keep());
+    expect(await all(app)).toEqual([]);
+    await app.user.type(screen.getByRole('textbox', { name: 'Entry' }), 'Secret');
+    await waitFor(async () => expect((await all(app))[0]).toMatchObject({ keepFromAi: true }), SLOW);
+    expect(await keep()).toBeChecked();
+    app.unmount();
+
+    const list = await open('/journal', async ({ repos }) => {
+      const e = await repos.journal.create({ entryDate: THU, body: 'Secret' });
+      await repos.journal.create({ entryDate: THU, body: 'Open' });
+      await repos.journal.setKeepFromAi(e.id, true);
+    });
+    expect(await screen.findByRole('link', { name: /Secret.*Private/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open' })).toBeInTheDocument();
+
+    // Unticking takes the label away again.
+    await list.user.click(screen.getByRole('link', { name: /Secret/ }));
+    expect(await keep()).toBeChecked();
+    await list.user.click(await keep());
+    await waitFor(async () => expect((await all(list)).some((e) => e.keepFromAi)).toBe(false));
+  });
+
+  it('shows and retries a failed save of the checkbox', async () => {
+    const app = await open('/journal', ({ repos }) => repos.journal.create({ entryDate: THU, body: 'Walk' }));
+    await app.user.click(await screen.findByRole('link', { name: 'Walk' }));
+    vi.spyOn(app.repos.journal, 'setKeepFromAi').mockRejectedValueOnce(new Error('busy'));
+    await app.user.click(await keep());
+    await app.user.click(await screen.findByRole('button', { name: 'Retry' }));
+    await waitFor(async () => expect((await all(app))[0]!.keepFromAi).toBe(true));
+  });
+});

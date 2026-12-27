@@ -1,5 +1,6 @@
 //! `db_*` IPC commands (design §3.2). Thin wrappers over life_db_core.
 
+use life_db_core::ai::{AiClient, AiRequests, AiResult, AiStatus, ChatMessage, PullProgress};
 use life_db_core::backups::{self, BACKUPS_DIR};
 use life_db_core::db::{Database, Statement};
 use life_db_core::envelope::KdfParams;
@@ -10,8 +11,9 @@ use life_db_core::{DbStatus, Error, KEY_FILE, Opened, Result};
 use serde::Serialize;
 use serde_json::{Map, Value as Json};
 use std::path::PathBuf;
-use std::sync::{Mutex, RwLock};
+use std::sync::{Mutex, OnceLock, RwLock};
 use std::time::{SystemTime, UNIX_EPOCH};
+use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 use zeroize::Zeroizing;
 
@@ -414,4 +416,78 @@ pub fn lock_now(state: State<'_, AppDb>) -> Result<()> {
     };
     log::info!("locked");
     Ok(())
+}
+
+// ───────── AI companion (V1.4.0 design §3.1) ─────────
+
+/// The connection to Ollama, made on first use, and the requests that can be cancelled.
+#[derive(Default)]
+pub struct Ai {
+    client: OnceLock<AiResult<AiClient>>,
+    requests: AiRequests,
+}
+
+impl Ai {
+    fn client(&self) -> AiResult<&AiClient> {
+        self.client
+            .get_or_init(AiClient::local)
+            .as_ref()
+            .map_err(Clone::clone)
+    }
+}
+
+/// Whether Ollama runs, its version and its models (AI-2).
+#[tauri::command]
+pub async fn ai_status(ai: State<'_, Ai>) -> AiResult<AiStatus> {
+    ai.client()?.status().await
+}
+
+/// Downloads a model through Ollama, with progress (AI-3).
+#[tauri::command]
+pub async fn ai_pull(
+    ai: State<'_, Ai>,
+    request_id: String,
+    model: String,
+    channel: Channel<PullProgress>,
+) -> AiResult<()> {
+    let pull = ai.client()?.pull(&model, |p| channel.send(p).is_ok());
+    ai.requests.run(request_id, pull).await
+}
+
+/// One whole reply in the shape of a JSON schema (AI-10).
+#[tauri::command]
+pub async fn ai_route(
+    ai: State<'_, Ai>,
+    request_id: String,
+    model: String,
+    messages: Vec<ChatMessage>,
+    schema: Json,
+) -> AiResult<String> {
+    let route = ai.client()?.route(&model, &messages, &schema);
+    ai.requests.run(request_id, route).await
+}
+
+/// Streams an answer (AI-6). Returns how many tokens were sent: a channel keeps their order,
+/// but the last ones can reach the frontend after this result.
+#[tauri::command]
+pub async fn ai_chat(
+    ai: State<'_, Ai>,
+    request_id: String,
+    model: String,
+    messages: Vec<ChatMessage>,
+    channel: Channel<String>,
+) -> AiResult<u32> {
+    let mut sent = 0;
+    let chat = ai.client()?.chat(&model, &messages, |token| {
+        sent += 1;
+        channel.send(token).is_ok()
+    });
+    ai.requests.run(request_id, chat).await?;
+    Ok(sent)
+}
+
+/// Stops a download, a route or an answer. Does nothing if it has already ended.
+#[tauri::command]
+pub fn ai_cancel(ai: State<'_, Ai>, request_id: String) {
+    ai.requests.cancel(&request_id);
 }

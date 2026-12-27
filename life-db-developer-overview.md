@@ -778,20 +778,34 @@ Money: savings, debt, net worth
 └── Recurring transfers (docs/v1.3.2)
         │
         ▼
-V1.3.3
+V1.3.3 · released 1.3.3 (2026-12-27)
 Updates patch
 │
 ├── "Please update" screen: Update now (check, notes, install, restart)
 └── Retry a due update check when back online (docs/v1.3.3)
         │
         ▼
-Planned (1.4.x)
-Local AI Companion (Ollama)
+V1.4.0
+Local AI Companion: Ask
 │
-├── Ollama on the user's computer
-├── Answers built on V2 analytics
-├── Semantic journal search
-└── Optional: any OpenAI-compatible endpoint
+├── Settings → AI: Ollama on this computer, models, journal access (off by default)
+├── Ask page: saved chats; Life DB routes the question and computes the facts
+└── Answers cite their facts; journal entries can be kept from the companion (docs/v1.4.0)
+        │
+        ▼
+Planned (1.4.1)
+Local AI Companion: semantic journal search
+│
+├── Search model in Ollama; journal index built in the background (needs journal access)
+├── Search and Ask find journal entries by meaning
+└── A test copy with its own data and key, for development (docs/v1.4.1)
+        │
+        ▼
+Planned (1.4.2)
+Local AI Companion: other AI programs on this computer
+│
+├── LM Studio, llama.cpp's server, any OpenAI-compatible program on 127.0.0.1
+└── Still local only: online AI services are not planned (docs/v1.4.2)
         │
         ▼
 Planned (1.5.x, last, once there are enough users)
@@ -884,7 +898,7 @@ This makes V2 a prerequisite: its analytics are the engine the AI relies on.
 
 **Semantic search.** A small local embedding model turns journal entries into vectors, stored in the encrypted database. Search then finds entries by meaning ("times I felt overwhelmed") as well as by word. A few thousand entries can be compared directly, so no vector-database extension is needed.
 
-**Provider.** Life DB talks to the model through one interface using the OpenAI-compatible API, which Ollama, LM Studio and llama.cpp all provide. Ollama is the default and the only one documented for users; a user can point the app at another endpoint, including a hosted provider with their own key. When the endpoint is not on the user's own computer, the app warns that their data will leave the device.
+**Provider.** Life DB talks to the model through Ollama by default. From V1.4.2 the user can choose another AI program on their own computer (LM Studio, llama.cpp's server, or any OpenAI-compatible program), still only at `127.0.0.1`. Online AI services are not planned: the companion stays local.
 
 **Limits.**
 

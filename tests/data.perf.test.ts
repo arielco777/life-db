@@ -1,4 +1,4 @@
-import { seedLargeDataset } from './fixtures/seed';
+import { seedLargeDataset, seedMoney } from './fixtures/seed';
 import { setup } from './helpers';
 import { dayWindow } from '@/features/day/rowStatus';
 import { buildHabitCsv, buildJournalFiles, buildJsonExport } from '@/features/transfer/build';
@@ -8,6 +8,9 @@ import { strongestConnections } from '@/domain/services/connections';
 import { dutyStats } from '@/domain/services/duties';
 import { valuesByHabit } from '@/domain/services/targets';
 import { WEEKDAYS } from '@/domain/types';
+import { buildFacts, companionRepositories } from '@/domain/services/ai/facts';
+import { resolvePeriod } from '@/domain/services/ai/resolve';
+import { companionTagDays } from '@/features/ask/companionJournal';
 
 /**
  * Data-layer share of the NFR-1 budgets on 5y × 30 habits + 3k journal entries.
@@ -211,5 +214,46 @@ describe('connections engine on the multi-year dataset (NFR-27)', () => {
     );
     expect(recent.ms).toBeLessThan(300);
     expect(all.ms).toBeLessThan(1000);
+  }, 120_000);
+});
+
+// NFR-50: a question's facts in under 500 ms on the NFR-1 dataset with Money (NFR-38),
+// routing aside. Each question type at its default period, the heaviest a question gets.
+describe('companion facts on the multi-year dataset with Money (NFR-50)', () => {
+  it('builds every question type’s facts in under 500 ms', async () => {
+    const { repos, driver } = await setup('2026-08-31T12:00:00');
+    await seedLargeDataset(driver);
+    await seedMoney(driver, { endDate: '2026-08-31' });
+    const companion = companionRepositories(repos);
+    const today = '2026-08-31';
+    const ctx = {
+      today,
+      weekStart: 'mon' as const,
+      dayStartHour: 4,
+      tagDays: companionTagDays(repos, { 'ai.journal_access': true }),
+    };
+    const habits = await repos.habits.list();
+    const ms: Record<string, number> = {};
+    for (const type of ['habit', 'what_changed', 'connections', 'goals', 'money', 'period'] as const) {
+      const q = {
+        type,
+        habitIds: type === 'habit' || type === 'connections' ? [habits[0]!.id] : [],
+        goalIds: [],
+        categoryIds: [],
+        accountIds: [],
+        period: resolvePeriod(undefined, type, today),
+        words: [],
+      };
+      const t0 = performance.now();
+      const facts = await buildFacts(companion, q, ctx);
+      ms[type] = performance.now() - t0;
+      expect(facts.length).toBeGreaterThan(0);
+    }
+    console.info(
+      `facts: ${Object.entries(ms)
+        .map(([k, v]) => `${k} ${v.toFixed(0)} ms`)
+        .join(', ')}`,
+    );
+    for (const v of Object.values(ms)) expect(v).toBeLessThan(500);
   }, 120_000);
 });
