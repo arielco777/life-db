@@ -1,7 +1,8 @@
 //! The AI companion's connection to Ollama (V1.4.0 design §3.1). Requests go to the loopback
 //! address only (NFR-51): the URL guard refuses other hosts, redirects aren't followed, and
 //! the system's proxy settings are ignored, so a question or journal text can't leave the
-//! computer. Nothing here logs what is sent or received (SEC-3).
+//! computer. Ollama's cloud models are refused too: they look local, but Ollama forwards what
+//! they're sent to ollama.com. Nothing here logs what is sent or received (SEC-3).
 
 use futures_util::future::{AbortHandle, Abortable};
 use reqwest::{Client, RequestBuilder, Response, StatusCode, Url};
@@ -186,6 +187,8 @@ impl AiClient {
             name: String,
             #[serde(default)]
             size: u64,
+            /// Set when Ollama runs the model on another computer.
+            remote_host: Option<String>,
         }
 
         let limit = self.timeouts.status;
@@ -209,6 +212,7 @@ impl AiClient {
                 .models
                 .unwrap_or_default()
                 .into_iter()
+                .filter(|t| !is_cloud(&t.name) && t.remote_host.as_deref().unwrap_or("").is_empty())
                 .map(|t| AiModel {
                     name: t.name,
                     size_bytes: t.size,
@@ -232,6 +236,7 @@ impl AiClient {
             completed: Option<u64>,
         }
 
+        local_only(model)?;
         let body = json!({ "model": model, "stream": true });
         // Ollama reports each file on its own; the user sees one download.
         let mut files: HashMap<String, (u64, u64)> = HashMap::new();
@@ -262,6 +267,7 @@ impl AiClient {
         messages: &[ChatMessage],
         schema: &Json,
     ) -> AiResult<String> {
+        local_only(model)?;
         let body = json!({
             "model": model,
             "messages": messages,
@@ -285,6 +291,7 @@ impl AiClient {
         messages: &[ChatMessage],
         mut on_token: impl FnMut(String) -> bool,
     ) -> AiResult<()> {
+        local_only(model)?;
         let body = json!({
             "model": model,
             "messages": messages,
@@ -368,6 +375,25 @@ fn guard(url: &Url) -> AiResult<()> {
             AiErrorKind::Http,
             "the model must run on this computer",
         ))
+    }
+}
+
+/// Whether a model is one of Ollama's cloud models: tagged `cloud`, or a tag ending in `-cloud`.
+fn is_cloud(model: &str) -> bool {
+    let tag = model.rsplit_once(':').map_or("", |(_, tag)| tag);
+    let tag = tag.to_ascii_lowercase();
+    tag == "cloud" || tag.ends_with("-cloud")
+}
+
+/// Refuses cloud models, wherever the name came from (NFR-51).
+fn local_only(model: &str) -> AiResult<()> {
+    if is_cloud(model) {
+        Err(AiError::new(
+            AiErrorKind::Http,
+            "the model must run on this computer",
+        ))
+    } else {
+        Ok(())
     }
 }
 
@@ -611,6 +637,40 @@ mod tests {
         );
         assert_eq!(rx.recv().unwrap().0, "GET /api/version HTTP/1.1");
         assert_eq!(rx.recv().unwrap().0, "GET /api/tags HTTP/1.1");
+    }
+
+    #[test]
+    fn cloud_models_are_neither_listed_nor_used() {
+        let (client, rx) = mock(vec![
+            reply("200 OK", vec![br#"{"version":"0.40.17"}"#]),
+            reply(
+                "200 OK",
+                vec![
+                    br#"{"models":[
+                        {"name":"gemma4:cloud","size":1},
+                        {"name":"gpt-oss:120b-cloud","size":1},
+                        {"name":"alias:latest","size":1,"remote_model":"x","remote_host":"https://ollama.com:443"},
+                        {"name":"cloudy:3b","size":2,"remote_host":""}
+                    ]}"#,
+                ],
+            ),
+        ]);
+        let names: Vec<_> = block_on(client.status())
+            .unwrap()
+            .models
+            .into_iter()
+            .map(|m| m.name)
+            .collect();
+        assert_eq!(names, ["cloudy:3b"]);
+        assert_eq!(rx.iter().count(), 2);
+
+        for m in ["gemma4:cloud", "gpt-oss:120b-cloud", "x/y:CLOUD"] {
+            assert!(block_on(client.pull(m, |_| true)).is_err());
+            assert!(block_on(client.route(m, &question(), &json!({}))).is_err());
+            let e = block_on(client.chat(m, &question(), |_| true)).unwrap_err();
+            // Refused here, not by a server that's gone.
+            assert_eq!(e.message, "the model must run on this computer");
+        }
     }
 
     #[test]
