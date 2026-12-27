@@ -169,12 +169,15 @@ describe('facts (task 72.3, AI-10, AI-11)', () => {
     expect(facts.slice(2).every((f) => f.kind === 'timeline' && f.item.kind === 'record')).toBe(true);
 
     expect(factText(facts[0]!, textCtx)).toBe(
-      'Sleep: averaged 6 h from Jul 16, 2026 to Aug 14, 2026 (30 logged days); 7 h in the 30 days before.',
+      'Sleep: averaged 6 h from Jul 16, 2026 to Aug 14, 2026 (30 logged days). Before that, from Jun 16, 2026 to Jul 15, 2026: 7 h.',
     );
     expect(factText(facts[1]!, textCtx)).toBe(
       'Sleep: 6 h a day on average in the last 30 days, down from 7 h.',
     );
-    expect(texts(facts).filter((t) => t?.startsWith('Record:'))).toContain('Record: Highest Sleep day: 7 h.');
+    expect(texts(facts).filter((t) => t?.startsWith('Record:'))).toEqual([
+      expect.stringMatching(/^Record: Highest Sleep day: 7 h \(\w{3} \d{1,2}, 2026\)\.$/),
+      expect.stringMatching(/^Record: Highest Sleep month: averaged [\d.]+ h \([A-Z][a-z]+ 2026\)\.$/),
+    ]);
   });
 
   it('habit: too little data is a fact of its own', async () => {
@@ -215,6 +218,8 @@ describe('facts (task 72.3, AI-10, AI-11)', () => {
     expect(kinds.slice(1, 3)).toEqual(['event', 'event']);
     expect(texts(facts)).toContain('Event: Beach trip · Aug 8, 2026 – Aug 9, 2026.');
     expect(texts(facts)).toContain('Event: New job · Jul 16, 2026.');
+    // Records stay with habit questions (models read them as changes).
+    expect(kinds).not.toContain('record');
     // An older period has no trends and leaves later events out.
     const spring = await buildFacts(
       w.companion,
@@ -295,7 +300,9 @@ describe('facts (task 72.3, AI-10, AI-11)', () => {
     expect(factText(facts[0]!, textCtx)).toMatch(
       /^Goal Read 20 books: 7 of 20 books · .* · (Behind|On track|Ahead|Not enough data)\.$/,
     );
-    expect(factText(facts[1]!, textCtx)).toBe('Goal Learn French: 30%, active, no target date, so no pace.');
+    expect(factText(facts[1]!, textCtx)).toBe(
+      'You have an active goal: “Learn French”. Progress: 30%. It has no target date, so its pace can’t be judged.',
+    );
   });
 
   it('money: the month, top categories, budgets and net worth, as the Money page computes them', async () => {

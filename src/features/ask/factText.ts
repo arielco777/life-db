@@ -1,6 +1,6 @@
 import type { DateRange } from '@/domain/repositories';
 import type { Fact, FactHabit } from '@/domain/services/ai/facts';
-import { rangeLength } from '@/domain/services/dates';
+import { addDays, rangeLength } from '@/domain/services/dates';
 import { formatPercent } from '@/domain/services/format';
 import { formatAmount, monthExpenses, monthNet } from '@/domain/services/money';
 import type { AiSource, Habit, ISODate } from '@/domain/types';
@@ -34,6 +34,8 @@ export function rangeText(r: DateRange, fmt: (d: ISODate) => string): string {
   return r.from === r.to ? `on ${fmt(r.from)}` : `from ${fmt(r.from)} to ${fmt(r.to)}`;
 }
 
+const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
 /** "+$120.00" / "−$80.00". */
 const signed = (cents: number) => (cents > 0 ? `+${formatAmount(cents)}` : formatAmount(cents));
 
@@ -53,11 +55,14 @@ export function factText(fact: Fact, ctx: FactTextContext): string | null {
     case 'measure': {
       const { habit: h, measure: m, before } = fact;
       const days = h.type === 'boolean' ? plural(m.basis, 'scheduled day') : plural(m.basis, 'logged day');
+      // Its own sentence with its own dates: "in the 30 days before" was misread by small models.
+      const len = rangeLength(fact.range);
+      const earlier = { from: addDays(fact.range.from, -len), to: addDays(fact.range.from, -1) };
       const then =
         before?.value != null
-          ? `; ${measureText(h, before.value)} in the ${rangeLength(fact.range)} days before`
+          ? ` Before that, ${rangeText(earlier, fmt)}: ${measureText(h, before.value)}.`
           : '';
-      return `${h.name}: ${measurePhrase(h, m.value)} ${rangeText(fact.range, fmt)} (${days})${then}.`;
+      return `${h.name}: ${measurePhrase(h, m.value)} ${rangeText(fact.range, fmt)} (${days}).${then}`;
     }
     case 'trend': {
       const { habit: h, trend: t } = fact;
@@ -75,10 +80,18 @@ export function factText(fact: Fact, ctx: FactTextContext): string | null {
       const parts = timelineSentence(fact.item, habits, fmt);
       if (!parts) return null;
       const text = plainText(parts);
+      const item = fact.item;
+      // Records say when, or models guess (a June record was called July). Streaks carry their dates.
       const when =
-        'date' in fact.item && fact.item.kind !== 'event' && fact.item.kind !== 'record'
-          ? ` (${fmt(fact.item.date)})`
-          : '';
+        item.kind === 'record'
+          ? item.what === 'day'
+            ? ` (${fmt(item.date)})`
+            : item.what === 'month'
+              ? ` (${monthTitle(item.month)})`
+              : ''
+          : 'date' in item && item.kind !== 'event'
+            ? ` (${fmt(item.date)})`
+            : '';
       return `${KIND_LABELS[fact.item.kind].word}: ${text}${when}${/[.!?]$/.test(text) ? '' : '.'}`;
     }
     case 'connection': {
@@ -98,16 +111,16 @@ export function factText(fact: Fact, ctx: FactTextContext): string | null {
     case 'goal': {
       const g = fact.goal;
       // A goal here has no pace: say so, or models call a bare "active" goal on track.
-      const status =
-        g.status !== 'active'
-          ? g.status
-          : g.targetDate
-            ? `active, target date ${fmt(g.targetDate)}, no target amount to judge its pace by`
-            : 'active, no target date, so no pace';
       const amount =
-        fact.amount !== null && fact.target !== null ? `${amountText(g, fact.amount, fact.target)}, ` : '';
-      const overdue = fact.overdue ? `, ${overdueText(fact.overdue)}` : '';
-      return `Goal ${g.title}: ${amount}${status}${overdue}.`;
+        fact.amount !== null && fact.target !== null
+          ? ` Progress: ${amountText(g, fact.amount, fact.target)}.`
+          : '';
+      const overdue = fact.overdue ? ` ${cap(overdueText(fact.overdue))}.` : '';
+      if (g.status !== 'active') return `Goal “${g.title}” is ${g.status}.${amount}${overdue}`;
+      const when = g.targetDate
+        ? ` Target date: ${fmt(g.targetDate)}. It has no target amount, so its pace can’t be judged.`
+        : ' It has no target date, so its pace can’t be judged.';
+      return `You have an active goal: “${g.title}”.${amount}${when}${overdue}`;
     }
     case 'money_month': {
       const t = fact.totals;

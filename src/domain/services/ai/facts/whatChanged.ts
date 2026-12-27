@@ -24,7 +24,7 @@ function inRange(item: TimelineItem, range: DateRange): boolean {
   return item.date >= range.from && item.date <= range.to;
 }
 
-/** Events first (they explain the rest), then monthly changes, goals, habits started or ended, records. */
+/** Events first (they explain the rest), then monthly changes, goals, habits started or ended. */
 const ORDER: Record<TimelineItem['kind'], number> = { event: 0, change: 1, goal: 2, habit: 3, record: 4 };
 
 const linkOf = (item: TimelineItem): string => {
@@ -43,7 +43,7 @@ const linkOf = (item: TimelineItem): string => {
 
 /**
  * What-changed questions (AI-10): V2.0's *What changed* when the period reaches today, then the
- * timeline's items in the period (TIME), events first. Journal entries aren't timeline items,
+ * timeline's items in the period (TIME) except records, events first. Journal entries aren't timeline items,
  * so no journal text comes this way (design §4.5).
  */
 export async function whatChangedFacts(
@@ -72,7 +72,9 @@ export async function whatChangedFacts(
 
   const shown = habits.map(factHabit);
   const items = timelineItems({ habits, goals, events, valuesByHabit: byHabit }, ctx.today, opts)
-    .filter((i) => inRange(i, range))
+    // Records (best, highest, streaks) stay with habit questions: in "what changed", models read
+    // a dated record as a change ("August was the least satisfying month") (#181).
+    .filter((i) => i.kind !== 'record' && inRange(i, range))
     .sort((a, b) => ORDER[a.kind] - ORDER[b.kind]); // stable: newest first within a kind
   for (const item of items) facts.push({ kind: 'timeline', item, habits: shown, link: linkOf(item) });
 
