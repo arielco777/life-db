@@ -25,6 +25,7 @@ It follows V1.4.0's privacy rules. Journal text goes to the embedding model only
 | Search by meaning | SEM-5, SEM-6 |
 | Ask uses meaning | SEM-7 |
 | Privacy and export | SEM-8, SEM-9 |
+| Period answers start with Life DB's own summary | AI-19 |
 | Updated earlier requirements | AI-1, AI-3, AI-14, AI-16, SRCH-2 (see §5) |
 
 ### 2.2 Out of scope
@@ -89,7 +90,13 @@ While the index is still being built, the section's heading adds "(still learnin
 
 They're merged without repeats, word matches first, at most 5 per answer. A meaning excerpt is its chunk, cut to about 400 characters. Other question types use word matches only, as in V1.4.0: embedding every question would load a second model and slow answers on small graphics cards. All of AI-14..16 still applies.
 
-### 4.4 Privacy and export
+### 4.4 Period summary line
+
+**AI-19 Period answers start with the facts.** For **period** questions ("What did I do last weekend?"), Life DB SHALL write the answer's first line itself, from the facts, before the model's text: the period's dates and its main figures, each cited. For example: *"Aug 8–9: Sleep averaged 6 h [1]. Mood averaged 3 / 10 [2]."* The model's text follows it. With no figures for the period, there's no summary line.
+
+Small models (3B) often answered "no activity data" while holding the weekend's averages, and a prompt rule telling them to use the sources made larger models get dates wrong. A line built by Life DB is always right.
+
+### 4.5 Privacy and export
 
 **SEM-8 Privacy.** Journal text SHALL go to the embedding model only for indexing (SEM-2) and only from the one place allowed to read journal text for AI (NFR-52, design §4.4). The query a user types in Search is sent to the embedding model only when the conditions of SEM-2 hold. Requests go only to Ollama on this computer.
 
@@ -111,6 +118,7 @@ None blocking. **Decided by the spec agent while the user was away** (the user a
 - **The index isn't exported** and is rebuilt after an import.
 - **Recommended search model:** `nomic-embed-text` (design §3), small (274 MB) and widely used; checked at release.
 - **A changed model rebuilds the index** (same name, new digest), rather than relying on the user to clear it.
+- **AI-19, a period summary line written by Life DB**, ships in V1.4.1 rather than a 1.4.0 patch: 1.4.0 is about to be released, and `qwen2.5:7b`, the recommended model, already answers period questions well.
 - **Ask uses meaning only for journal questions** with words to look for, so other answers don't wait for a second model to load (developer 1's review).
 - **Search stops waiting at 2 s but doesn't cancel** the query's embedding, so a model still loading isn't stopped.
 - **Similar in meaning comes after word matches**, so the exact matches users expect stay first.

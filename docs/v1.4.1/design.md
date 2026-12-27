@@ -146,6 +146,13 @@ A module object created like the ask runner, in `main.tsx` (one per `Repositorie
 
 They're merged by entry, ordered by the best of (similarity, or 1.0 for a word match in the title, or 0.8 in the body), ties newest first, and cut to 5. In practice nomic's similarities rarely exceed 0.8, so **word matches nearly always come first and meaning fills the rest**. A meaning excerpt is its chunk, cut by `excerptAround` (with no tokens, from the chunk start).
 
+### 4.6 Period summary line (AI-19)
+
+- `periodSummary(facts, period): { text: string; sourceNumbers: number[] } | null` in `src/domain/services/ai/periodSummary.ts` (pure). It uses the period facts' figures in their source order: the dates (with the existing date-range helper), then up to 4 figures as short sentences, each with its `[n]`. It returns `null` with no figures.
+- The ask runner puts it first in the answer as **its own paragraph**, before the model's streamed text, and saves it as part of the answer. The citations link like the model's. The answer prompt tells the model the line is already shown, so it can go straight to explaining (no repeating the figures).
+- Only for `type: 'period'`. Other types are unchanged.
+- Tests: the line for a weekend with sleep and mood, the line with one figure, no line with none, citation numbers matching the sources, and the runner putting it first.
+
 ## 5. UI
 
 ### 5.1 Settings → AI
