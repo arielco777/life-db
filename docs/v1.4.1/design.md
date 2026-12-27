@@ -178,9 +178,13 @@ A module object created like the ask runner, in `main.tsx` (one per `Repositorie
 
 ### 4.5 Ask (SEM-7)
 
-`excerpts(q)` (**no recheck** in Ask: the answer model reads the excerpts and can ignore loose ones, and it saves ~0.8 s per question): the V1.4.0 word matches, plus, **only for `journal` questions whose route has `words`**, the meaning candidates for the question text (as §4.2, within the resolved period, with the same 2 s cap). Embedding a question loads a second model into Ollama, which on small graphics cards swaps the chat model out and back and costs seconds, so other question types don't do it.
+`excerpts(q)` (**no recheck** in Ask: the answer model reads the excerpts and can ignore loose ones, and it saves ~0.8 s per question): the V1.4.0 word matches, plus, **only for `journal` questions whose route has `words`**, the meaning candidates for **the route's `words`**, not the question text ("When did I write about…" is itself similar to entries about writing) (as §4.2, within the resolved period, with the same 2 s cap). Embedding a question loads a second model into Ollama, which on small graphics cards swaps the chat model out and back and costs seconds, so other question types don't do it.
 
-They're merged by entry, ordered by the best of (similarity, or 1.0 for a word match in the title, or 0.8 in the body), ties newest first, and cut to 5. In practice embedding similarities rarely exceed 0.8 (mxbai's real matches are around 0.5–0.6), so **word matches nearly always come first and meaning fills the rest**. A meaning excerpt is its chunk, cut by `excerptAround` (with no tokens, from the chunk start).
+They're merged by entry, ordered by the best of (similarity, or 1.0 for a word match in the title, or 0.8 in the body), ties newest first, and cut to 5. In practice embedding similarities rarely exceed 0.8 (mxbai's real matches are around 0.5–0.6), so **word matches nearly always come first and meaning fills the rest**. A meaning excerpt is its chunk, cut by `excerptAround` (with no tokens, from the chunk start). When meaning gives nothing, the order stays newest first, as in V1.4.0.
+
+**Common words (AI-16):** for **every** question with words, also without a search model, common English words don't count as word matches unless nothing else is left (`topicWords`, `src/domain/services/ai/topicWords.ts`).
+
+Measured in #226 (14 made-up questions, 60 made-up entries; right / wrong entries picked): words only, as in V1.4.0, 3 / 27; as first designed, 11 / 50; with the route's words and common words dropped, 22 / 21. The common words were chosen with these questions in view, so a real journal may do somewhat worse.
 
 ### 4.6 Period summary line (AI-19)
 
