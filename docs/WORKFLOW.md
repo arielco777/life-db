@@ -27,7 +27,12 @@ app stays on major version 1. Never call a version V3, V4 and so on.
    involved, the constraints, and the open questions.
 2. **Spec.** The spec agent asks the user about decisions that are theirs to make, writes
    the spec on a branch `docs/vX.Y.Z-<slug>-spec`, opens a PR into `dev`, and **messages
-   the developer**.
+   the developer**. If the user has said to go ahead without them ("make the recommended
+   decisions"), the spec agent takes the recommended option and lists each such call in
+   the design's open questions, and in the spec PR's description, as decided while the
+   user was away. The go-ahead covers only what the user said (that spec, or until they're
+   back), and doesn't carry over to later specs. Agents never settle product decisions
+   between themselves.
 3. **Developer review.** The developer reads the spec against the code, because it knows
    the code best. If **anything** needs changing (wrong file or layer, a constraint the
    design missed, a test that can't be written as described, a task that is too big or in
@@ -39,7 +44,10 @@ app stays on major version 1. Never call a version V3, V4 and so on.
    checkout, which other sessions use. Each slice of 1–4 tasks gets its own branch and PR
    into `dev`. Slices can be stacked. Each PR ticks its tasks and passes everything CI runs.
    When the build departs from the spec, the developer tells the spec agent, which records
-   it in the spec (a "design sync" PR).
+   it in the spec (a "design sync" PR). A design sync changes `requirements.md` and
+   `design.md` only, never `tasks.md`, so it can't conflict with the ticks in the phase
+   PRs. If a task's wording is wrong, the developer fixes it in its phase PR and says so
+   in the same message that reports the other deviations.
 6. **Release.** The last PR sets the version and `RELEASE_NOTES.md`. Merging `dev` into
    `main` publishes it ([RELEASING.md](RELEASING.md), including what to do when a release
    run fails).
