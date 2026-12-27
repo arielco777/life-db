@@ -6,6 +6,9 @@ import { HashRouter } from 'react-router-dom';
 import { App } from './app/App';
 import { createAskRunner, type AskRunner } from './app/askRunner';
 import { AskRunnerProvider } from './app/AskRunnerProvider';
+import { createJournalIndexer, type JournalIndexer } from './app/journalIndexer';
+import { JournalIndexerProvider } from './app/JournalIndexerProvider';
+import { afterInteractive } from './app/startup';
 import { boot, type BootResult } from './app/boot';
 import { BootScreen } from './app/BootScreen';
 import { installCloseGuard } from './app/closeGuard';
@@ -39,6 +42,18 @@ function askRunnerFor(repos: Repositories): AskRunner {
   return runner;
 }
 
+/** One search index builder per open database, started once the app is up (V1.4.1 §4.3). */
+const indexers = new WeakMap<Repositories, JournalIndexer>();
+function indexerFor(repos: Repositories): JournalIndexer {
+  let indexer = indexers.get(repos);
+  if (!indexer) {
+    const created = createJournalIndexer({ repos, ai: tauriPlatform.ai, queryClient });
+    afterInteractive(() => created.start());
+    indexers.set(repos, (indexer = created));
+  }
+  return indexer;
+}
+
 function Root() {
   const [result, setResult] = useState<BootResult | null>(null);
   useEffect(() => {
@@ -65,11 +80,13 @@ function Root() {
       <PlatformProvider platform={tauriPlatform}>
         <QueryClientProvider client={queryClient}>
           <AskRunnerProvider runner={askRunnerFor(result.repos)}>
-            <ToastProvider>
-              <HashRouter>
-                <App />
-              </HashRouter>
-            </ToastProvider>
+            <JournalIndexerProvider indexer={indexerFor(result.repos)}>
+              <ToastProvider>
+                <HashRouter>
+                  <App />
+                </HashRouter>
+              </ToastProvider>
+            </JournalIndexerProvider>
           </AskRunnerProvider>
         </QueryClientProvider>
       </PlatformProvider>

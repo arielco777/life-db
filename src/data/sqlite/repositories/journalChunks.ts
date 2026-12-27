@@ -70,19 +70,22 @@ export function createJournalChunkRepository(ctx: RepoContext): JournalChunkRepo
           params: [entryId, model, chunks.length, ...guard],
         },
       ];
-      for (const c of chunks)
+      for (const c of chunks) {
+        const id = naturalId('journal_chunk', entryId, String(c.seq), model);
+        // A chunk without a vector is unchanged: it keeps its stored vector (and when it was
+        // made), and its offsets follow. Taken in the SELECT: NOT NULL is checked before upsert.
+        const kept = (column: string) => `(SELECT ${column} FROM journal_chunks WHERE id = ?)`;
         stmts.push({
-          // Unchanged chunks keep their row; changed ones are overwritten.
           sql: `INSERT INTO journal_chunks
                   (id, entry_id, seq, model, content_hash, start, length, vector, dims, created_at)
-                SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${unchanged}
+                SELECT ?, ?, ?, ?, ?, ?, ?, coalesce(?, ${kept('vector')}), coalesce(?, ${kept('dims')}),
+                       CASE WHEN ? IS NULL THEN ${kept('created_at')} ELSE ? END
+                 WHERE ${unchanged}
                 ON CONFLICT(id) DO UPDATE SET
                   content_hash = excluded.content_hash, start = excluded.start, length = excluded.length,
-                  vector = excluded.vector, dims = excluded.dims, created_at = excluded.created_at
-                WHERE journal_chunks.content_hash <> excluded.content_hash
-                   OR journal_chunks.start <> excluded.start OR journal_chunks.length <> excluded.length`,
+                  vector = excluded.vector, dims = excluded.dims, created_at = excluded.created_at`,
           params: [
-            naturalId('journal_chunk', entryId, String(c.seq), model),
+            id,
             entryId,
             c.seq,
             model,
@@ -90,11 +93,16 @@ export function createJournalChunkRepository(ctx: RepoContext): JournalChunkRepo
             c.start,
             c.length,
             c.vector,
+            id,
             c.dims,
+            id,
+            c.vector,
+            id,
             now,
             ...guard,
           ],
         });
+      }
       stmts.push({
         sql: `INSERT INTO journal_index_state (entry_id, model, model_digest, indexed_at)
               SELECT ?, ?, ?, ? WHERE ${unchanged}
