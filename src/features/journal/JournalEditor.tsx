@@ -40,7 +40,11 @@ export function JournalEditor({ entry, defaultDate, onCreated }: Props) {
   const navigate = useNavigate();
   const formatDate = useFormatDate();
   const qc = useQueryClient();
-  const { draft, change, saved, status, flush, stop } = useJournalDraft({ entry, defaultDate, onCreated });
+  const { draft, change, keep, setKeep, saved, status, flush, stop } = useJournalDraft({
+    entry,
+    defaultDate,
+    onCreated,
+  });
   const [preview, setPreview] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const remove = useDeleteJournalEntry();
@@ -139,6 +143,20 @@ export function JournalEditor({ entry, defaultDate, onCreated }: Props) {
             onChange={(v) => change({ categoryId: v }, { now: true })}
           />
         </div>
+      </div>
+      <div className="field">
+        <label className="check-row row">
+          <input
+            type="checkbox"
+            checked={keep}
+            aria-describedby={`${ids}-keep-hint`}
+            onChange={(e) => setKeep(e.target.checked)}
+          />
+          <span>Keep from companion</span>
+        </label>
+        <p id={`${ids}-keep-hint`} className="small muted">
+          The AI companion never reads this entry.
+        </p>
       </div>
       <div className="field">
         <label htmlFor={`${ids}-tags`}>Tags</label>

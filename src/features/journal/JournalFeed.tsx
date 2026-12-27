@@ -174,7 +174,10 @@ export function JournalFeed() {
                   return (
                     <li key={e.id} className="list-row">
                       <Link to={`/journal/${e.id}`} className="grow stack-xs journal-link">
-                        <span>{entryHeadline(e)}</span>
+                        <span>
+                          {entryHeadline(e)}
+                          {e.keepFromAi && <span className="badge">Private</span>}
+                        </span>
                         {snippet && <span className="small muted">{snippet}</span>}
                       </Link>
                       {(category || e.tagIds.length > 0) && (

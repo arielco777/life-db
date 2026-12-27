@@ -54,10 +54,10 @@ V1.4.0 ships as **app version 1.4.0** through the updater. It has a data migrati
 
 ## Phase 73 — Settings → AI and journal privacy
 
-- [ ] 73.1 Settings → AI tab: on/off, status with *Check again* and *Open ollama.com*, model list, download dialog with progress and cancel, chat cleanup and *Delete all chats*. [AI-1..3, AI-8]
-- [ ] 73.2 Journal access switch with its confirmation. [AI-14]
-- [ ] 73.3 *Keep from companion* in the journal editor, saved at once through `setKeepFromAi` (not the draft autosave), with a test that ticking it clears existing excerpts; the *Private* label in the list. [AI-15, JRN-1]
-- [ ] 73.4 Privacy statement text. Component tests and axe. [AI-18, DIST-5, NFR-54]
+- [x] 73.1 Settings → AI tab: on/off, status with *Check again* and *Open ollama.com*, model list, download dialog with progress and cancel, chat cleanup and *Delete all chats*. [AI-1..3, AI-8]
+- [x] 73.2 Journal access switch with its confirmation. [AI-14]
+- [x] 73.3 *Keep from companion* in the journal editor, saved at once through `setKeepFromAi` (not the draft autosave), with a test that ticking it clears existing excerpts; the *Private* label in the list. [AI-15, JRN-1]
+- [x] 73.4 Privacy statement text. Component tests and axe. [AI-18, DIST-5, NFR-54]
 
 **✅ Done when:** in the running app you can turn the companion on, see Ollama's status, download and choose a model, and control journal access, including single entries.
 

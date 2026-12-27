@@ -1,5 +1,6 @@
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom';
 import { AboutPage } from './AboutPage';
+import { AiPage } from './AiPage';
 import { DataPage } from './DataPage';
 import { GeneralPage } from './GeneralPage';
 import { SecurityPage } from './SecurityPage';
@@ -13,6 +14,7 @@ const TABS = [
   { to: 'tags', label: 'Tags' },
   { to: 'data', label: 'Data' },
   { to: 'security', label: 'Security' },
+  { to: 'ai', label: 'AI' },
   { to: 'about', label: 'About' },
 ];
 
@@ -36,6 +38,7 @@ export function SettingsPage() {
         <Route path="tags/:id" element={<TagView />} />
         <Route path="data" element={<DataPage />} />
         <Route path="security" element={<SecurityPage />} />
+        <Route path="ai" element={<AiPage />} />
         <Route path="about" element={<AboutPage />} />
         <Route path="*" element={<Navigate to="/settings/general" replace />} />
       </Routes>

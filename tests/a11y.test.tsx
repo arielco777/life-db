@@ -75,6 +75,7 @@ describe('Accessibility of every screen (axe)', () => {
     ['/settings/tags', 'heading'],
     ['/settings/data', 'heading'],
     ['/settings/security', 'heading'],
+    ['/settings/ai', 'heading'],
     ['/settings/about', 'heading'],
   ])('%s', async (route, role) => {
     await open(route);
