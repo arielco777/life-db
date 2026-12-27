@@ -251,4 +251,23 @@ describe('the index is cleared with the journal (SEM-4, privacy sweep)', () => {
       expect(await ctx.repos.journalChunks.pending(M, 10), mode).toEqual([a.id]);
     }
   });
+
+  it('an entry edited "in the future" (clock ahead, or imported) is indexed once, then current', async () => {
+    const { repos, db } = await setup();
+    const e = await repos.journal.create({ entryDate: '2026-08-01', body: 'From a computer ahead of us' });
+    db.prepare('UPDATE journal_entries SET updated_at = ? WHERE id = ?').run(
+      '2099-01-01T00:00:00.000Z',
+      e.id,
+    );
+    expect(await repos.journalChunks.pending(M, 10)).toEqual([e.id]);
+    await repos.journalChunks.replace(e.id, '2099-01-01T00:00:00.000Z', M, 'd1', []);
+    expect(await repos.journalChunks.pending(M, 10)).toEqual([]);
+    expect(await repos.journalChunks.count(M)).toEqual({ ready: 1, total: 1 });
+    // Edited again, even to an earlier time: pending again.
+    db.prepare('UPDATE journal_entries SET updated_at = ? WHERE id = ?').run(
+      '2026-08-20T00:00:00.000Z',
+      e.id,
+    );
+    expect(await repos.journalChunks.pending(M, 10)).toEqual([e.id]);
+  });
 });

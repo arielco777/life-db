@@ -52,8 +52,8 @@ Two tracks, as in V1.4.0:
 - [x] 78.2 Ask: meaning excerpts for journal questions with words only, 2 s cap, merged after word matches, ties newest first. Tests. [SEM-7, AI-16]
 - [x] 78.3 Settings → AI: search model, download, progress, *Clear search index*, journal access hint. Component tests and axe. [SEM-1, SEM-3, SEM-4, AI-1, AI-14]
 - [x] 78.5 `periodSummary` and the runner putting it first for period questions; the prompt says the line is shown. Tests. [AI-19]
-- [ ] 78.6 More dates read from the question: "my / the / this weekend" and single dates (design §4.7). Tests. [AI-9]
-- [ ] 78.4 Perf: typing and page opens during indexing, with a fake embed that has a delay (NFR-56). Report the threshold tuned with prefixes on. [NFR-55, NFR-56]
+- [x] 78.6 More dates read from the question: "my / the / this weekend" and single dates (design §4.7). Tests. [AI-9]
+- [x] 78.4 Perf: typing and page opens during indexing, with a fake embed that has a delay (NFR-56). Report the threshold tuned with prefixes on. [NFR-55, NFR-56]
 
 **✅ Done when:** with a real local model, "times I felt overwhelmed" finds entries that never use the word, in Search and in Ask, and turning journal access off empties the index.
 
