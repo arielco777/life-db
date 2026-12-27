@@ -183,7 +183,7 @@ A constant `RECOMMENDED_MODELS` in `src/features/ask/models.ts`. Names and sizes
 | --- | --- | --- |
 | `qwen2.5:7b` | ~4.7 GB | Best answers; needs 16 GB of memory |
 
-**One recommended model** (the user's decision, before the 1.4.0 release). It's marked *Recommended* and must support structured outputs. There's no lighter recommendation: users with less memory can use any chat model they already have in Ollama. The per-model Ollama version check (#195) stays for any future entry with a higher minimum than the app's (0.5.0).
+**One recommended model** (the user's decision, before the 1.4.0 release). It's marked *Recommended* and must support structured outputs. There's no lighter recommendation: users with less memory can use any chat model they already have in Ollama. The per-model Ollama version check from #195 was removed with the Ministral entries (#203); only the app's own minimum, 0.5.0, applies.
 
 **Chosen from a live comparison** (Track A, on d65a8ae, 9 questions × 3 runs, made-up data, on a desktop graphics card; decided by the spec agent while the user was away):
 
