@@ -119,7 +119,7 @@ Each budget opens its dialog (BUD-10). Each category name links to the Transacti
 
 ## 6. Non-functional requirements
 
-All earlier NFRs still apply. The dataset is V1.3.0's Money dataset (NFR-38) plus **40 budgets with 8 years of amount changes**, carry over on for half of them.
+All earlier NFRs still apply. The dataset is V1.3.0's Money dataset (NFR-38) plus **40 budgets with 8 years of amount changes**, carry over on for half of them. The 11 default expense categories aren't enough for 40 budgets, so the dataset adds 28 custom expense categories (39 category budgets and the total).
 
 - **NFR-42 Budget speed.** The Budgets tab and the Overview with budgets SHALL show in under **300 ms**. Moving to another month SHALL take under **200 ms**. After a transaction is saved, budgets, the toast check and the badge SHALL update in under **100 ms**. Spent amounts come from one SQL query per range (by category and month), not from loading transactions.
 - **NFR-43 Budget rules are pure.** Amount by month, carry-over, available, left, status and committed SHALL come from pure functions in `src/domain/services/` that return plain data (NFR-41), with unit tests for every rule in BUD-3..7.

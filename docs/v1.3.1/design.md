@@ -101,7 +101,7 @@ type BudgetMonthState = { amountCents: Cents; carryOver: Cents; available: Cents
 - **`amountFor`** takes the row with the latest `fromMonth ≤ month`; `null` when there's none or its amount is null (removed).
 - **`budgetMonths`** walks the months from the budget's first row to `upTo`, applying BUD-6: carry-over is the previous month's `left` when both months have the budget and carry over on, else 0. At most ~100 months per budget, so it's cheap to compute from the start every time; no carry-over is stored.
 - **`status`**: `over` when `spent > available`, or `available ≤ 0` and (`spent > 0` or `available < 0`); `near` when `spent ≥ 0.8 × available`; else `on_track`. Integer math: `spent * 5 >= available * 4`.
-- **`committed`**: income and recurring expenses of the month from `monthTotals`; `stillDue` (current month only) sums the usual amounts of each live expense item's occurrences from `next_due` to the month's last day, using `recurring.ts`; `leftAfterRecurring = income − recurring − stillDue`.
+- **`committed`**: income from `monthTotals`. `stillDue` (current month only) sums the usual amounts of each live expense item's occurrences that fall in this month: from the later of `next_due` and the month's 1st, to its last day, using `recurring.ts`. Occurrences missed in earlier months aren't counted. `recurring` is the month's recorded recurring expenses **plus** `stillDue`, so `leftAfterRecurring = income − recurring` (BUD-8: 4,800 − 2,180 = 2,620, of which 45 still due).
 - **`overBudgets`** for the toast and the badge: the budgets whose status is `over` in the month.
 
 ## 4. UI (`src/features/money/`)
