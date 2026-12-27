@@ -181,11 +181,26 @@ A constant `RECOMMENDED_MODELS` in `src/features/ask/models.ts`. Names and sizes
 
 | Model | Download | Note |
 | --- | --- | --- |
-| `qwen2.5:3b` | ~1.9 GB | Good on most laptops (8 GB of memory) |
-| `llama3.2:3b` | ~2.0 GB | Good on most laptops |
-| `qwen2.5:7b` | ~4.7 GB | Better answers; needs 16 GB of memory |
+| `qwen2.5:7b` | ~4.7 GB | Best answers; needs 16 GB of memory |
+| `qwen2.5:3b` | ~1.9 GB | Lighter and faster, for 8 GB of memory; makes more mistakes |
+| `ministral-3:8b` | ~6.0 GB | Close to the best; needs 16 GB of memory and Ollama 0.13.1 or newer |
 
-The first is listed first and marked *Recommended*. All must support structured outputs.
+The first is listed first and marked *Recommended*. All must support structured outputs. A model with a higher Ollama minimum than the app's (0.5.0) shows it in its note; the download fails with AI-2's *update Ollama* message on older versions.
+
+**Chosen from a live comparison** (Track A, on d65a8ae, 9 questions × 3 runs, made-up data, on a desktop graphics card; decided by the spec agent while the user was away):
+
+| | llama3.2:3b | qwen2.5:3b | ministral-3:3b | qwen2.5:7b | ministral-3:8b |
+| --- | --- | --- | --- | --- | --- |
+| Download | 2.0 GB | 1.9 GB | 3.0 GB | 4.7 GB | 6.0 GB |
+| Right question type | 27/27 | 26/27 | 27/27 | 27/27 | 27/27 |
+| Answers with a citation | 16/24 | 20/24 | 19/24 | 22/24 | 19/24 |
+| Answers with a wrong statement | 7/24 | 7/24 | 7/24 | 2/24 | 2/24 |
+| Typical time to a finished answer | 0.9 s | 0.9 s | 1.6 s | 2.4 s | 2.9 s |
+
+- The 7–8B models made far fewer mistakes, so the larger one is recommended first. The small models make mistakes in about one answer in three, so they're offered as the lighter choice with that said.
+- The small three didn't differ in mistakes. `qwen2.5:3b` has the smallest download and the most citations, so it's the lighter choice. `llama3.2:3b` and `ministral-3:3b` are left out to keep the list short.
+- `ministral-3:8b` is kept as a second large option.
+- **Release check (75.x):** confirm each listed model's licence allows personal use as Life DB suggests it. Qwen2.5-3B's licence may differ from the 7B's. If one doesn't fit, use the next model in the comparison. Life DB doesn't ship models; Ollama downloads them for the user.
 
 ## 4. Answering (domain, `src/domain/services/ai/`)
 
