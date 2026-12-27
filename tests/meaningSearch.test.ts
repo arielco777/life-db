@@ -1,0 +1,278 @@
+import { QueryClient } from '@tanstack/react-query';
+import { fakePlatform } from './fakePlatform';
+import { setup } from './helpers';
+import { createAskRunner } from '@/app/askRunner';
+import { journalChanged } from '@/app/journalChanges';
+import type { SearchFilters } from '@/domain/repositories';
+import type { Settings } from '@/domain/types';
+import {
+  dropIndex,
+  indexBatch,
+  meaningSearch,
+  prepareIndex,
+  type IndexModel,
+} from '@/features/ask/companionJournal';
+
+// Search by meaning over the index in memory (V1.4.1, task 77.3; SEM-5, SEM-6, SEM-8, NFR-57).
+
+const MODEL = 'mxbai-embed-large:latest';
+const PREFIX = 'Represent this sentence for searching relevant passages: ';
+const INDEX: IndexModel = { model: MODEL, digest: 'd1', documentPrefix: '' };
+const ON: Pick<Settings, 'ai.enabled' | 'ai.journal_access' | 'ai.embed_model'> = {
+  'ai.enabled': true,
+  'ai.journal_access': true,
+  'ai.embed_model': MODEL,
+};
+/** Unit vectors at an angle: cos(θ) to [1, 0] is the similarity to "overwhelmed". */
+const at = (similarity: number) => [similarity, Math.sqrt(1 - similarity * similarity)];
+
+async function world() {
+  const ctx = await setup('2026-08-14T12:00:00');
+  const platform = fakePlatform();
+  const signal = new AbortController().signal;
+  /** Indexes everything pending, as the indexer would. */
+  const indexAll = async (settings: Pick<Settings, 'ai.journal_access'> = ON) => {
+    while (await indexBatch(ctx.repos, platform.ai, settings, INDEX, { limit: 8, signal }));
+  };
+  const add = async (title: string, body: string, entryDate = '2026-08-01') => {
+    ctx.clock.advance();
+    return ctx.repos.journal.create({ entryDate, title, body });
+  };
+  const search = (query: string, filters: SearchFilters = {}, settings = ON) =>
+    meaningSearch(ctx.repos, platform.ai, settings, query, filters, signal);
+  const ids = async (query: string, filters: SearchFilters = {}, settings = ON) =>
+    (await search(query, filters, settings)).map((m) => m.entryId);
+  return { ...ctx, platform, signal, indexAll, add, search, ids };
+}
+
+describe('meaningSearch (task 77.3)', () => {
+  it('finds an entry that never uses the words, best first, with the query prefix', async () => {
+    const w = await world();
+    w.platform.aiVectors.set('overwhelmed', [1, 0]);
+    w.platform.aiVectors.set('Drowning', at(0.9));
+    w.platform.aiVectors.set('busy', at(0.85));
+    const a = await w.add('Work', 'Drowning in tasks again.');
+    const b = await w.add('Week', 'A busy week.');
+    await w.add('Garden', 'Planted tomatoes.');
+    await w.indexAll();
+    const found = await w.search('times I felt overwhelmed');
+    expect(found.map((m) => m.entryId)).toEqual([a.id, b.id]);
+    expect(found[0]).toMatchObject({
+      start: 0,
+      length: 'Work\n\nDrowning in tasks again.'.length,
+      checked: false,
+    });
+    expect(found[0]!.similarity).toBeCloseTo(0.9, 5);
+    expect(w.platform.aiEmbeds.at(-1)).toEqual({
+      model: MODEL,
+      inputs: [`${PREFIX}times I felt overwhelmed`],
+    });
+  });
+
+  it('keeps those at or above the floor and within the margin of the best, at most 5 (SEM-6)', async () => {
+    const w = await world();
+    w.platform.aiVectors.set('overwhelmed', [1, 0]);
+    const sims = [0.6, 0.58, 0.56, 0.55, 0.54, 0.535, 0.52, 0.5];
+    const made = [];
+    for (const [i, s] of sims.entries()) {
+      w.platform.aiVectors.set(`word${i}x`, at(s));
+      made.push(await w.add(`E${i}`, `word${i}x`));
+    }
+    await w.indexAll();
+    // Within 0.07 of 0.6: down to 0.53; then at most 5.
+    expect(await w.ids('overwhelmed')).toEqual(made.slice(0, 5).map((e) => e.id));
+
+    // Below the floor (0.47), nothing, however close to the best.
+    const low = await world();
+    low.platform.aiVectors.set('overwhelmed', [1, 0]);
+    low.platform.aiVectors.set('faint', at(0.45));
+    await low.add('Faint', 'faint');
+    await low.indexAll();
+    expect(await low.search('overwhelmed')).toEqual([]);
+  });
+
+  it('counts each entry once, by its best chunk', async () => {
+    const w = await world();
+    w.platform.aiVectors.set('overwhelmed', [1, 0]);
+    w.platform.aiVectors.set('Swamped', at(0.95));
+    w.platform.aiVectors.set('Tired', at(0.7));
+    const long = `${'Tired after the walk. '.repeat(60)}\n\nSwamped by everything.`;
+    const e = await w.add('', long);
+    await w.indexAll();
+    const found = await w.search('overwhelmed');
+    expect(found).toHaveLength(1);
+    expect(found[0]!.entryId).toBe(e.id);
+    expect(found[0]!.similarity).toBeCloseTo(0.95, 5);
+    expect(found[0]!.start).toBeGreaterThan(0);
+  });
+
+  it('applies the search filters: dates, category, tag and record types', async () => {
+    const w = await world();
+    w.platform.aiVectors.set('overwhelmed', [1, 0]);
+    w.platform.aiVectors.set('swamped', at(0.9));
+    const cat = await w.repos.categories.create({ name: 'Clients', color: '#336699' });
+    const tag = await w.repos.tags.getOrCreate('stress');
+    const july = await w.add('July', 'swamped', '2026-07-10');
+    w.clock.advance();
+    const aug = await w.repos.journal.create({
+      entryDate: '2026-08-10',
+      title: 'Aug',
+      body: 'swamped',
+      categoryId: cat.id,
+      tagIds: [tag.id],
+    });
+    await w.indexAll();
+    expect(await w.ids('overwhelmed')).toHaveLength(2);
+    expect(await w.ids('overwhelmed', { from: '2026-08-01' })).toEqual([aug.id]);
+    expect(await w.ids('overwhelmed', { to: '2026-07-31' })).toEqual([july.id]);
+    expect(await w.ids('overwhelmed', { categoryId: cat.id })).toEqual([aug.id]);
+    expect(await w.ids('overwhelmed', { categoryId: null })).toEqual([july.id]);
+    expect(await w.ids('overwhelmed', { tagId: tag.id })).toEqual([aug.id]);
+    expect(await w.ids('overwhelmed', { types: ['journal_entry', 'habit'] })).toHaveLength(2);
+    const sent = w.platform.aiEmbeds.length;
+    expect(await w.ids('overwhelmed', { types: ['habit'] })).toEqual([]);
+    expect(w.platform.aiEmbeds).toHaveLength(sent); // not asked
+  });
+
+  it('sends nothing when it may not search, or nothing is indexed', async () => {
+    const w = await world();
+    await w.add('Work', 'Drowning in tasks.');
+    expect(await w.search('overwhelmed')).toEqual([]); // nothing indexed yet
+    await w.indexAll();
+    const sent = w.platform.aiEmbeds.length;
+    for (const settings of [
+      { ...ON, 'ai.enabled': false },
+      { ...ON, 'ai.journal_access': false },
+      { ...ON, 'ai.embed_model': '' },
+    ])
+      expect(await w.search('overwhelmed', {}, settings)).toEqual([]);
+    expect(await w.search('   ')).toEqual([]);
+    expect(w.platform.aiEmbeds).toHaveLength(sent);
+  });
+
+  it('a kept or deleted entry is never found, even with its vectors still in memory', async () => {
+    for (const how of ['keep', 'delete'] as const) {
+      const w = await world();
+      w.platform.aiVectors.set('overwhelmed', [1, 0]);
+      w.platform.aiVectors.set('swamped', at(0.9));
+      const gone = await w.add('Gone', 'swamped');
+      const stays = await w.add('Stays', 'swamped too');
+      await w.indexAll();
+      expect(await w.ids('overwhelmed')).toHaveLength(2); // loaded into memory
+      // Without the journal-changed notice, as if it were missed: the check at search time still
+      // drops it, and forgets it.
+      if (how === 'keep') await w.repos.journal.setKeepFromAi(gone.id, true);
+      else await w.repos.journal.remove(gone.id);
+      expect(await w.ids('overwhelmed'), how).toEqual([stays.id]);
+      expect(await w.ids('overwhelmed'), how).toEqual([stays.id]);
+      expect(
+        w.db.prepare('SELECT count(*) AS n FROM journal_chunks WHERE entry_id = ?').get(gone.id),
+      ).toEqual({
+        n: 0,
+      });
+    }
+  });
+
+  it('a journal change empties the memory; the next search loads what the database allows', async () => {
+    const w = await world();
+    w.platform.aiVectors.set('overwhelmed', [1, 0]);
+    w.platform.aiVectors.set('swamped', at(0.9));
+    const gone = await w.add('Gone', 'swamped');
+    await w.indexAll();
+    expect(await w.ids('overwhelmed')).toEqual([gone.id]);
+    const load = vi.spyOn(w.repos.journalChunks, 'forModel');
+    await w.repos.journal.setKeepFromAi(gone.id, true);
+    journalChanged();
+    expect(await w.ids('overwhelmed')).toEqual([]);
+    expect(load).toHaveBeenCalledWith(MODEL);
+  });
+
+  it('entries indexed after the first search are found without loading everything again', async () => {
+    const w = await world();
+    w.platform.aiVectors.set('overwhelmed', [1, 0]);
+    w.platform.aiVectors.set('swamped', at(0.9));
+    w.platform.aiVectors.set('buried', at(0.88));
+    const first = await w.add('First', 'swamped');
+    await w.indexAll();
+    expect(await w.ids('overwhelmed')).toEqual([first.id]);
+    const later = await w.add('Later', 'buried');
+    await w.indexAll();
+    const loadAll = vi.spyOn(w.repos.journalChunks, 'forModel');
+    expect(await w.ids('overwhelmed')).toEqual([first.id, later.id]);
+    expect(loadAll).not.toHaveBeenCalled();
+  });
+
+  it('clearing the index, or a new model, empties the memory too (SEM-3, SEM-4)', async () => {
+    const w = await world();
+    w.platform.aiVectors.set('overwhelmed', [1, 0]);
+    w.platform.aiVectors.set('swamped', at(0.9));
+    await w.add('One', 'swamped');
+    await w.indexAll();
+    expect(await w.ids('overwhelmed')).toHaveLength(1);
+    await dropIndex(w.repos);
+    expect(await w.ids('overwhelmed')).toEqual([]);
+    await w.indexAll();
+    expect(await w.ids('overwhelmed')).toHaveLength(1);
+    await prepareIndex(w.repos, { model: MODEL, digest: 'd2' });
+    expect(await w.ids('overwhelmed')).toEqual([]);
+  });
+});
+
+describe('privacy through indexing, search and ask (NFR-57, SEM-8)', () => {
+  const WORDS = ['Larkspur', 'Boxes everywhere'];
+  const leaked = (text: string) => WORDS.filter((x) => text.includes(x));
+
+  async function private_(journalAccess: boolean, keep: boolean) {
+    const w = await world();
+    await w.repos.settings.set('ai.enabled', true);
+    await w.repos.settings.set('ai.model', 'qwen2.5:7b');
+    await w.repos.settings.set('ai.journal_access', journalAccess);
+    await w.repos.settings.set('ai.embed_model', MODEL);
+    w.platform.aiVectors.set('overwhelmed', [1, 0]);
+    w.platform.aiVectors.set('Larkspur', at(0.95));
+    const move = await w.add('Boxes everywhere', 'We moved into the flat on Larkspur Street today.');
+    await w.add('Garden', 'Planted tomatoes.');
+    if (keep) await w.repos.journal.setKeepFromAi(move.id, true);
+    const settings = { ...ON, 'ai.journal_access': journalAccess };
+
+    await w.indexAll(settings);
+    const found = await w.search('overwhelmed by the move', {}, settings);
+
+    const runner = createAskRunner({
+      repos: w.repos,
+      ai: w.platform.ai,
+      queryClient: new QueryClient(),
+      now: () => new Date('2026-08-14T12:00:00'),
+    });
+    w.platform.aiRoutes.push(JSON.stringify({ type: 'journal', words: ['Larkspur', 'moved'] }));
+    w.platform.aiAnswers.push('Fine.');
+    await runner.ask(null, 'When did I write about the move?');
+    await vi.waitFor(() => expect(runner.getSnapshot().run).toBeFalsy());
+    runner.dispose();
+
+    const sent = JSON.stringify([w.platform.aiEmbeds, w.platform.aiRequests.slice(1)]);
+    const rows = w.db.prepare('SELECT count(*) AS n FROM journal_chunks WHERE entry_id = ?').get(move.id);
+    return { found: found.map((m) => m.entryId), sent, rows, move };
+  }
+
+  it('with journal access off, nothing of an entry reaches any request or the index', async () => {
+    const r = await private_(false, false);
+    expect(r.found).toEqual([]);
+    expect(leaked(r.sent)).toEqual([]);
+    expect(r.rows).toEqual({ n: 0 });
+  });
+
+  it('with access on, an entry kept from the companion never reaches a request or the index', async () => {
+    const r = await private_(true, true);
+    expect(r.found).toEqual([]);
+    expect(leaked(r.sent)).toEqual([]);
+    expect(r.rows).toEqual({ n: 0 });
+  });
+
+  it('with access on and the entry not kept, it is indexed and found (the tests above can fail)', async () => {
+    const r = await private_(true, false);
+    expect(r.found).toEqual([r.move.id]);
+    expect(leaked(r.sent)).toContain('Larkspur');
+    expect(r.rows).toEqual({ n: 1 });
+  });
+});

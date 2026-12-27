@@ -1,4 +1,4 @@
-import type { SqlStatement } from '../../driver';
+import type { SqlParam, SqlStatement } from '../../driver';
 import type { RepoContext } from '../context';
 import { naturalId } from '@/domain/ids';
 import type { JournalChunkRepository, StoredChunk } from '@/domain/repositories';
@@ -34,13 +34,15 @@ interface ChunkRow {
 export function createJournalChunkRepository(ctx: RepoContext): JournalChunkRepository {
   const { db } = ctx;
   return {
-    async forModel(model) {
+    async forModel(model, entryIds) {
+      if (entryIds && !entryIds.length) return [];
+      const only = entryIds ? `AND c.entry_id IN (${entryIds.map(() => '?').join(', ')})` : '';
       const rows = await db.query<ChunkRow>(
         `SELECT c.id, c.entry_id, c.seq, c.start, c.length, c.vector, c.dims
            FROM journal_chunks c JOIN journal_entries j ON j.id = c.entry_id
-          WHERE c.model = ? AND ${INDEXABLE}
+          WHERE c.model = ? AND ${INDEXABLE} ${only}
           ORDER BY c.entry_id, c.seq`,
-        [model],
+        [model, ...(entryIds ?? [])],
       );
       return rows.map((r): StoredChunk => ({
         id: r.id,
@@ -51,6 +53,36 @@ export function createJournalChunkRepository(ctx: RepoContext): JournalChunkRepo
         vector: r.vector,
         dims: r.dims,
       }));
+    },
+    async indexable(entryIds, filters) {
+      if (!entryIds.length) return new Map();
+      const conditions: string[] = [];
+      const params: SqlParam[] = [];
+      if (filters.from) {
+        conditions.push('j.entry_date >= ?');
+        params.push(filters.from);
+      }
+      if (filters.to) {
+        conditions.push('j.entry_date <= ?');
+        params.push(filters.to);
+      }
+      if (filters.categoryId === null) conditions.push('j.category_id IS NULL');
+      else if (filters.categoryId) {
+        conditions.push('j.category_id = ?');
+        params.push(filters.categoryId);
+      }
+      if (filters.tagId) {
+        conditions.push(`EXISTS (SELECT 1 FROM entity_tags et WHERE et.entity_type = 'journal_entry'
+                         AND et.entity_id = j.id AND et.tag_id = ? AND et.deleted_at IS NULL)`);
+        params.push(filters.tagId);
+      }
+      const rows = await db.query<{ id: string; ok: number }>(
+        `SELECT j.id, ${conditions.length ? `(${conditions.join(' AND ')})` : '1'} AS ok
+           FROM journal_entries j
+          WHERE j.id IN (${entryIds.map(() => '?').join(', ')}) AND ${INDEXABLE}`,
+        [...params, ...entryIds],
+      );
+      return new Map(rows.map((r) => [r.id, !!r.ok]));
     },
     async hashes(entryId, model) {
       const rows = await db.query<{ seq: number; content_hash: string }>(
