@@ -17,6 +17,7 @@ import { formatDate } from '@/domain/services/dateFormat';
 import type { AiOption, AiSource, ISODate, UUID } from '@/domain/types';
 import { companionJournal, companionTagDays, type CompanionExcerpt } from '@/features/ask/companionJournal';
 import { factSources } from '@/features/ask/factText';
+import { periodSummary, withSummary } from '@/features/ask/periodSummary';
 import { AiError, type AiService } from '@/platform/PlatformService';
 import { onAppClose } from './closeGuard';
 
@@ -41,7 +42,7 @@ export interface AskRun {
   /** The user message just saved. */
   question: string;
   step: AskStep;
-  /** The answer streamed so far, with citations cleaned as it grows (citations.ts, streaming). */
+  /** The answer streamed so far, with citations cleaned as it grows. Starts with a period's line. */
   text: string;
   /**
    * Every numbered source given to the model, facts first, then journal excerpts, so `[n]`
@@ -339,8 +340,12 @@ export function createAskRunner({
     if (!sources.length)
       return say(chatId, 'notice', q.type === 'journal' ? NO_JOURNAL_MATCH_TEXT : CANT_ANSWER_TEXT);
 
-    // 3. Writing: stream the answer, cleaning citations as it grows.
-    update({ step: 'writing', sources });
+    // 3. Writing: a period answer starts with Life DB's own line (AI-19), then the model's text
+    // streams in after it, its citations cleaned as it grows.
+    const summary = q.type === 'period' ? periodSummary(facts, { today, formatDate: fmt }) : null;
+    const shown = (text: string, streaming = false) =>
+      summary ? withSummary(summary.text, text, { streaming }) : text;
+    update({ step: 'writing', sources, text: shown('') });
     let raw = '';
     let status: 'done' | 'stopped' = 'done';
     const prompt = answerMessages(
@@ -348,6 +353,7 @@ export function createAskRunner({
       excerpts.map((x) => ({ date: fmt(x.entryDate), ...(x.title ? { title: x.title } : {}), text: x.text })),
       history,
       question,
+      summary?.text,
     );
     try {
       await ai.chat(
@@ -355,7 +361,7 @@ export function createAskRunner({
         prompt,
         (token) => {
           raw += token;
-          update({ text: citedText(parseCitations(raw, sources.length, { streaming: true })) });
+          update({ text: shown(citedText(parseCitations(raw, sources.length, { streaming: true })), true) });
         },
         signal,
       );
@@ -366,7 +372,7 @@ export function createAskRunner({
     if (signal.aborted) status = 'stopped';
 
     // 4. Saving: facts in `sources`, journal excerpts only in `excerpts` (AI-16).
-    const content = citedText(parseCitations(raw, sources.length)).trim();
+    const content = shown(citedText(parseCitations(raw, sources.length)).trim());
     replied = true;
     const msg = await companion.aiChats.addMessage(chatId, {
       role: 'assistant',
