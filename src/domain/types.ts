@@ -101,6 +101,8 @@ export interface JournalEntry {
   body: string;
   categoryId?: UUID;
   tagIds: UUID[];
+  /** AI-15 (V1.4.0): the AI companion never reads this entry. */
+  keepFromAi: boolean;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }
@@ -348,6 +350,16 @@ export interface Settings {
   'onboarding.completed': boolean;
   /** Daily view: group habits by category (DAY-4). */
   'day.group_by_category': boolean;
+  /** AI-1 (V1.4.0): use the AI companion. */
+  'ai.enabled': boolean;
+  /** The chosen Ollama model, '' if none yet. */
+  'ai.model': string;
+  /** AI-14: let the companion read the journal. */
+  'ai.journal_access': boolean;
+  /** AI-8: delete chats whose last message is older than this many days; 0 = never. */
+  'ai.chats_keep_days': 0 | 30 | 90 | 365;
+  /** AI-4: the first-use note was dismissed. */
+  'ai.intro_seen': boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -362,4 +374,78 @@ export const DEFAULT_SETTINGS: Settings = {
   'updates.last_checked': '',
   'onboarding.completed': false,
   'day.group_by_category': false,
+  'ai.enabled': false,
+  'ai.model': '',
+  'ai.journal_access': false,
+  'ai.chats_keep_days': 0,
+  'ai.intro_seen': false,
 };
+
+// ───────── AI companion (V1.4.0) ─────────
+
+/** A saved conversation with the AI companion (AI-8). */
+export interface AiChat {
+  id: UUID;
+  /** The first question, cut to 60 characters, or the user's own name for it. */
+  title: string;
+  createdAt: Timestamp;
+  /** When its last message was added: cleanup goes by this (AI-8). */
+  updatedAt: Timestamp;
+}
+
+export type AiRole = 'user' | 'assistant';
+/** `clarify` asks which record was meant; `notice` and `error` are the companion's own messages. */
+export type AiMessageKind = 'text' | 'clarify' | 'notice' | 'error';
+export type AiMessageStatus = 'done' | 'stopped' | 'error';
+
+/** One fact an answer was given, as sent: its citation number, sentence and link (design §2.1). */
+export interface AiSource {
+  n: number;
+  text: string;
+  link: string;
+}
+
+/** A clarify message's choice: what to show, and the record it stands for. */
+export interface AiOption {
+  label: string;
+  id: UUID;
+}
+
+/** A journal excerpt an answer was given (design §2.1). */
+export interface AiExcerpt {
+  n: number;
+  entryId: UUID;
+  entryDate: ISODate;
+  title?: string;
+  /** '' once cleared. */
+  text: string;
+  /** False once the entry was deleted or kept from the companion: text and title are blank. */
+  available: boolean;
+}
+
+export interface AiMessage {
+  id: UUID;
+  chatId: UUID;
+  seq: number;
+  role: AiRole;
+  kind: AiMessageKind;
+  content: string;
+  status: AiMessageStatus;
+  /** Assistant: the resolved question (JSON as saved), for follow-ups. */
+  route?: unknown;
+  sources: AiSource[];
+  excerpts: AiExcerpt[];
+  options: AiOption[];
+  model?: string;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
+}
+
+/**
+ * One message sent to the model (design §3.2, §4.1, §4.4): what the prompt builders produce and
+ * `PlatformService.ai` sends to Ollama's /api/chat.
+ */
+export interface AiChatMessage {
+  role: 'system' | 'user' | 'assistant';
+  content: string;
+}

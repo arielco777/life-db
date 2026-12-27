@@ -311,7 +311,7 @@ describe('export format 6 (MNY-22)', () => {
     await a.repos.goals.update(goal.id, { accountIds: [savings.id] });
 
     const file = parseExport(await exportText(a));
-    expect(file).toMatchObject({ format: 6, schemaVersion: 8 });
+    expect(file).toMatchObject({ format: 7, schemaVersion: 9 });
     expect(file.accounts.find((x) => x.id === loan.id)).toMatchObject({
       aprBps: 650,
       monthlyPaymentCents: 45000,
@@ -345,7 +345,7 @@ describe('export format 6 (MNY-22)', () => {
       if (acc.kind === 'loan') acc.kind = 'credit_card';
     }
     const file = parseExport(JSON.stringify({ ...raw, format: 5, schemaVersion: 7, appVersion: '1.3.1' }));
-    expect(file.format).toBe(6);
+    expect(file.format).toBe(7);
     expect(file.goalAccounts).toEqual([]);
     expect(file.accounts.every((x) => 'aprBps' in x && x.aprBps === null)).toBe(true);
   });

@@ -7,6 +7,7 @@ const entry = (entryDate: string, body: string, extra: Partial<JournalEntry> = {
   entryDate,
   body,
   tagIds: [],
+  keepFromAi: false,
   createdAt: `2026-08-14T10:00:0${n % 10}.000Z`,
   updatedAt: '2026-08-14T10:00:00.000Z',
   ...extra,

@@ -1,4 +1,4 @@
-import type { SqlParam } from '../../driver';
+import type { SqlParam, SqlStatement } from '../../driver';
 import { n, u, type RepoContext } from '../context';
 import { clearTagsStatement, loadTagIds, setTagsStatements } from './tags';
 import { DomainError } from '@/domain/errors';
@@ -13,6 +13,7 @@ interface JournalRow {
   title: string | null;
   body: string;
   category_id: string | null;
+  keep_from_ai: number;
   created_at: string;
   updated_at: string;
 }
@@ -24,8 +25,19 @@ const toEntry = (r: JournalRow, tagIds: string[]): JournalEntry => ({
   body: r.body,
   categoryId: u(r.category_id),
   tagIds,
+  keepFromAi: r.keep_from_ai === 1,
   createdAt: r.created_at,
   updatedAt: r.updated_at,
+});
+
+/**
+ * Design §2.1: an entry that is deleted or kept from the companion leaves no excerpt in saved
+ * answers. Its rows are deleted with their text and title blanked; the answers stay as written.
+ */
+const clearExcerptsStatement = (now: string, entryId: string): SqlStatement => ({
+  sql: `UPDATE ai_message_excerpts SET text = '', title = NULL, deleted_at = ?, updated_at = ?
+        WHERE entry_id = ? AND deleted_at IS NULL`,
+  params: [now, now, entryId],
 });
 
 export function createJournalRepository(ctx: RepoContext): JournalRepository {
@@ -164,10 +176,22 @@ export function createJournalRepository(ctx: RepoContext): JournalRepository {
       ]);
       return (await get(id))!;
     },
+    async setKeepFromAi(id, on) {
+      if (!(await get(id))) throw new DomainError('not_found', 'Journal entry not found');
+      const now = ctx.now();
+      await db.transaction([
+        {
+          sql: 'UPDATE journal_entries SET keep_from_ai = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL',
+          params: [on ? 1 : 0, now, id],
+        },
+        ...(on ? [clearExcerptsStatement(now, id)] : []),
+      ]);
+    },
     async remove(id) {
       const now = ctx.now();
       await db.transaction([
         clearTagsStatement(now, 'journal_entry', id),
+        clearExcerptsStatement(now, id),
         {
           sql: 'UPDATE journal_entries SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL',
           params: [now, now, id],

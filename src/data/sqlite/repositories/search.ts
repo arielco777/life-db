@@ -134,6 +134,8 @@ export function createSearchRepository(ctx: RepoContext): SearchRepository {
                       AND et.tag_id = ? AND et.deleted_at IS NULL)`);
           params.push(filters.tagId);
         }
+        // AI-15: entries kept from the companion are left out before anything else.
+        if (filters.excludeKeptFromAi && type === 'journal_entry') where.push('t.keep_from_ai = 0');
         const from = `FROM ${b.table} t WHERE ${where.join(' AND ')}`;
         const [rows, [count]] = await Promise.all([
           db.query<BrowseRow>(
@@ -218,6 +220,7 @@ export function createSearchRepository(ctx: RepoContext): SearchRepository {
                     AND et.tag_id = ? AND et.deleted_at IS NULL)`);
         params.push(filters.tagId);
       }
+      if (filters.excludeKeptFromAi) where.push("(r.type <> 'journal_entry' OR j.keep_from_ai = 0)");
 
       // Titles weigh 5× bodies; the unindexed columns get 0.
       const rows = await db.query<HitRow>(

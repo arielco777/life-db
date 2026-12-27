@@ -157,7 +157,7 @@ describe('budgets in export and import (format 5, BUD-13)', () => {
     const a = await setup();
     await seed(a);
     const file = await exportOf(a);
-    expect(file.format).toBe(6);
+    expect(file.format).toBe(7);
     expect(file.budgets).toHaveLength(3);
     const groceries = file.budgets.find((b) => b.categoryId === CAT.groceries)!;
     expect(groceries.deletedAt).not.toBeNull();
@@ -187,7 +187,7 @@ describe('budgets in export and import (format 5, BUD-13)', () => {
     delete rest.budgets;
     delete rest.budgetMonths;
     const file = parseExport(JSON.stringify({ ...rest, format: 4, schemaVersion: 6, appVersion: '1.3.0' }));
-    expect(file).toMatchObject({ format: 6, budgets: [], budgetMonths: [] });
+    expect(file).toMatchObject({ format: 7, budgets: [], budgetMonths: [] });
   });
 
   it('rejects a budget whose ID doesn’t match its category', async () => {

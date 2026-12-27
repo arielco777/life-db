@@ -1,4 +1,5 @@
 import type { SqlParam, SqlStatement } from '../../driver';
+import { aiPrivacySweepStatements } from '../repositories/aiChats';
 import type { RepoContext } from '../context';
 import { isValidSetting } from '../repositories/settings';
 import { DomainError } from '@/domain/errors';
@@ -281,6 +282,12 @@ function tombstoneFill(table: ExportTable, r: Row): Record<string, unknown> {
       return { title: '' };
     case 'journalEntries':
       return { entryDate: day, body: '' };
+    case 'aiChats':
+      return { title: 'Deleted chat' };
+    case 'aiMessages':
+      return { role: 'user', content: '' };
+    case 'aiMessageExcerpts':
+      return { n: 1, entryDate: day, text: '' };
     case 'duties':
       return { weekday: 'mon', title: '-', countsFrom: day };
     case 'dutyChecks':
@@ -401,5 +408,7 @@ export async function applyImport(ctx: RepoContext, plan: ImportPlan): Promise<v
       );
     }
   }
+  // Imported deletions and "Keep from companion" leave no private text in chats (V1.4.0).
+  stmts.push(...aiPrivacySweepStatements(ctx.now()));
   await ctx.db.transaction(stmts);
 }

@@ -1,5 +1,14 @@
 import type {
   Account,
+  AiChat,
+  AiExcerpt,
+  AiMessage,
+  AiMessageKind,
+  AiMessageStatus,
+  AiOption,
+  AiRole,
+  AiSource,
+  Timestamp,
   Budget,
   BudgetMonth,
   AccountKind,
@@ -193,6 +202,11 @@ export interface JournalRepository {
   get(id: UUID): Promise<JournalEntry | null>;
   create(input: NewJournalEntry): Promise<JournalEntry>;
   update(id: UUID, patch: JournalPatch): Promise<JournalEntry>;
+  /**
+   * AI-15: the only writer of *Keep from companion*. Turning it on also clears the entry's
+   * excerpts from saved answers (design §2.1). Removing an entry clears them too.
+   */
+  setKeepFromAi(id: UUID, on: boolean): Promise<void>;
   remove(id: UUID): Promise<void>;
 }
 
@@ -328,6 +342,8 @@ export interface SearchFilters {
   categoryId?: UUID | null;
   /** Records carrying this tag. Leaves tags out. */
   tagId?: UUID;
+  /** AI-15: leave out journal entries kept from the companion. Not a filter by itself. */
+  excludeKeptFromAi?: boolean;
 }
 
 export interface SearchHit {
@@ -631,4 +647,48 @@ export interface Repositories {
   recurringItems: RecurringItemRepository;
   transactions: TransactionRepository;
   budgets: BudgetRepository;
+  aiChats: AiChatRepository;
+}
+
+// ───────── AI companion (V1.4.0) ─────────
+
+export interface NewAiMessage {
+  role: AiRole;
+  kind?: AiMessageKind;
+  content: string;
+  status?: AiMessageStatus;
+  options?: AiOption[];
+}
+
+/** An excerpt to save with an answer. It's skipped if its entry was cleared meanwhile. */
+export type NewAiExcerpt = Omit<AiExcerpt, 'available'>;
+
+export interface AiMessageFinish {
+  content: string;
+  status: AiMessageStatus;
+  sources?: AiSource[];
+  excerpts?: NewAiExcerpt[];
+  route?: unknown;
+  model?: string;
+}
+
+/** Chats with the AI companion (AI-8, design §2.3). */
+export interface AiChatRepository {
+  /** Live chats, most recently used first. */
+  list(): Promise<AiChat[]>;
+  get(id: UUID): Promise<{ chat: AiChat; messages: AiMessage[] } | null>;
+  create(title: string): Promise<AiChat>;
+  rename(id: UUID, title: string): Promise<void>;
+  /** Appends a message (next `seq`) and marks the chat as just used. */
+  addMessage(chatId: UUID, msg: NewAiMessage): Promise<AiMessage>;
+  /**
+   * Saves an answer's final text, status and what it was based on. Each excerpt is saved only
+   * if its entry is still live and not kept from the companion (design §2.3).
+   */
+  finishMessage(id: UUID, patch: AiMessageFinish): Promise<void>;
+  /** Removing chats blanks them: messages, sources and excerpts, and the title (design §2.3). */
+  remove(id: UUID): Promise<void>;
+  removeAll(): Promise<void>;
+  /** Removes chats last used before `before` (AI-8). Returns how many. */
+  removeOlderThan(before: Timestamp): Promise<number>;
 }
