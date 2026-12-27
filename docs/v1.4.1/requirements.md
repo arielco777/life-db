@@ -55,7 +55,7 @@ It follows V1.4.0's privacy rules. Journal text goes to the embedding model only
 **SEM-2 What's indexed.** The index SHALL hold the chunks of live journal entries (title and body), except entries kept from the companion. Entries are indexed only while **the companion is on, journal access is on, and a search model is chosen and ready**.
 
 **SEM-3 Building and keeping it current.**
-- Indexing runs in the background, starting after the app is up. It continues where it stopped on the next launch.
+- Indexing runs in the background, starting after the app is up. It continues where it stopped on the next launch. An import clears the index and rebuilds it.
 - An entry is (re)indexed **30 seconds after its text last changed**. Only chunks whose text changed are sent again.
 - Choosing a different search model, or Ollama updating the chosen one under the same name, rebuilds the whole index.
 - Settings → AI shows the progress: "**Search by meaning:** 1,240 of 3,000 entries ready", then "Ready" or the reason it's paused (companion off, journal access off, no search model, Ollama not running).
@@ -83,17 +83,17 @@ While the index is still being built, the section's heading adds "(still learnin
 
 ### 4.3 Ask uses meaning
 
-**SEM-7 Excerpts by meaning.** With the index available, the companion SHALL pick journal excerpts (AI-16) from both:
+**SEM-7 Excerpts by meaning.** With the index available, for **journal questions that name what to look for** (design §4.5), the companion SHALL pick journal excerpts (AI-16) from both:
 - chunks similar to the question (above the threshold), and
 - word matches, as in V1.4.0.
 
-They're merged without repeats, the most relevant first, at most 5 per answer. A meaning excerpt is its chunk, cut to about 400 characters. All of AI-14..16 still applies.
+They're merged without repeats, word matches first, at most 5 per answer. A meaning excerpt is its chunk, cut to about 400 characters. Other question types use word matches only, as in V1.4.0: embedding every question would load a second model and slow answers on small graphics cards. All of AI-14..16 still applies.
 
 ### 4.4 Privacy and export
 
 **SEM-8 Privacy.** Journal text SHALL go to the embedding model only for indexing (SEM-2) and only from the one place allowed to read journal text for AI (NFR-52, design §4.4). The query a user types in Search is sent to the embedding model only when the conditions of SEM-2 hold. Requests go only to Ollama on this computer.
 
-**SEM-9 Not exported.** The index SHALL NOT be in exports. After an import, it's rebuilt as in SEM-3.
+**SEM-9 Not exported.** The index SHALL NOT be in exports. An import clears it, and it's rebuilt as in SEM-3.
 
 ## 5. Changes to earlier requirements
 
@@ -111,6 +111,7 @@ None blocking. **Decided by the spec agent while the user was away** (the user a
 - **The index isn't exported** and is rebuilt after an import.
 - **Recommended search model:** `nomic-embed-text` (design §3), small (274 MB) and widely used; checked at release.
 - **A changed model rebuilds the index** (same name, new digest), rather than relying on the user to clear it.
+- **Ask uses meaning only for journal questions** with words to look for, so other answers don't wait for a second model to load (developer 1's review).
 - **Search stops waiting at 2 s but doesn't cancel** the query's embedding, so a model still loading isn't stopped.
 - **Similar in meaning comes after word matches**, so the exact matches users expect stay first.
 

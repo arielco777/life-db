@@ -10,9 +10,10 @@ Settings → AI        + Search model · download · index progress · Clear sea
 Search popover       + "Similar in meaning" (journal)
 Ask                  companionJournal: words + meaning
         │
-src/app/journalIndexer.ts    background indexer (module object, like the ask runner)
-src/features/ask/companionJournal.ts   still the ONLY code given journal + search repos; now also
-                                       hands the indexer its chunks and serves meaning search
+src/app/journalIndexer.ts    background indexer (module object, like the ask runner, in main.tsx);
+                             holds no journal data: calls indexBatch() / dropIndex()
+src/features/ask/companionJournal.ts   still the ONLY code given journal + search repos; owns the
+                                       in-memory index, indexes batches, serves meaning search
 src/domain/services/ai/
   chunks.ts      chunkEntry(title, body) → Chunk[] (pure)
   vectors.ts     encode/decode base64 float32, cosine, topK (pure)
@@ -111,28 +112,28 @@ interface JournalChunkRepository {
 - `chunkEntry(title, body)`: the text is `title + "\n\n" + body`, split at blank lines into paragraphs. Paragraphs are packed into chunks of up to ~1,000 characters. A paragraph longer than that is split at sentence ends, then at 1,000 characters. Chunks don't overlap. Empty entries have no chunks.
 - `contentHash(text)`: SHA-256 hex (`crypto.subtle`), so unchanged chunks are skipped (SEM-3).
 - `encode(Float32Array) / decode(string)`, `cosine(a, b)`, `topK(query, vectors, k, threshold)`: plain loops over `Float32Array`s. Vectors are normalised once when decoded, so cosine is a dot product.
-- **In memory:** the index for the chosen model is decoded once into one `Float32Array` (chunks × dims), with a parallel array of `{ entryId, seq, start, length }`. It's held by the indexer, updated as entries are re-indexed, and dropped when the index is cleared or the model changes. 6,000 × 768 × 4 bytes ≈ 18 MB.
+- **In memory:** the index for the chosen model is decoded once into one `Float32Array` (chunks × dims), with a parallel array of `{ entryId, seq, start, length }`. It's **owned by `companionJournal`** (never the indexer, so journal-derived data stays inside the one guarded module), updated as entries are re-indexed, and dropped when the index is cleared or the model changes. An entry that's deleted or kept from the companion is removed from memory at once, as well as from the table. 6,000 × 768 × 4 bytes ≈ 18 MB.
 
 ### 4.2 Search (`meaningSearch(query, filters)`)
 
 1. Embed the query, with the model's query prefix. **After 2 s Search stops waiting** and shows word matches only, but the request isn't cancelled: the first search may be loading the model into Ollama, and cancelling could stop the load so every first search times out. A late vector is dropped.
 2. `topK` over the in-memory index with the model's **threshold** (§3), best chunk per entry, and 20 candidates.
-3. Drop entries kept from the companion or deleted since (a cheap ID check against the repository), and entries outside the search's filters (one SQL query over the candidate IDs with the filters' date, category and tag conditions).
+3. Drop entries kept from the companion or deleted since (a cheap ID check against the repository, which also removes them from memory), and entries outside the search's filters (one SQL query over the candidate IDs with the filters' date, category and tag conditions).
 4. Return at most 5 `{ entryId, similarity, start, length }`. The snippet is re-cut from the entry's current text.
 
 `SearchProvider` runs it alongside word search and shows the section when it returns. Its results never delay the word results.
 
 ### 4.3 Indexer (`src/app/journalIndexer.ts`)
 
-A module object created in `App`, like the ask runner, with `subscribe`/`getSnapshot` for progress:
+A module object created like the ask runner, in `main.tsx` (one per `Repositories`, inside `QueryClientProvider`), with `subscribe`/`getSnapshot` for progress. It holds no journal data. It calls `companionJournal`'s `indexBatch()` and `dropIndex()`:
 
 - **Runs when** `ai.enabled && ai.journal_access && ai.embed_model` is ready (status check). Otherwise it pauses and reports why.
-- **Loop:** `pending(model, 8)` → for each entry, `chunkEntry` → compare hashes → embed the changed chunks in one batch → `replace`. Then wait 250 ms (NFR-56). Before each batch it waits for idle time (`requestIdleCallback`, with a 2 s fallback). It stops at once when paused, or when the app closes (`onAppClose`).
-- **Entry edits:** the journal's save path notifies the indexer, which re-queues the entry 30 s after its last change (SEM-3).
+- **Loop:** `indexBatch()` takes `pending(model, 8)` → for each entry, `chunkEntry` → compare hashes → embed the changed chunks in one batch → `replace`. Then the indexer waits 250 ms (NFR-56). Pacing is `setTimeout`; `requestIdleCallback` is used where present (only Windows' WebView2 has it, not WebKit on Linux and macOS). It stops at once when paused, or when the app closes (`onAppClose`).
+- **Entry edits:** an edited entry is already pending (`updated_at > indexed_at`). The journal's save path only **wakes** the indexer, 30 s after the last change (SEM-3).
 - **Model change:** `removeOtherModels(newModel)` → full rebuild.
-- **Same name, new model:** if the chosen model's `digest` (from status) differs from the digest in the index's state rows, vectors aren't comparable any more. The indexer clears the index for that model and rebuilds it.
+- **Same name, new model:** when the indexer starts and when the model changes (not on every status poll), if the chosen model's `digest` differs from the digest in the index's state rows, vectors aren't comparable any more, so the indexer clears the index for that model and rebuilds it. While Ollama isn't running, the index is left alone.
 - **Journal access off:** `removeAll()` and drop the in-memory index, at once (SEM-4).
-- **Import:** after an import completes, the indexer restarts (pending finds everything).
+- **Import clears the index:** an imported entry can come back with different text and an *older* `updated_at` than the index's `indexed_at`, so it would never look pending. The import transaction calls `removeAll()` (alongside the V1.4.0 privacy sweep), and the indexer then rebuilds everything.
 
 ### 4.4 Privacy (SEM-8, NFR-57)
 
@@ -141,7 +142,9 @@ A module object created in `App`, like the ask runner, with `subscribe`/`getSnap
 
 ### 4.5 Ask (SEM-7)
 
-`excerpts(q)`: the meaning candidates for the question text (as §4.2, within the resolved period) plus the V1.4.0 word matches. They're merged by entry, ordered by the best of (similarity, or 1.0 for a word match in the title, or 0.8 in the body), and cut to 5. A meaning excerpt is its chunk, cut by `excerptAround` (with no tokens, from the chunk start).
+`excerpts(q)`: the V1.4.0 word matches, plus, **only for `journal` questions whose route has `words`**, the meaning candidates for the question text (as §4.2, within the resolved period, with the same 2 s cap). Embedding a question loads a second model into Ollama, which on small graphics cards swaps the chat model out and back and costs seconds, so other question types don't do it.
+
+They're merged by entry, ordered by the best of (similarity, or 1.0 for a word match in the title, or 0.8 in the body), ties newest first, and cut to 5. In practice nomic's similarities rarely exceed 0.8, so **word matches nearly always come first and meaning fills the rest**. A meaning excerpt is its chunk, cut by `excerptAround` (with no tokens, from the chunk start).
 
 ## 5. UI
 
