@@ -33,8 +33,8 @@ V1.4.0 ships as **app version 1.4.0** through the updater. It has a data migrati
 ## Phase 71 — Model connection
 
 - [x] 71.1 `src-tauri/core/src/ai.rs`: `reqwest` (already in the lock file) with the loopback-only guard, NDJSON parsing, error enum, read timeout; async commands in `src-tauri/src` with `Channel` streams and `AiRequests` cancel state; `ai_status`, `ai_pull`, `ai_route`, `ai_chat`, `ai_cancel`. Rust tests with a `TcpListener` mock. Capability entry for opening ollama.com. [AI-2, AI-3, AI-13, AI-18, NFR-51]
-- [ ] 71.2 `PlatformService.ai` and `tauriPlatform` wiring; scripted fake in `tests/fakePlatform.ts` that records requests. [NFR-53]
-- [ ] 71.3 `useAiStatus` and the status rules, including Ollama 0.5.0 minimum and choosing the first model. `RECOMMENDED_MODELS`. Tests. `tests/network.test.ts` and its header updated for NFR-2 and NFR-51. [AI-2, AI-3, NFR-2, NFR-51]
+- [x] 71.2 `PlatformService.ai` and `tauriPlatform` wiring; scripted fake in `tests/fakePlatform.ts` that records requests. [NFR-53]
+- [x] 71.3 `useAiStatus` and the status rules, including Ollama 0.5.0 minimum and choosing the first model. `RECOMMENDED_MODELS`. Tests. `tests/network.test.ts` and its header updated for NFR-2 and NFR-51. [AI-2, AI-3, NFR-2, NFR-51]
 
 **✅ Done when:** with Ollama running locally, the app reports its version and models, downloads a model with progress, and streams a reply; any non-loopback URL is refused.
 
