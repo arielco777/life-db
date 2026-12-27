@@ -1,10 +1,18 @@
 import { useId, useState, type FormEvent } from 'react';
-import { useAccounts, useMoneyCategories, useRecurringItems, useTransactionActions } from './hooks';
+import {
+  useAccounts,
+  useMoneyCategories,
+  useRecurringActions,
+  useRecurringItems,
+  useTransactionActions,
+} from './hooks';
 import { TYPE_LABELS } from './labels';
 import type { NewTransaction } from '@/domain/repositories';
 import { AMOUNT_RANGE_MESSAGE, formatPlainAmount, parseAmount } from '@/domain/services/money';
-import type { Transaction, TransactionType, UUID } from '@/domain/types';
-import { useToday } from '@/features/settings/hooks';
+import { StaleOccurrenceError } from '@/domain/errors';
+import type { ISODate, RecurringItem, Transaction, TransactionType, UUID } from '@/domain/types';
+import { useFormatDate, useToday } from '@/features/settings/hooks';
+import { useToast } from '@/ui/Toast';
 import { ConfirmDialog } from '@/ui/ConfirmDialog';
 import { Field } from '@/ui/Field';
 import { Modal } from '@/ui/Modal';
@@ -28,6 +36,21 @@ type Errors = Partial<Record<'amount' | 'date' | 'accountId' | 'toAccountId', st
 
 const TYPES: TransactionType[] = ['expense', 'income', 'transfer'];
 
+/** Record mode (MNY-17): filled in from the item, dated the due date or today when it's still ahead. */
+function draftOfItem(item: RecurringItem, due: ISODate, today: ISODate): Draft {
+  return {
+    type: item.type,
+    amount: formatPlainAmount(item.amountCents),
+    date: due <= today ? due : today,
+    accountId: item.accountId,
+    toAccountId: '',
+    categoryId: item.categoryId ?? '',
+    description: item.name,
+    note: '',
+    recurringId: item.id,
+  };
+}
+
 function draftOf(t: Transaction | undefined, today: string, onlyAccount?: UUID): Draft {
   return {
     type: t?.type ?? last.type,
@@ -43,12 +66,24 @@ function draftOf(t: Transaction | undefined, today: string, onlyAccount?: UUID):
 }
 
 /**
- * Add or edit a transaction (MNY-6..8, MNY-19, design §4.3). The type comes first; switching
- * it keeps amount, date and description and clears what doesn't fit the new type.
+ * Add or edit a transaction (MNY-6..8, MNY-19, design §4.3), or record a recurring item's due
+ * occurrence (`record`, MNY-17). The type comes first; switching it keeps amount, date and
+ * description and clears what doesn't fit the new type.
  */
-export function TransactionDialog({ transaction, onClose }: { transaction?: Transaction; onClose(): void }) {
+export function TransactionDialog({
+  transaction,
+  record,
+  onClose,
+}: {
+  transaction?: Transaction;
+  record?: { item: RecurringItem; due: ISODate };
+  onClose(): void;
+}) {
   const ids = useId();
   const today = useToday();
+  const fmt = useFormatDate();
+  const toast = useToast();
+  const recurring = useRecurringActions();
   const accounts = useAccounts().data ?? [];
   const categories = useMoneyCategories().data ?? [];
   const items = useRecurringItems().data ?? [];
@@ -57,6 +92,7 @@ export function TransactionDialog({ transaction, onClose }: { transaction?: Tran
   const lastAccount =
     last.accountId && live.some((a) => a.id === last.accountId) ? last.accountId : undefined;
   const [d, setD] = useState<Draft>(() => {
+    if (record) return draftOfItem(record.item, record.due, today);
     const draft = draftOf(transaction, today, live.length === 1 ? live[0]!.id : undefined);
     return transaction
       ? draft
@@ -65,7 +101,11 @@ export function TransactionDialog({ transaction, onClose }: { transaction?: Tran
   const [errors, setErrors] = useState<Errors>({});
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [saved, setSaved] = useState(0);
-  const busy = actions.create.isPending || actions.update.isPending || actions.remove.isPending;
+  const busy =
+    actions.create.isPending ||
+    actions.update.isPending ||
+    actions.remove.isPending ||
+    recurring.record.isPending;
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
 
   const setType = (type: TransactionType) =>
@@ -83,13 +123,19 @@ export function TransactionDialog({ transaction, onClose }: { transaction?: Tran
 
   // Pickers list what's live, plus whatever this transaction already uses (archived, stopped, deleted).
   const accountChoices = accounts.filter(
-    (a) => !a.archivedAt || a.id === transaction?.accountId || a.id === transaction?.toAccountId,
+    (a) =>
+      !a.archivedAt ||
+      a.id === transaction?.accountId ||
+      a.id === transaction?.toAccountId ||
+      a.id === record?.item.accountId,
   );
   const categoryChoices = categories.filter(
     (c) => c.kind === d.type && (!c.archivedAt || c.id === transaction?.categoryId),
   );
   const itemChoices = items.filter(
-    (i) => i.type === d.type && ((!i.stoppedAt && !i.deletedAt) || i.id === transaction?.recurringId),
+    (i) =>
+      i.type === d.type &&
+      ((!i.stoppedAt && !i.deletedAt) || i.id === transaction?.recurringId || i.id === record?.item.id),
   );
   const itemLabel = (i: (typeof items)[number]) =>
     i.deletedAt ? `${i.name} (deleted)` : i.stoppedAt ? `${i.name} (stopped)` : i.name;
@@ -131,7 +177,9 @@ export function TransactionDialog({ transaction, onClose }: { transaction?: Tran
     const input = check();
     if (!input) return;
     try {
-      if (transaction) {
+      if (record) {
+        await recurring.record.mutateAsync({ id: record.item.id, occurrence: record.due, input });
+      } else if (transaction) {
         await actions.update.mutateAsync({
           id: transaction.id,
           patch: {
@@ -148,8 +196,11 @@ export function TransactionDialog({ transaction, onClose }: { transaction?: Tran
         last.type = input.type;
         last.accountId = input.accountId;
       }
-    } catch {
-      return; // The toast told why; keep what was typed.
+    } catch (e) {
+      if (!(e instanceof StaleOccurrenceError)) return; // The toast told why; keep what was typed.
+      // Recorded or skipped from another view meanwhile: nothing was written (design §4.2).
+      toast.show(`${record!.item.name} was already recorded for ${fmt(record!.due, false)}.`);
+      return onClose();
     }
     if (!another) return onClose();
     setD((x) => ({ ...x, amount: '', description: '', note: '' }));
@@ -164,7 +215,13 @@ export function TransactionDialog({ transaction, onClose }: { transaction?: Tran
 
   return (
     <Modal
-      title={transaction ? 'Edit transaction' : 'Add transaction'}
+      title={
+        record
+          ? `Record ${record.item.name} · due ${fmt(record.due, false)}`
+          : transaction
+            ? 'Edit transaction'
+            : 'Add transaction'
+      }
       stepKey="form"
       onClose={busy ? undefined : onClose}
     >
@@ -174,7 +231,13 @@ export function TransactionDialog({ transaction, onClose }: { transaction?: Tran
           <div className="segmented">
             {TYPES.map((t) => (
               <label key={t} className={d.type === t ? 'on' : undefined}>
-                <input type="radio" name={`${ids}-type`} checked={d.type === t} onChange={() => setType(t)} />
+                <input
+                  type="radio"
+                  name={`${ids}-type`}
+                  checked={d.type === t}
+                  disabled={!!record && t !== d.type}
+                  onChange={() => setType(t)}
+                />
                 {TYPE_LABELS[t]}
               </label>
             ))}
@@ -279,6 +342,7 @@ export function TransactionDialog({ transaction, onClose }: { transaction?: Tran
             <select
               id={`${ids}-rec`}
               value={d.recurringId}
+              disabled={!!record}
               onChange={(e) => set('recurringId', e.target.value)}
             >
               <option value="">None</option>
@@ -309,7 +373,7 @@ export function TransactionDialog({ transaction, onClose }: { transaction?: Tran
           <button type="button" className="secondary" disabled={busy} onClick={onClose}>
             Cancel
           </button>
-          {!transaction && (
+          {!transaction && !record && (
             <button type="button" className="secondary" disabled={busy} onClick={() => void save(true)}>
               Save and add another
             </button>

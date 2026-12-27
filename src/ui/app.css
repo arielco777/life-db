@@ -2536,3 +2536,10 @@ button.tab.active {
     display: none;
   }
 }
+.money-sum {
+  margin: 0;
+}
+.money-recurring .num {
+  text-align: right;
+  white-space: nowrap;
+}

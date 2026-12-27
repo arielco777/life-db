@@ -67,10 +67,10 @@ V1.3.0 ships as **app version 1.3.0** through the updater. It has a data migrati
 
 ## Phase 57 — Recurring items UI
 
-- [ ] 57.1 Recurring tab and recurring dialog: tables per type, schedule in words, next due, monthly equivalents, *Next due* editing, stop/resume, delete with the usage count, empty state, reorder. [MNY-15, MNY-16]
-- [ ] 57.2 Due list on the Overview: overdue with Record and Skip, *+N more due*, coming up with Record; record mode in the transaction dialog; stale-occurrence handling and toasts. [MNY-17]
-- [ ] 57.3 Due badge on *Money* and on the menu button with its label. [MNY-17, NAV-7]
-- [ ] 57.4 Component tests and axe for the above. [NFR-40]
+- [x] 57.1 Recurring tab and recurring dialog: tables per type, schedule in words, next due, monthly equivalents, *Next due* editing, stop/resume, delete with the usage count, empty state, reorder. [MNY-15, MNY-16]
+- [x] 57.2 Due list on the Overview: overdue with Record and Skip, *+N more due*, coming up with Record; record mode in the transaction dialog; stale-occurrence handling and toasts. [MNY-17]
+- [x] 57.3 Due badge on *Money* and on the menu button with its label. [MNY-17, NAV-7]
+- [x] 57.4 Component tests and axe for the above. [NFR-40]
 
 **✅ Done when:** in the running app you can add rent and a subscription, see them due on the Overview, record one with a changed amount, skip the other, and see the badge count go down.
 

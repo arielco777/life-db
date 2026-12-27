@@ -3,7 +3,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { ErrorBoundary } from './ErrorBoundary';
 import { SHOW_DEBUG } from './features';
 import { DRAWER_ID, NavDrawer } from './NavDrawer';
-import { DutiesBadge, NavContents, sectionName, useLockShortcut } from './Navigation';
+import { MenuBadge, NavContents, sectionName, useLockShortcut } from './Navigation';
 import { AnalyticsPage } from '@/features/analytics/AnalyticsPage';
 import { DebugPage } from '@/features/debug/DebugPage';
 import { DayRoute } from '@/features/day/DayPage';
@@ -91,7 +91,7 @@ function Shell() {
               >
                 <span aria-hidden>☰</span>
                 <span className="sr-only">Menu</span>
-                <DutiesBadge />
+                <MenuBadge />
               </button>
               <span className="topbar-title">{sectionName(pathname)}</span>
             </header>
