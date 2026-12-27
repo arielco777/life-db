@@ -76,7 +76,7 @@ V1.4.0 ships as **app version 1.4.0** through the updater. It has a data migrati
 
 ## Phase 75 — V1.4.0 release
 
-- [ ] 75.1 Version 1.4.0 and `RELEASE_NOTES.md` (how to install Ollama, and that journal access is off by default); an upgrade test from 1.3.3 (schema 8 → 9); the manual checks in design §6 listed in the release PR; the merge to `main` releases it. [DIST-2, DIST-3]
+- [x] 75.1 Version 1.4.0 and `RELEASE_NOTES.md` (how to install Ollama, and that journal access is off by default); an upgrade test from 1.3.3 (schema 8 → 9); the manual checks in design §6 listed in the release PR; the merge to `main` releases it. [DIST-2, DIST-3] *(Published 2026-12-27 as v1.4.0 by the automatic release workflow on the merge of #200. The manual checks in design §6 were not run before release; an in-app test copy is planned for V1.4.1.)*
 
 **✅ Done when:** 1.4.0 is published.
 
