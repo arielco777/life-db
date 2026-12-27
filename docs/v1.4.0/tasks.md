@@ -21,10 +21,10 @@ V1.4.0 ships as **app version 1.4.0** through the updater. It has a data migrati
 
 ## Phase 70 — Data
 
-- [ ] 70.1 `0009_ai.sql`: `ai_chats`, `ai_messages`, `ai_message_excerpts`, `journal_entries.keep_from_ai`. Migration test 8 → 9. [AI-8, AI-15, DIST-3]
-- [ ] 70.2 AI settings keys and defaults. [AI-1, AI-4, AI-8, AI-14]
-- [ ] 70.3 `AiChatRepository` (removal blanks messages and the title; `finishMessage` skips excerpts of entries deleted or kept meanwhile); `JournalRepository.setKeepFromAi` as the only writer of `keep_from_ai`, and clearing excerpt rows on delete and on keep-from-companion; `SearchRepository` `excludeKeptFromAi`; startup cleanup. Repository tests. [AI-8, AI-15, AI-16]
-- [ ] 70.4 Export format 7, `upgradeFormat6To7`, tombstones. Tests. [AI-17, EXP-1, IMP-2]
+- [x] 70.1 `0009_ai.sql`: `ai_chats`, `ai_messages`, `ai_message_excerpts`, `journal_entries.keep_from_ai`. Migration test 8 → 9. [AI-8, AI-15, DIST-3]
+- [x] 70.2 AI settings keys and defaults. [AI-1, AI-4, AI-8, AI-14]
+- [x] 70.3 `AiChatRepository` (removal blanks messages and the title; `finishMessage` skips excerpts of entries deleted or kept meanwhile); `JournalRepository.setKeepFromAi` as the only writer of `keep_from_ai`, and clearing excerpt rows on delete and on keep-from-companion; `SearchRepository` `excludeKeptFromAi`; startup cleanup. Repository tests. [AI-8, AI-15, AI-16] *(Also: every import ends with a privacy sweep, so a merged chat deletion or Keep from companion blanks this app's copies too; startup cleanup runs after the daily backup.)*
+- [x] 70.4 Export format 7, `upgradeFormat6To7`, tombstones. Tests. [AI-17, EXP-1, IMP-2]
 
 **✅ Done when:** a test database at schema 9 saves chats and messages, cleans up old ones, and keeps entries marked *Keep from companion* out of the companion's search.
 

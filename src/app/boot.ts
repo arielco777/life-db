@@ -1,4 +1,5 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
+import { cleanUpOldChats } from './aiCleanup';
 import { describeError } from './diagnostics';
 import { afterInteractive } from './startup';
 import type { SqlDriver } from '@/data/driver';
@@ -87,11 +88,16 @@ export async function boot(deps: BootDeps = tauriDeps): Promise<BootResult> {
     const repos = createRepositories(deps.driver);
     // EXP-6: in the background, after the first screen is up. The copy holds the database
     // while it runs, so starting it during startup would delay the daily view (NFR-1).
+    // AI-8: then old chats, once the backup no longer holds the database.
     afterInteractive(() => {
-      void repos.settings
-        .getAll()
-        .then((settings) => dailyBackup(deps.platform, settings, toISODate(new Date())))
-        .catch((e: unknown) => deps.platform.log('error', `Automatic backup failed: ${describeError(e)}`));
+      void repos.settings.getAll().then(async (settings) => {
+        await dailyBackup(deps.platform, settings, toISODate(new Date())).catch((e: unknown) =>
+          deps.platform.log('error', `Automatic backup failed: ${describeError(e)}`),
+        );
+        await cleanUpOldChats(repos.aiChats, settings, new Date()).catch((e: unknown) =>
+          deps.platform.log('error', `Removing old chats failed: ${describeError(e)}`),
+        );
+      });
     });
     return { kind: 'ready', repos, status };
   } catch (e) {

@@ -1,6 +1,7 @@
 import type { SqlDriver } from '../driver';
 import { createContext } from './context';
 import { createAccountRepository } from './repositories/accounts';
+import { createAiChatRepository } from './repositories/aiChats';
 import { createBudgetRepository } from './repositories/budgets';
 import { createCategoryRepository } from './repositories/categories';
 import { createDutyRepository } from './repositories/duties';
@@ -49,5 +50,6 @@ export function createRepositories(driver: SqlDriver, clock: Clock = systemClock
     recurringItems: createRecurringItemRepository(ctx),
     transactions: createTransactionRepository(ctx),
     budgets: createBudgetRepository(ctx),
+    aiChats: createAiChatRepository(ctx),
   };
 }
