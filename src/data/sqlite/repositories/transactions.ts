@@ -119,6 +119,14 @@ function where(f: TransactionFilters): { sql: string; params: SqlParam[] } {
     parts.push('date BETWEEN ? AND ?');
     params.push(...monthRange(f.month));
   }
+  if (f.from) {
+    parts.push('date >= ?');
+    params.push(f.from);
+  }
+  if (f.to) {
+    parts.push('date <= ?');
+    params.push(f.to);
+  }
   if (f.accountId) {
     parts.push('(account_id = ? OR to_account_id = ?)');
     params.push(f.accountId, f.accountId);

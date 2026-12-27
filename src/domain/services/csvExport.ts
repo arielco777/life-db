@@ -1,4 +1,5 @@
-import type { Habit, HabitEntry } from '../types';
+import type { Account, Habit, HabitEntry, MoneyCategory, RecurringItem, Transaction } from '../types';
+import { formatPlainAmount } from './money';
 
 /**
  * Habit history as CSV for spreadsheets (EXP-2, V1.5 design §3). RFC 4180 quoting, CRLF
@@ -90,4 +91,59 @@ function wide(habits: Habit[], entries: HabitEntry[]): string {
     out += line([date, ...cells]);
   }
   return out;
+}
+
+/**
+ * Transactions as CSV (MNY-14, V1.3.0 design §2.4), oldest first. `amount` is dollars with
+ * 2 decimals, negative for expenses; a transfer's amount is positive (it moves money from
+ * `account` to `to_account`). Names are looked up in the lists given, deleted ones included.
+ */
+export function transactionsCsv(
+  transactions: Transaction[],
+  accounts: Account[],
+  categories: MoneyCategory[],
+  recurringItems: RecurringItem[],
+): string {
+  const name = (list: { id: string; name: string }[]) => {
+    const byId = new Map(list.map((x) => [x.id, x.name]));
+    return (id: string | undefined) => textCell(id ? byId.get(id) : undefined);
+  };
+  const account = name(accounts);
+  const category = name(categories);
+  const recurring = name(recurringItems);
+  const rows = [...transactions].sort((a, b) =>
+    a.date === b.date
+      ? a.createdAt < b.createdAt
+        ? -1
+        : a.createdAt > b.createdAt
+          ? 1
+          : 0
+      : a.date < b.date
+        ? -1
+        : 1,
+  );
+  let out = line([
+    'date',
+    'type',
+    'amount',
+    'account',
+    'to_account',
+    'category',
+    'recurring',
+    'description',
+    'note',
+  ]);
+  for (const t of rows)
+    out += line([
+      t.date,
+      t.type,
+      formatPlainAmount(t.type === 'expense' ? -t.amountCents : t.amountCents),
+      account(t.accountId),
+      account(t.toAccountId),
+      category(t.categoryId),
+      recurring(t.recurringId),
+      textCell(t.description),
+      textCell(t.note),
+    ]);
+  return BOM + out;
 }

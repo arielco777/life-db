@@ -1,5 +1,5 @@
 import type { DateRange, JournalCursor, Repositories } from '@/domain/repositories';
-import { habitCsv, type CsvLayout } from '@/domain/services/csvExport';
+import { habitCsv, transactionsCsv, type CsvLayout } from '@/domain/services/csvExport';
 import { journalFiles, type MarkdownFile } from '@/domain/services/markdownExport';
 import type { ISODate, JournalEntry } from '@/domain/types';
 
@@ -50,4 +50,18 @@ export async function buildJournalFiles(repos: Repositories, dates: DateLimits):
     repos.categories.list({ includeArchived: true }),
   ]);
   return journalFiles(entries, tags, categories);
+}
+
+/** Transactions as CSV (MNY-14), oldest first, with names for accounts, categories and items. */
+export async function buildTransactionsCsv(
+  repos: Repositories,
+  dates: DateLimits,
+): Promise<{ text: string; transactions: number }> {
+  const [{ rows }, accounts, categories, items] = await Promise.all([
+    repos.transactions.list(toRange(dates), { limit: Number.MAX_SAFE_INTEGER, offset: 0 }),
+    repos.accounts.list({ includeArchived: true }),
+    repos.moneyCategories.list({ includeArchived: true }),
+    repos.recurringItems.list({ includeStopped: true, includeDeleted: true }),
+  ]);
+  return { text: transactionsCsv(rows, accounts, categories, items), transactions: rows.length };
 }
