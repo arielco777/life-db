@@ -128,19 +128,21 @@ interface AiChatRepository {
 
 - **Where:** the HTTP client, URL guard, NDJSON parsing and error type live in `src-tauri/core/src/ai.rs`, so `npm run test:rust` (which runs `-p life_db_core`) tests them. `src-tauri/src/commands.rs` gets thin wrappers.
 - **Crates:** `reqwest = { version = "0.13", default-features = false, features = ["json", "stream"] }`. It's already in `Cargo.lock` through the updater; loopback is plain HTTP, so no TLS feature. `futures-util` (`StreamExt`) and `tokio` (`time`, `sync`) are already in the tree. No new crates to download.
+- **TLS provider:** `rustls` (0.23, `ring`) is a direct dependency of `life_db_core`, already in `Cargo.lock`. The updater compiles reqwest with TLS but no crypto provider, so building any client panics until one is installed; `ai.rs` installs it.
+- **No proxy, no redirects:** the client ignores system proxy settings (`no_proxy()`) and doesn't follow redirects. Either could send a request off this computer despite the URL guard (NFR-51).
 - **Guard:** the base URL is the constant `http://127.0.0.1:11434`. A request builder refuses any URL whose host isn't `127.0.0.1` (NFR-51), with a unit test. V1.4.2 will widen this on purpose.
 - **Async:** every existing command is a sync `pub fn` with `State<AppDb>`. The AI commands are `async fn`, so they don't block. Streams use `tauri::ipc::Channel<T>` as a command parameter, the app's first use of Channel.
-- **Cancelling:** managed state `AiRequests(Mutex<HashMap<String, CancellationToken>>)` (or abort handles). A request registers its ID at start and is removed when it ends, however it ends. `ai_cancel` on an unknown ID does nothing.
+- **Cancelling:** managed state `AiRequests` holding `futures-util` abort handles by request ID. A request registers its ID at start and is removed when it ends, however it ends. `ai_cancel` on an unknown ID does nothing.
 - **Streaming format:** Ollama streams **NDJSON**, one JSON object per line, not SSE. Lines are reassembled across chunk boundaries, with a test that splits lines mid-object.
 - **Timeouts:** answers and pulls use `ClientBuilder::read_timeout(120 s)` (per read, so a slow but steady stream is fine); route uses the overall `timeout(60 s)`; status uses 3 s.
 - Commands:
   - `ai_status() → { running: bool, version?: string, models: { name, sizeBytes }[] }`: `GET /api/version` and `GET /api/tags`, 3 s timeout. **Minimum Ollama version: 0.5.0**, the first with JSON-schema structured outputs (`format`). Older versions give the *too old* status (AI-2).
-  - `ai_pull(name, channel, requestId) / ai_cancel(requestId)`: `POST /api/pull` streaming; progress events `{ completed, total }` sent on a Tauri `Channel`.
+  - `ai_pull(name, channel, requestId) / ai_cancel(requestId)`: `POST /api/pull` streaming; progress events `{ completed, total }` sent on a Tauri `Channel`, **summed over all of the model's files**, so the bar doesn't restart for each file.
   - `ai_route(model, messages, schema) → string`: `POST /api/chat` with `stream: false`, `format: <JSON schema>`, `options: { temperature: 0 }`, 60 s timeout.
   - `ai_chat(model, messages, channel, requestId)`: `POST /api/chat` with `stream: true`, `options: { temperature: 0.3 }`. Tokens are sent on the channel. The request fails if nothing arrives for 120 s (AI-13). `ai_cancel(requestId)` aborts it.
 - **Errors** are their own serializable enum, not `life_db_core::Error`: `{ kind: 'unreachable' | 'timeout' | 'model_missing' | 'http' | 'cancelled', message }`. `model_missing` is Ollama's 404 "model … not found".
 - **Version:** `/api/version` is parsed as semver, accepting pre-release suffixes (`0.5.0-rc1` counts as 0.5.0).
-- **Tests:** a mock server on `std::net::TcpListener` bound to `127.0.0.1:0`. No new dev-dependency.
+- **Tests:** a mock server on `std::net::TcpListener` bound to `127.0.0.1:0`. The core crate gets tokio's `rt` feature as a dev-dependency (tokio is already in the lock file).
 - **Capabilities:** app commands are allowed by default (`build.rs` is a plain `tauri_build::build()` with no app manifest), so `ai_*` need no capability entries. *Open ollama.com* (AI-2) does need `https://ollama.com/*` in `opener:allow-open-url`, with a matching `BROWSER_LINKS` entry in `tests/network.test.ts`, added in phase 71. The webview's CSP is unchanged (NFR-51).
 - **File homes:** `RECOMMENDED_MODELS` (`src/features/ask/models.ts`) and `useAiStatus` (`src/features/ask/`) are built in phase 71. `AiStatus` and `AiService` live in `src/platform/PlatformService.ts`; `AiChatMessage` is in `src/domain/types.ts`.
 
