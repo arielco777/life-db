@@ -218,6 +218,8 @@ describe('facts (task 72.3, AI-10, AI-11)', () => {
     expect(kinds.slice(1, 3)).toEqual(['event', 'event']);
     expect(texts(facts)).toContain('Event: Beach trip · Aug 8, 2026 – Aug 9, 2026.');
     expect(texts(facts)).toContain('Event: New job · Jul 16, 2026.');
+    // Records stay with habit questions (models read them as changes).
+    expect(kinds).not.toContain('record');
     // An older period has no trends and leaves later events out.
     const spring = await buildFacts(
       w.companion,
