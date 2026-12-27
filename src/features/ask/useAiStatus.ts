@@ -1,6 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
-import { aiState, chatModels, type AiState } from './aiState';
+import {
+  aiState,
+  chatModels,
+  searchModels,
+  searchModelState,
+  type AiState,
+  type SearchModelState,
+} from './aiState';
 import { aiKeys } from './keys';
 import { useSetSetting, useSettingsState } from '@/features/settings/hooks';
 import type { AiModel } from '@/platform/PlatformService';
@@ -15,6 +22,10 @@ export function useAiStatus(): {
   state: AiState;
   /** The chat models Ollama has. */
   models: AiModel[];
+  /** The model for searching by meaning (SEM-1); null until Ollama has answered. */
+  search: SearchModelState | null;
+  /** The search models Ollama has. */
+  searchModels: AiModel[];
   checking: boolean;
   checkAgain: () => void;
 } {
@@ -45,6 +56,8 @@ export function useAiStatus(): {
   return {
     state,
     models: data ? chatModels(data) : [],
+    search: data ? searchModelState(data, settings['ai.embed_model']) : null,
+    searchModels: data ? searchModels(data) : [],
     checking: isFetching,
     checkAgain: () => void refetch(),
   };

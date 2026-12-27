@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { modelSize, RECOMMENDED_MODELS } from './models';
+import { modelSize, type RecommendedModel } from './models';
 import { AiError, type AiModel } from '@/platform/PlatformService';
 import { usePlatform } from '@/platform/PlatformProvider';
 import { Modal } from '@/ui/Modal';
@@ -14,10 +14,15 @@ function problem(e: unknown): string {
  * off while downloading, so a stray Escape doesn't throw a long download away.
  */
 export function DownloadModelDialog({
+  title,
+  offered,
   installed,
   onDownloaded,
   onClose,
 }: {
+  title: string;
+  /** The first one is marked Recommended. */
+  offered: readonly RecommendedModel[];
   installed: AiModel[];
   onDownloaded: (model: string) => void;
   onClose: () => void;
@@ -49,7 +54,7 @@ export function DownloadModelDialog({
   const percent = progress === null ? '' : ` ${Math.round(progress * 100)}%`;
   return (
     <Modal
-      title={downloading ? `Downloading ${downloading}` : 'Download a model'}
+      title={downloading ? `Downloading ${downloading}` : title}
       stepKey={downloading ? 'downloading' : 'choose'}
       onClose={downloading ? undefined : onClose}
     >
@@ -74,7 +79,7 @@ export function DownloadModelDialog({
             </p>
           )}
           <ul className="plain list">
-            {RECOMMENDED_MODELS.map((m, i) => (
+            {offered.map((m, i) => (
               <li key={m.name} className="list-row">
                 <span className="grow stack-xs">
                   <span>
