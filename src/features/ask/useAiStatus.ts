@@ -1,11 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { aiState, type AiState } from './aiState';
+import { aiKeys } from './keys';
 import { useSetSetting, useSettingsState } from '@/features/settings/hooks';
 import type { AiModel } from '@/platform/PlatformService';
 import { usePlatform } from '@/platform/PlatformProvider';
-
-export const aiKeys = { status: ['ai', 'status'] as const };
 
 /**
  * Whether the companion can answer (AI-2). Asks Ollama when a page using it opens and on
