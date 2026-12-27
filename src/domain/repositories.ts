@@ -713,13 +713,15 @@ export interface StoredChunk {
   dims: number;
 }
 
+/** A chunk to store. `vector` and `dims` are null for a chunk whose text hasn't changed: its
+ * stored vector is kept, and only its offsets are updated (a title edit moves them). */
 export interface NewChunk {
   seq: number;
   contentHash: string;
   start: number;
   length: number;
-  vector: string;
-  dims: number;
+  vector: string | null;
+  dims: number | null;
 }
 
 /**

@@ -1,6 +1,9 @@
-import type { Repositories } from '../../domain/repositories';
+import type { NewChunk, Repositories } from '../../domain/repositories';
+import type { AiService } from '../../platform/PlatformService';
 import type { TagDays } from '../../domain/services/ai/facts/types';
 import type { ResolvedQuestion } from '../../domain/services/ai/resolve';
+import { chunkEntry, contentHash } from '../../domain/services/ai/chunks';
+import { encode } from '../../domain/services/ai/vectors';
 import { excerptAround, searchTokens } from '../../domain/services/searchQuery';
 import type { ISODate, Settings, UUID } from '../../domain/types';
 
@@ -8,7 +11,7 @@ import type { ISODate, Settings, UUID } from '../../domain/types';
  * The only repositories that can read journal text. Everything else in the companion is
  * given `CompanionRepositories`, which leaves them out (NFR-52, design §4.5).
  */
-export type JournalRepositories = Pick<Repositories, 'journal' | 'search'>;
+export type JournalRepositories = Pick<Repositories, 'journal' | 'search' | 'journalChunks'>;
 export type { CompanionRepositories } from '../../domain/services/ai/facts/types';
 
 /** A journal excerpt given to the model, before it's numbered (AI-16). */
@@ -34,7 +37,7 @@ const CANDIDATES = 50;
  * entries in the period; other questions without words, none. Newest first, at most 5.
  */
 export async function companionJournal(
-  repos: JournalRepositories,
+  repos: Pick<JournalRepositories, 'journal' | 'search'>,
   settings: Pick<Settings, 'ai.journal_access'>,
   q: Pick<ResolvedQuestion, 'type' | 'period' | 'words'>,
 ): Promise<CompanionExcerpt[]> {
@@ -83,4 +86,86 @@ export function companionTagDays(
 ): TagDays {
   return async (range) =>
     settings['ai.journal_access'] ? repos.journal.tagDays(range, { excludeKeptFromAi: true }) : [];
+}
+
+// ───────── Search by meaning's index (V1.4.1 design §4.3, §4.4) ─────────
+
+/** The search model the index is built with, as the indexer found it ready. */
+export interface IndexModel {
+  model: string;
+  /** Ollama's digest: vectors from another digest aren't comparable (SEM-3). */
+  digest: string;
+  /** Put before each chunk's text (design §3). */
+  documentPrefix: string;
+}
+
+/**
+ * Indexes up to `limit` pending entries (SEM-2, SEM-3): each is cut into chunks, only the
+ * chunks whose text changed are sent to the search model, in one request per entry, and the
+ * result is stored with the entry's state row. Nothing with journal access off (SEM-8).
+ * Returns how many entries it looked at; 0 means none were pending.
+ */
+export async function indexBatch(
+  repos: Pick<JournalRepositories, 'journal' | 'journalChunks'>,
+  ai: Pick<AiService, 'embed'>,
+  settings: Pick<Settings, 'ai.journal_access'>,
+  { model, digest, documentPrefix }: IndexModel,
+  { limit, signal }: { limit: number; signal: AbortSignal },
+): Promise<number> {
+  if (!settings['ai.journal_access']) return 0;
+  const ids = await repos.journalChunks.pending(model, limit);
+  for (const id of ids) {
+    if (signal.aborted) break;
+    const entry = await repos.journal.get(id);
+    // Deleted or kept since it was listed: the sweep already removed its rows.
+    if (!entry || entry.keepFromAi) continue;
+    const chunks = await Promise.all(
+      chunkEntry(entry.title, entry.body).map(async (c) => ({ ...c, hash: await contentHash(c.text) })),
+    );
+    const known = await repos.journalChunks.hashes(id, model);
+    const changed = chunks.filter((c) => known.get(c.seq) !== c.hash);
+    const vectors = changed.length
+      ? await ai.embed(
+          model,
+          changed.map((c) => documentPrefix + c.text),
+          signal,
+        )
+      : [];
+    const vectorOf = new Map(changed.map((c, i) => [c.seq, vectors[i]!]));
+    const stored: NewChunk[] = chunks.map((c) => {
+      const v = vectorOf.get(c.seq);
+      return {
+        seq: c.seq,
+        contentHash: c.hash,
+        start: c.start,
+        length: c.length,
+        vector: v ? encode(v) : null,
+        dims: v ? v.length : null,
+      };
+    });
+    // Written only if the entry is unchanged since it was read, and still may be indexed.
+    await repos.journalChunks.replace(id, entry.updatedAt, model, digest, stored);
+  }
+  return ids.length;
+}
+
+/** Before indexing with a model: drops what other models, or another digest, made (SEM-3). */
+export async function prepareIndex(
+  repos: Pick<JournalRepositories, 'journalChunks'>,
+  { model, digest }: Pick<IndexModel, 'model' | 'digest'>,
+): Promise<void> {
+  await repos.journalChunks.removeOtherModels(model, digest);
+}
+
+/** The whole index, gone at once: journal access off, or Clear search index (SEM-4). */
+export async function dropIndex(repos: Pick<JournalRepositories, 'journalChunks'>): Promise<void> {
+  await repos.journalChunks.removeAll();
+}
+
+/** Entries ready and in all, for the progress line (SEM-3). */
+export function indexCount(
+  repos: Pick<JournalRepositories, 'journalChunks'>,
+  model: string,
+): Promise<{ ready: number; total: number }> {
+  return repos.journalChunks.count(model);
 }

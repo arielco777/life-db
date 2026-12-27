@@ -1,5 +1,6 @@
 import { setup } from './helpers';
-import { companionJournal, EXCERPT_CHARS } from '@/features/ask/companionJournal';
+import { fakePlatform } from './fakePlatform';
+import { companionJournal, EXCERPT_CHARS, indexBatch } from '@/features/ask/companionJournal';
 import type { ResolvedQuestion } from '@/domain/services/ai/resolve';
 
 const ask = (q: Partial<ResolvedQuestion>): Pick<ResolvedQuestion, 'type' | 'period' | 'words'> => ({
@@ -100,5 +101,31 @@ describe('companionJournal (task 72.4, AI-14..16, NFR-52)', () => {
       tags: [],
     });
     expect(await companionJournal(repos, on, ask({ words: ['move'] }))).toEqual([]);
+  });
+});
+
+describe('indexBatch (V1.4.1, SEM-8)', () => {
+  it('sends nothing and writes nothing with journal access off, even if called', async () => {
+    const { repos, db } = await setup();
+    await repos.journal.create({ entryDate: '2026-08-01', title: 'Private', body: 'Not for the model' });
+    const platform = fakePlatform();
+    const m = { model: 'mxbai-embed-large:latest', digest: 'd1', documentPrefix: '' };
+    const signal = new AbortController().signal;
+    expect(
+      await indexBatch(repos, platform.ai, { 'ai.journal_access': false }, m, { limit: 8, signal }),
+    ).toBe(0);
+    expect(platform.aiEmbeds).toEqual([]);
+    expect(db.prepare('SELECT count(*) AS n FROM journal_index_state').get()).toEqual({ n: 0 });
+    // With access on, the same call indexes it, the document prefix first.
+    expect(
+      await indexBatch(
+        repos,
+        platform.ai,
+        { 'ai.journal_access': true },
+        { ...m, documentPrefix: 'doc: ' },
+        { limit: 8, signal },
+      ),
+    ).toBe(1);
+    expect(platform.aiEmbeds).toEqual([{ model: m.model, inputs: ['doc: Private\n\nNot for the model'] }]);
   });
 });

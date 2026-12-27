@@ -107,16 +107,19 @@ describe('JournalChunkRepository (design §2.3)', () => {
     await index(ctx, e.id, [chunk(0), chunk(1), chunk(2)]);
     const [first] = rows(ctx, 'journal_chunks') as { created_at: string }[];
     ctx.clock.advance();
-    await index(ctx, e.id, [chunk(0), { ...chunk(1, 'changed'), vector: 'AAAAQA==' }]);
+    // Chunk 0 is unchanged but moved (a longer title): no vector, new offsets.
+    const moved = { ...chunk(0), start: 5, vector: null, dims: null };
+    await index(ctx, e.id, [moved, { ...chunk(1, 'changed'), vector: 'AAAAQA==' }]);
     const after = rows(ctx, 'journal_chunks') as {
       seq: number;
+      start: number;
       content_hash: string;
       vector: string;
       created_at: string;
     }[];
-    expect(after.map((r) => [r.seq, r.content_hash, r.vector])).toEqual([
-      [0, 'h0', 'AACAPw=='],
-      [1, 'changed', 'AAAAQA=='],
+    expect(after.map((r) => [r.seq, r.start, r.content_hash, r.vector])).toEqual([
+      [0, 5, 'h0', 'AACAPw=='],
+      [1, 100, 'changed', 'AAAAQA=='],
     ]);
     expect(after[0]!.created_at).toBe(first!.created_at);
     expect(after[1]!.created_at).not.toBe(first!.created_at);
