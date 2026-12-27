@@ -785,13 +785,24 @@ Updates patch
 └── Retry a due update check when back online (docs/v1.3.3)
         │
         ▼
-Planned (1.4.x)
-Local AI Companion (Ollama)
+V1.4.0
+Local AI Companion: Ask
 │
-├── Ollama on the user's computer
-├── Answers built on V2 analytics
-├── Semantic journal search
-└── Optional: any OpenAI-compatible endpoint
+├── Settings → AI: Ollama on this computer, models, journal access (off by default)
+├── Ask page: saved chats; Life DB routes the question and computes the facts
+└── Answers cite their facts; journal entries can be kept from the companion (docs/v1.4.0)
+        │
+        ▼
+Planned (1.4.1)
+Local AI Companion: semantic journal search
+│
+└── Local embeddings; Ask finds journal excerpts by meaning
+        │
+        ▼
+Planned (1.4.2)
+Local AI Companion: other endpoints
+│
+└── LM Studio, llama.cpp, hosted providers with the user's key (with a warning)
         │
         ▼
 Planned (1.5.x, last, once there are enough users)
