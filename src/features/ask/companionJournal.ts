@@ -1,9 +1,12 @@
-import type { NewChunk, Repositories } from '../../domain/repositories';
+import type { NewChunk, Repositories, SearchFilters, StoredChunk } from '../../domain/repositories';
 import type { AiService } from '../../platform/PlatformService';
 import type { TagDays } from '../../domain/services/ai/facts/types';
 import type { ResolvedQuestion } from '../../domain/services/ai/resolve';
 import { chunkEntry, contentHash } from '../../domain/services/ai/chunks';
-import { encode } from '../../domain/services/ai/vectors';
+import { closeEnough, RECHECK_CANDIDATES } from '../../domain/services/ai/recheck';
+import { decode, encode, normalize, topK } from '../../domain/services/ai/vectors';
+import { embedModelInfo } from './models';
+import { onJournalChanged } from '@/app/journalChanges';
 import { excerptAround, searchTokens } from '../../domain/services/searchQuery';
 import type { ISODate, Settings, UUID } from '../../domain/types';
 
@@ -145,6 +148,9 @@ export async function indexBatch(
     });
     // Written only if the entry is unchanged since it was read, and still may be indexed.
     await repos.journalChunks.replace(id, entry.updatedAt, model, digest, stored);
+    // What's stored now, rather than what was meant to be: `replace` may have written nothing.
+    const memory = memoryOf(repos);
+    if (memory.model === model) memory.setEntry(id, await repos.journalChunks.forModel(model, [id]));
   }
   return ids.length;
 }
@@ -155,10 +161,13 @@ export async function prepareIndex(
   { model, digest }: Pick<IndexModel, 'model' | 'digest'>,
 ): Promise<void> {
   await repos.journalChunks.removeOtherModels(model, digest);
+  memoryOf(repos).clear();
 }
 
 /** The whole index, gone at once: journal access off, or Clear search index (SEM-4). */
 export async function dropIndex(repos: Pick<JournalRepositories, 'journalChunks'>): Promise<void> {
+  // Memory first: even if deleting the rows fails, nothing is left to search.
+  memoryOf(repos).clear();
   await repos.journalChunks.removeAll();
 }
 
@@ -168,4 +177,157 @@ export function indexCount(
   model: string,
 ): Promise<{ ready: number; total: number }> {
   return repos.journalChunks.count(model);
+}
+
+// ───────── The index in memory, and searching it (V1.4.1 design §4.2, §4.4) ─────────
+
+interface MemoryChunk {
+  entryId: UUID;
+  start: number;
+  length: number;
+  vector: Float32Array;
+}
+
+/**
+ * The index's vectors for one open database, normalised, loaded on the first search. Holds no
+ * journal text: only entry IDs, offsets and vectors. Any journal change (a save, a delete, an
+ * entry kept from the companion) drops it at once, so a kept or deleted entry's vectors don't
+ * stay in memory; the next search loads it again from what the repository still allows.
+ */
+class IndexMemory {
+  /** The model the loaded vectors were made by; null when nothing is loaded. */
+  model: string | null = null;
+  private entries = new Map<UUID, MemoryChunk[]>();
+  private packed: { dims: number; index: Float32Array; rows: MemoryChunk[]; groups: Int32Array } | null =
+    null;
+
+  clear() {
+    this.model = null;
+    this.entries.clear();
+    this.packed = null;
+  }
+
+  load(model: string, chunks: StoredChunk[]) {
+    this.clear();
+    this.model = model;
+    const byEntry = new Map<UUID, StoredChunk[]>();
+    for (const c of chunks) byEntry.set(c.entryId, [...(byEntry.get(c.entryId) ?? []), c]);
+    for (const [id, list] of byEntry) this.setEntry(id, list);
+  }
+
+  setEntry(id: UUID, chunks: StoredChunk[]) {
+    if (chunks.length)
+      this.entries.set(
+        id,
+        chunks.map((c) => ({
+          entryId: id,
+          start: c.start,
+          length: c.length,
+          vector: normalize(decode(c.vector)),
+        })),
+      );
+    else this.entries.delete(id);
+    this.packed = null;
+  }
+
+  forget(id: UUID) {
+    if (this.entries.delete(id)) this.packed = null;
+  }
+
+  get size() {
+    return this.entries.size;
+  }
+
+  /** The vectors in one array, for `topK`; rebuilt only after a change. */
+  pack() {
+    if (this.packed) return this.packed;
+    const rows = [...this.entries.values()].flat();
+    const dims = rows[0]?.vector.length ?? 0;
+    const usable = rows.filter((r) => r.vector.length === dims);
+    const index = new Float32Array(usable.length * dims);
+    const groups = new Int32Array(usable.length);
+    const groupOf = new Map<UUID, number>();
+    usable.forEach((r, i) => {
+      index.set(r.vector, i * dims);
+      if (!groupOf.has(r.entryId)) groupOf.set(r.entryId, groupOf.size);
+      groups[i] = groupOf.get(r.entryId)!;
+    });
+    return (this.packed = { dims, index, rows: usable, groups });
+  }
+}
+
+const memories = new WeakMap<object, IndexMemory>();
+/** One memory per open database (its chunk repository). */
+function memoryOf(repos: Pick<JournalRepositories, 'journalChunks'>): IndexMemory {
+  let memory = memories.get(repos.journalChunks);
+  if (!memory) {
+    const created = (memory = new IndexMemory());
+    memories.set(repos.journalChunks, created);
+    onJournalChanged(() => created.clear());
+  }
+  return memory;
+}
+
+/** An entry found by meaning (design §4.2 step 6). */
+export interface MeaningMatch {
+  entryId: UUID;
+  similarity: number;
+  /** The best-matching chunk, in "title\n\nbody" as it was indexed. */
+  start: number;
+  length: number;
+  /** The chat model checked it (SEM-5); false for the similarity fallback (SEM-6). */
+  checked: boolean;
+}
+
+/** Candidates looked at before the filters, and kept after them (design §4.2 steps 2–3). */
+const MEANING_CANDIDATES = 20;
+
+/**
+ * Journal entries similar in meaning to `query` (SEM-5, SEM-6, design §4.2). Nothing with the
+ * companion off, journal access off, no search model chosen, or nothing indexed: then nothing
+ * is sent to the model. Entries kept from the companion or deleted since they were indexed are
+ * dropped before anything else (and forgotten), then those outside `filters`.
+ */
+export async function meaningSearch(
+  repos: Pick<JournalRepositories, 'journalChunks'>,
+  ai: Pick<AiService, 'embed'>,
+  settings: Pick<Settings, 'ai.enabled' | 'ai.journal_access' | 'ai.embed_model'>,
+  query: string,
+  filters: SearchFilters,
+  signal: AbortSignal,
+): Promise<MeaningMatch[]> {
+  const model = settings['ai.embed_model'];
+  if (!settings['ai.enabled'] || !settings['ai.journal_access'] || !model || !query.trim()) return [];
+  if (filters.types?.length && !filters.types.includes('journal_entry')) return [];
+
+  const memory = memoryOf(repos);
+  if (memory.model !== model) memory.load(model, await repos.journalChunks.forModel(model));
+  if (!memory.size) return [];
+
+  const info = embedModelInfo(model);
+  const [vector] = await ai.embed(model, [info.queryPrefix + query.trim()], signal);
+  const { dims, index, rows, groups } = memory.pack();
+  if (!vector || vector.length !== dims) return [];
+  const found = topK(normalize(Float32Array.from(vector)), index, dims, MEANING_CANDIDATES, { groups }).map(
+    (m) => ({ chunk: rows[m.row]!, similarity: m.similarity }),
+  );
+
+  // Step 3: one check against the repository. Gone means kept or deleted: forget it now.
+  const allowed = await repos.journalChunks.indexable(
+    found.map((f) => f.chunk.entryId),
+    filters,
+  );
+  for (const f of found) if (!allowed.has(f.chunk.entryId)) memory.forget(f.chunk.entryId);
+  // The candidates, most similar first: what the recheck (77.4) is given.
+  const candidates = found.filter((f) => allowed.get(f.chunk.entryId)).slice(0, RECHECK_CANDIDATES);
+  if (!candidates.length) return [];
+
+  // SEM-6: the closest, at or above the model's floor and near the best.
+  return closeEnough(candidates, info).map((c) => ({
+    entryId: c.chunk.entryId,
+    similarity: c.similarity,
+    start: c.chunk.start,
+    length: c.chunk.length,
+    checked: false,
+  }));
 }

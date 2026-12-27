@@ -729,8 +729,13 @@ export interface NewChunk {
  * (SEM-2, SEM-3, SEM-4). Only indexable entries count: live, not kept from the companion.
  */
 export interface JournalChunkRepository {
-  /** Every chunk made by `model`, of indexable entries. */
-  forModel(model: string): Promise<StoredChunk[]>;
+  /** Every chunk made by `model`, of indexable entries; with `entryIds`, only theirs. */
+  forModel(model: string, entryIds?: UUID[]): Promise<StoredChunk[]>;
+  /**
+   * Of `entryIds`, the indexable ones (live, not kept from the companion), each with whether
+   * it passes the search's date, category and tag filters. One query (design §4.2 step 3).
+   */
+  indexable(entryIds: UUID[], filters: SearchFilters): Promise<Map<UUID, boolean>>;
   /** The entry's chunks made by `model`: seq → content hash. */
   hashes(entryId: UUID, model: string): Promise<Map<number, string>>;
   /**
