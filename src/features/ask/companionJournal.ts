@@ -1,12 +1,20 @@
 import type { NewChunk, Repositories, SearchFilters, StoredChunk } from '../../domain/repositories';
-import type { AiService } from '../../platform/PlatformService';
+import { AiError, type AiService } from '../../platform/PlatformService';
 import type { TagDays } from '../../domain/services/ai/facts/types';
 import type { ResolvedQuestion } from '../../domain/services/ai/resolve';
-import { chunkEntry, contentHash } from '../../domain/services/ai/chunks';
-import { closeEnough, RECHECK_CANDIDATES } from '../../domain/services/ai/recheck';
+import { chunkEntry, contentHash, entryText } from '../../domain/services/ai/chunks';
+import {
+  closeEnough,
+  readRecheck,
+  RECHECK_CANDIDATES,
+  RECHECK_JSON_SCHEMA,
+  recheckMessages,
+  type RecheckCandidate,
+} from '../../domain/services/ai/recheck';
 import { decode, encode, normalize, topK } from '../../domain/services/ai/vectors';
 import { embedModelInfo } from './models';
 import { onJournalChanged } from '@/app/journalChanges';
+import { formatDate } from '../../domain/services/dateFormat';
 import { excerptAround, searchTokens } from '../../domain/services/searchQuery';
 import type { ISODate, Settings, UUID } from '../../domain/types';
 
@@ -282,19 +290,100 @@ export interface MeaningMatch {
 /** Candidates looked at before the filters, and kept after them (design §4.2 steps 2–3). */
 const MEANING_CANDIDATES = 20;
 
+/** Search waits at most this long for the query's vector and the recheck together (SEM-6). */
+export const MEANING_LIMIT_MS = 2000;
+
+const LATE = Symbol('late');
+
+/**
+ * `kept`: what the chat model keeps of `candidates` (SEM-5), or null when there's no usable
+ * answer in time. Each entry is read here, just before it's sent, so one kept from the
+ * companion or deleted a moment ago isn't sent (SEM-8), and isn't in `readable` either.
+ */
+async function recheck(
+  repos: Pick<JournalRepositories, 'journal' | 'journalChunks'>,
+  ai: Pick<AiService, 'route'>,
+  settings: Pick<Settings, 'ai.model' | 'date_format'>,
+  query: string,
+  candidates: Candidate[],
+  inTime: <T>(work: Promise<T>) => Promise<T | typeof LATE>,
+  signal: AbortSignal,
+): Promise<{ kept: Candidate[] | null; readable: Candidate[] }> {
+  const entries = await Promise.all(candidates.map((c) => repos.journal.get(c.chunk.entryId)));
+  const texts: RecheckCandidate[] = [];
+  const readable: Candidate[] = [];
+  candidates.forEach((c, i) => {
+    const entry = entries[i];
+    if (!entry || entry.keepFromAi) return memoryOf(repos).forget(c.chunk.entryId);
+    const { start, length } = c.chunk;
+    readable.push(c);
+    texts.push({
+      title: entry.title?.trim() || formatDate(entry.entryDate, settings.date_format),
+      text: entryText(entry.title, entry.body).slice(start, start + length),
+    });
+  });
+  if (!readable.length || signal.aborted) return { kept: null, readable };
+  try {
+    const reply = await inTime(
+      ai.route(settings['ai.model'], recheckMessages(query, texts), RECHECK_JSON_SCHEMA, signal),
+    );
+    return { kept: reply === LATE ? null : readRecheck(reply, readable), readable };
+  } catch {
+    // The model is gone, busy or broken: the caller shows the closest instead.
+    return { kept: null, readable };
+  }
+}
+
+interface Candidate {
+  chunk: MemoryChunk;
+  similarity: number;
+}
+
 /**
  * Journal entries similar in meaning to `query` (SEM-5, SEM-6, design §4.2). Nothing with the
  * companion off, journal access off, no search model chosen, or nothing indexed: then nothing
  * is sent to the model. Entries kept from the companion or deleted since they were indexed are
  * dropped before anything else (and forgotten), then those outside `filters`.
+ *
+ * With `recheck` (Search, not Ask), the chosen chat model then says which are really about the
+ * query. Without a usable answer, the closest are returned, with `checked` false.
+ *
+ * It resolves within about `limitMs`: with nothing if there's no vector by then. A late request
+ * isn't cancelled, because it may be loading its model for the next search; its answer is
+ * dropped. Aborting `signal` (a new search) cancels it and rejects.
  */
 export async function meaningSearch(
-  repos: Pick<JournalRepositories, 'journalChunks'>,
-  ai: Pick<AiService, 'embed'>,
-  settings: Pick<Settings, 'ai.enabled' | 'ai.journal_access' | 'ai.embed_model'>,
+  repos: Pick<JournalRepositories, 'journal' | 'journalChunks'>,
+  ai: Pick<AiService, 'embed' | 'route'>,
+  settings: Pick<
+    Settings,
+    'ai.enabled' | 'ai.journal_access' | 'ai.embed_model' | 'ai.model' | 'date_format'
+  >,
   query: string,
   filters: SearchFilters,
   signal: AbortSignal,
+  { recheck: wanted = false, limitMs = MEANING_LIMIT_MS }: { recheck?: boolean; limitMs?: number } = {},
+): Promise<MeaningMatch[]> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<typeof LATE>((resolve) => (timer = setTimeout(() => resolve(LATE), limitMs)));
+  try {
+    return await findSimilar(repos, ai, settings, query, filters, signal, wanted, (work) =>
+      Promise.race([work, limit]),
+    );
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function findSimilar(
+  repos: Pick<JournalRepositories, 'journal' | 'journalChunks'>,
+  ai: Pick<AiService, 'embed' | 'route'>,
+  settings: Parameters<typeof meaningSearch>[2],
+  query: string,
+  filters: SearchFilters,
+  signal: AbortSignal,
+  wanted: boolean,
+  inTime: <T>(work: Promise<T>) => Promise<T | typeof LATE>,
 ): Promise<MeaningMatch[]> {
   const model = settings['ai.embed_model'];
   if (!settings['ai.enabled'] || !settings['ai.journal_access'] || !model || !query.trim()) return [];
@@ -305,7 +394,9 @@ export async function meaningSearch(
   if (!memory.size) return [];
 
   const info = embedModelInfo(model);
-  const [vector] = await ai.embed(model, [info.queryPrefix + query.trim()], signal);
+  const vectors = await inTime(ai.embed(model, [info.queryPrefix + query.trim()], signal));
+  if (vectors === LATE) return [];
+  const [vector] = vectors;
   const { dims, index, rows, groups } = memory.pack();
   if (!vector || vector.length !== dims) return [];
   const found = topK(normalize(Float32Array.from(vector)), index, dims, MEANING_CANDIDATES, { groups }).map(
@@ -318,16 +409,21 @@ export async function meaningSearch(
     filters,
   );
   for (const f of found) if (!allowed.has(f.chunk.entryId)) memory.forget(f.chunk.entryId);
-  // The candidates, most similar first: what the recheck (77.4) is given.
+  // The candidates, most similar first: what the recheck is given.
   const candidates = found.filter((f) => allowed.get(f.chunk.entryId)).slice(0, RECHECK_CANDIDATES);
   if (!candidates.length) return [];
 
-  // SEM-6: the closest, at or above the model's floor and near the best.
-  return closeEnough(candidates, info).map((c) => ({
+  const { kept, readable } =
+    wanted && settings['ai.model']
+      ? await recheck(repos, ai, settings, query, candidates, inTime, signal)
+      : { kept: null, readable: candidates };
+  if (signal.aborted) throw new AiError('cancelled');
+  // SEM-6: without a recheck, the closest at or above the model's floor and near the best.
+  return (kept ?? closeEnough(readable, info)).map((c) => ({
     entryId: c.chunk.entryId,
     similarity: c.similarity,
     start: c.chunk.start,
     length: c.chunk.length,
-    checked: false,
+    checked: kept !== null,
   }));
 }

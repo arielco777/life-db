@@ -40,7 +40,7 @@ Two tracks, as in V1.4.0:
 - [x] 77.1 `chunks.ts` and `vectors.ts` (pure). Unit tests and the `topK` perf test. [SEM-2, NFR-55]
 - [x] 77.2 `journalIndexer` in `main.tsx`: conditions, `setTimeout` pacing, state rows (empty and unchanged entries finish), wake 30 s after edits, model and digest change (on start and model change only), access off, import clears and rebuilds, close. Tests with fake timers. [SEM-3, SEM-4, SEM-9, NFR-56]
 - [x] 77.3 `companionJournal` owns the in-memory index and grows `indexBatch`, `dropIndex` and `meaningSearch` (kept or deleted entries leave memory at once), still the only journal reader; NFR-57 privacy tests. [SEM-8, NFR-57]
-- [ ] 77.4 The **recheck** in `meaningSearch`: the 10 candidates least similar first, best chunk cut to 600 characters, the tested prompt and schema through `ai.route` with the chosen chat model, answer parsing, the floor and margin fallback, the 2 s limit without cancelling, a new search cancelling, *Checking…*; no recheck in Ask; NFR-57 covers `route`. Tests with the fake. [SEM-5, SEM-6, SEM-8, NFR-57]
+- [x] 77.4 The **recheck** in `meaningSearch`: the 10 candidates least similar first, best chunk cut to 600 characters, the tested prompt and schema through `ai.route` with the chosen chat model, answer parsing, the floor and margin fallback, the 2 s limit without cancelling, a new search cancelling, *Checking…*; no recheck in Ask; NFR-57 covers `route`. Tests with the fake. [SEM-5, SEM-6, SEM-8, NFR-57]
 
 **✅ Done when:** the made-up journal indexes in the background with progress, and no request or row exists for an entry kept from the companion.
 

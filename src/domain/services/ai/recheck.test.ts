@@ -46,7 +46,7 @@ Which of these entries are really about "stress"? An entry can be about it witho
     expect(text).not.toMatch(/T11|T12|\[11\]/);
   });
 
-  it('cuts long text to 600 characters', () => {
+  it('cuts long text to 200 characters', () => {
     const text = prompt('x', [{ title: 'Long', text: 'word '.repeat(300) }]);
     const body = text.split('\n\n')[3]!;
     expect(body.length).toBeLessThanOrEqual(RECHECK_CHARS);
