@@ -4,6 +4,7 @@ import { journalChanged } from '@/app/journalChanges';
 import { createJournalIndexer, type IndexerTiming, type JournalIndexer } from '@/app/journalIndexer';
 import { createQueryClient } from '@/app/queryClient';
 import type { Settings } from '@/domain/types';
+import { aiKeys } from '@/features/ask/keys';
 import { settingsKeys } from '@/features/settings/hooks';
 import { AiError } from '@/platform/PlatformService';
 
@@ -127,6 +128,28 @@ describe('journal indexer (task 77.2)', () => {
     await tick(60_000);
     expect(missing.indexer.getSnapshot().state).toBe('indexing');
     expect(down.indexer.getSnapshot().state).toBe('indexing');
+  });
+
+  it('looks again at once when Ollama is asked again elsewhere (Check again), if waiting on it', async () => {
+    const w = await world();
+    w.platform.aiStatus = { running: false, models: [] };
+    await started(w);
+    expect(w.indexer.getSnapshot()).toMatchObject({ state: 'paused', reason: 'ollama_not_running' });
+    w.platform.aiStatus = {
+      running: true,
+      models: [{ name: MODEL, sizeBytes: 1, kind: 'embedding', digest: 'd1' }],
+    };
+    // What Settings' Check again does: the status query answers.
+    w.queryClient.setQueryData(aiKeys.status, w.platform.aiStatus);
+    await settle();
+    expect(w.indexer.getSnapshot()).toEqual({ state: 'indexing', ready: 2, total: 3 });
+    await tick(250);
+    expect(w.indexer.getSnapshot()).toEqual({ state: 'ready', ready: 3, total: 3 });
+    // Once ready, another status answer changes nothing and asks nothing.
+    const asked = w.platform.ai.status.mock.calls.length;
+    w.queryClient.setQueryData(aiKeys.status, { ...w.platform.aiStatus });
+    await settle();
+    expect(w.platform.ai.status.mock.calls.length).toBe(asked);
   });
 
   it('never asks Ollama while the companion is off, or with no search model chosen', async () => {
