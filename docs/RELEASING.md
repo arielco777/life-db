@@ -48,13 +48,44 @@ released version do nothing, so merging `dev` without a version bump is safe.
    - once all three built, writes the notes into `latest.json` and publishes. GitHub creates
      the `v1.0.1` tag on the merged commit at that moment.
 
-   If any build fails, nothing is published. Fix the cause on `dev`, merge again, and the
-   run starts over: it deletes the leftover draft first. To retry without a new commit, use
-   *Actions → Release → Run workflow* on `main`.
+   If any build fails, nothing is published. What to do depends on why it failed (see
+   [When a release run fails](#when-a-release-run-fails)).
 3. Installed apps find the update at their next daily check, or straight away with
    *Settings → About → Check now*. Check the release page if you like: the notes from
    `RELEASE_NOTES.md`, then the "Installing" section, the installers, their `.sig` files
    and `latest.json`.
+
+## When a release run fails
+
+First find out why: `gh run view <run-id> --json jobs` shows which job failed, and the
+job's annotations (`gh api repos/<owner>/<repo>/check-runs/<job-id>/annotations`) give
+the reason when it never started.
+
+**GitHub had no machine for it (the default case: rerun only the failed jobs).** The
+annotation says _"The job was not acquired by Runner of type hosted even after multiple
+attempts"_, often with _"Due to capacity constraints, jobs targeting macOS arm64 runners
+may experience longer queue times"_. The job shows as cancelled with no steps run. This
+is a shortage on GitHub's side, not a problem in the code. It happened to the macOS build
+of 1.3.1. Rerun only the failed jobs of that same run:
+
+```bash
+gh run rerun <run-id> --failed
+```
+
+This keeps the run's version check and the platforms that already built (their files stay
+in the draft), builds the missing platform into the same draft, then runs the publish
+job. Check afterwards that the release is published and not a draft:
+`gh release view vX.Y.Z --json isDraft,publishedAt`. If the rerun is starved again, wait
+a while and rerun again, or check [githubstatus.com](https://www.githubstatus.com).
+
+**A real build failure** (a step failed: compile error, test, notes check). Fix the cause
+on `dev` and merge `dev` into `main` again. The new run starts over and deletes the
+leftover draft first.
+
+**Starting over without a new commit**: _Actions → Release → Run workflow_ on `main`
+(`gh workflow run release.yml --ref main`). It deletes the leftover draft and rebuilds
+every platform. Use it only when the draft itself is suspect, since it repeats the
+builds that already passed.
 
 ## Notes
 
