@@ -144,7 +144,7 @@ const ANSWER_RULES = [
   '- Answer only from the numbered sources below, in a few short paragraphs.',
   '- Put [n] after each sentence that uses source n, like this: “The garden had more roses this year [1], and fewer weeds [2].” Write only the number in brackets.',
   '- Never add numbers that aren’t in the sources. Use dates exactly as the sources write them.',
-  '- If the sources don’t answer the question, say so.',
+  '- The sources are what the user recorded. When they only partly answer the question, tell the user what they do show, then say that’s all there is. Only when they show nothing relevant, say so.',
   '- Talk to the user as “you”.',
 ].join('\n');
 
