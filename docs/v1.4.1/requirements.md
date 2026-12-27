@@ -54,7 +54,7 @@ It follows V1.4.0's privacy rules. Journal text goes to the embedding model only
 
 ### 4.1 Embedding model and the index
 
-**SEM-1 Embedding model.** Settings → AI SHALL have **Search model** below *Model*, listing the embedding models Ollama has. The chat model list (AI-3) SHALL list only models that can chat, and the search model list only models that can embed. **Download a search model** offers the recommended embedding model (design §3) with its size, through the same download dialog. The first one downloaded becomes the chosen one. Cloud models are refused as for chat (NFR-51).
+**SEM-1 Embedding model.** Settings → AI SHALL have **Search model** below *Model*, listing the embedding models Ollama has. The chat model list (AI-3) SHALL list only models that can chat, and the search model list only models that can embed. **Download a search model** offers the recommended embedding model (design §3) with its size, through the same download dialog. The first one downloaded becomes the chosen one. **No search model is chosen automatically** otherwise, even when Ollama already has one: choosing it starts reading the journal, so it waits for the user's choice (#208). Cloud models are refused as for chat (NFR-51).
 
 **SEM-2 What's indexed.** The index SHALL hold the chunks of live journal entries (title and body), except entries kept from the companion. Entries are indexed only while **the companion is on, journal access is on, and a search model is chosen and ready**.
 
