@@ -752,13 +752,23 @@ Advanced Analytics: life timeline
 └── Kind and category filters, loading by year (docs/v1.2.6)
         │
         ▼
-Planned (1.3.x)
-Money
+V1.3.0
+Money: accounts and transactions
 │
-├── Accounts
-├── Transactions
-├── Budgets
-├── Income / Expenses
+├── Accounts (cash, checking, savings, credit card) and their balances
+├── Transactions entered by hand: expenses, incomes, transfers; one currency ($)
+└── Income / Expenses: months and spending categories (docs/v1.3.0)
+        │
+        ▼
+Planned (1.3.1)
+Money: budgets
+│
+└── Budgets
+        │
+        ▼
+Planned (1.3.2)
+Money: savings, debt, net worth
+│
 ├── Savings
 ├── Debt
 └── Net Worth
