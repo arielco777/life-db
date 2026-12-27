@@ -29,7 +29,7 @@ Two tracks, as in V1.4.0:
 - [ ] 76.3 `0010_journal_chunks.sql` (chunks and index state), `ai.embed_model`, `JournalChunkRepository`, the privacy sweep deleting chunks and state. Migration and repository tests. [SEM-2, SEM-4]
 
 - [ ] 76.5 **Test copy, first:** `tauri.test.conf.json`, `npm run tauri:test`, the keyring service and updater by identifier, the debug-build guard, `isTestCopy`, the navigation band, the Updates text, *Fill with made-up data*, and the workflow note. Tests. Done first so the rest of V1.4.1 can be tried live. [DIST-7]
-- [ ] 76.4 Perf tests use one shared helper: the median of three timings, and one retry on a miss. Single-shot steps in `screens.perf.test.tsx` (budgets save, many linked goals) move to it. [NFR-58]
+- [x] 76.4 Perf tests use one shared helper: the median of three timings, and one retry on a miss. Single-shot steps in `screens.perf.test.tsx` (budgets save, many linked goals) move to it. [NFR-58]
 
 **✅ Done when:** with Ollama, the app lists chat and search models apart and embeds a batch of text; chunks are deleted when their entry is deleted or kept.
 
