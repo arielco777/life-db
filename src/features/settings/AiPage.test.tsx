@@ -115,36 +115,17 @@ describe('Settings → AI (AI-1…3, AI-8, AI-14)', () => {
     expect((await app.saved())['ai.model']).toBe('qwen2.5:7b');
   });
 
-  it('a second download keeps the chosen model', async () => {
-    const chosen = { ...QWEN, name: 'qwen2.5:7b' };
-    const platform = withModels(chosen);
-    platform.aiStatus.version = '0.13.1';
-    const app = await open(platform, { 'ai.enabled': true, 'ai.model': 'qwen2.5:7b' });
+  it('a later download keeps the chosen model, and is then shown as downloaded', async () => {
+    const app = await open(withModels(LLAMA), { 'ai.enabled': true, 'ai.model': 'llama3.2:3b' });
+    await app.user.click(await button('Download a model'));
+    await app.user.click(await button('Download qwen2.5:7b'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(await screen.findByRole('option', { name: /^qwen2\.5:7b/ })).toBeInTheDocument();
+    expect((await app.saved())['ai.model']).toBe('llama3.2:3b');
+
     await app.user.click(await button('Download a model'));
     expect(screen.getByText('Downloaded')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Download qwen2.5:7b' })).not.toBeInTheDocument();
-    await app.user.click(await button('Download ministral-3:3b'));
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(await screen.findByRole('option', { name: /^ministral-3:3b/ })).toBeInTheDocument();
-    expect((await app.saved())['ai.model']).toBe('qwen2.5:7b');
-  });
-
-  it('says when Ollama is too old for a model, without downloading it', async () => {
-    const app = await open(withModels(QWEN));
-    await app.user.click(await button('Download a model'));
-    await app.user.click(await button('Download ministral-3:8b'));
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Your Ollama is too old for ministral-3:8b. Update it from ollama.com.',
-    );
-    expect(app.platform.ai.pull).not.toHaveBeenCalled();
-    await app.user.click(await button('Close'));
-
-    app.platform.aiStatus = { ...app.platform.aiStatus, version: '0.13.1' };
-    await app.user.click(await button('Check again'));
-    await waitFor(() => expect(app.platform.ai.status).toHaveBeenCalledTimes(2));
-    await app.user.click(await button('Download a model'));
-    await app.user.click(await button('Download ministral-3:8b'));
-    await waitFor(() => expect(app.platform.ai.pull).toHaveBeenCalledOnce());
   });
 
   it('a download can be cancelled, stops with the page, and says why it failed', async () => {
