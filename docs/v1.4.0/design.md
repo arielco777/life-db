@@ -182,7 +182,7 @@ A constant `RECOMMENDED_MODELS` in `src/features/ask/models.ts`. Names and sizes
 | Model | Download | Note |
 | --- | --- | --- |
 | `qwen2.5:7b` | ~4.7 GB | Best answers; needs 16 GB of memory |
-| `qwen2.5:3b` | ~1.9 GB | Lighter and faster, for 8 GB of memory; makes more mistakes |
+| `ministral-3:3b` | ~3.0 GB | Lighter and faster, for 8 GB of memory; makes more mistakes; needs Ollama 0.13.1 or newer |
 | `ministral-3:8b` | ~6.0 GB | Close to the best; needs 16 GB of memory and Ollama 0.13.1 or newer |
 
 The first is listed first and marked *Recommended*. All must support structured outputs. A model with a higher Ollama minimum than the app's (0.5.0) shows it in its note; Life DB compares versions **before** downloading and shows *"Your Ollama is too old for <model>. Update it from ollama.com."* (#195).
@@ -198,9 +198,9 @@ The first is listed first and marked *Recommended*. All must support structured 
 | Typical time to a finished answer | 0.9 s | 0.9 s | 1.6 s | 2.4 s | 2.9 s |
 
 - The 7–8B models made far fewer mistakes, so the larger one is recommended first. The small models make mistakes in about one answer in three, so they're offered as the lighter choice with that said.
-- The small three didn't differ in mistakes. `qwen2.5:3b` has the smallest download and the most citations, so it's the lighter choice. `llama3.2:3b` and `ministral-3:3b` are left out to keep the list short.
+- The small three didn't differ in mistakes. `qwen2.5:3b` was chosen first, but **its licence (Qwen Research License) allows research or evaluation only**, not keeping a personal journal. So the lighter choice is **`ministral-3:3b`** (Apache 2.0): it cited sources in 20 of 24 answers after #196's fact wording (llama3.2:3b: 15 of 24). Against it: a larger download and a newer Ollama. `llama3.2:3b` is left out (Meta's own licence terms, fewer citations).
 - `ministral-3:8b` is kept as a second large option.
-- **Release check (75.x):** confirm each listed model's licence allows personal use as Life DB suggests it. Qwen2.5-3B's licence may differ from the 7B's. If one doesn't fit, use the next model in the comparison. Life DB doesn't ship models; Ollama downloads them for the user.
+- **Licences (checked by Track A from the files Ollama downloads; a reading, not legal advice):** qwen2.5:7b, ministral-3:8b and ministral-3:3b are Apache 2.0. Recheck at each release that changes the list. Life DB doesn't ship models; Ollama downloads them for the user.
 
 ## 4. Answering (domain, `src/domain/services/ai/`)
 
