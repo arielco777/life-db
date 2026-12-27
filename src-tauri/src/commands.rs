@@ -458,11 +458,13 @@ pub async fn ai_pull(
 #[tauri::command]
 pub async fn ai_route(
     ai: State<'_, Ai>,
+    request_id: String,
     model: String,
     messages: Vec<ChatMessage>,
     schema: Json,
 ) -> AiResult<String> {
-    ai.client()?.route(&model, &messages, &schema).await
+    let route = ai.client()?.route(&model, &messages, &schema);
+    ai.requests.run(request_id, route).await
 }
 
 /// Streams an answer (AI-6). Returns how many tokens were sent: a channel keeps their order,
@@ -484,7 +486,7 @@ pub async fn ai_chat(
     Ok(sent)
 }
 
-/// Stops a download or an answer. Does nothing if it has already ended.
+/// Stops a download, a route or an answer. Does nothing if it has already ended.
 #[tauri::command]
 pub fn ai_cancel(ai: State<'_, Ai>, request_id: String) {
     ai.requests.cancel(&request_id);

@@ -25,7 +25,30 @@ describe('tauriPlatform.ai', () => {
     const calls = ipc(() => ' {"type":"none"}');
     const schema = { type: 'object' };
     expect(await ai.route('m', messages, schema)).toBe(' {"type":"none"}');
-    expect(calls).toEqual([{ cmd: 'ai_route', args: { model: 'm', messages, schema } }]);
+    expect(calls).toEqual([
+      { cmd: 'ai_route', args: { model: 'm', messages, schema, requestId: expect.any(String) } },
+    ]);
+  });
+
+  it('aborting a route cancels it in Rust and rejects without waiting for the reply', async () => {
+    const abort = new AbortController();
+    const calls = ipc((cmd) => (cmd === 'ai_route' ? new Promise(() => {}) : null));
+    const reply = ai.route('m', messages, {}, abort.signal);
+    abort.abort();
+    await expect(reply).rejects.toMatchObject({ name: 'AiError', kind: 'cancelled' });
+    expect(calls.map((c) => c.cmd)).toEqual(['ai_route', 'ai_cancel']);
+    expect(calls[1]!.args.requestId).toBe(calls[0]!.args.requestId);
+
+    await expect(ai.route('m', messages, {}, abort.signal)).rejects.toMatchObject({ kind: 'cancelled' });
+    expect(calls).toHaveLength(2);
+  });
+
+  it('a route that is done can no longer be cancelled', async () => {
+    const abort = new AbortController();
+    const calls = ipc(() => '{}');
+    expect(await ai.route('m', messages, {}, abort.signal)).toBe('{}');
+    abort.abort();
+    expect(calls).toHaveLength(1);
   });
 
   it('chat waits for tokens that arrive after the result', async () => {

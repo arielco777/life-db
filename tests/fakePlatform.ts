@@ -71,11 +71,23 @@ export function fakePlatform(info: Partial<DataInfo> = {}) {
       const models = [...state.aiStatus.models, { name: model, sizeBytes: 1_900_000_000 }];
       state.aiStatus = { ...state.aiStatus, models };
     }),
-    route: vi.fn(async (model: string, messages: AiChatMessage[], _schema: object): Promise<string> => {
-      state.aiRequests.push({ op: 'route', model, messages: structuredClone(messages) });
-      failAi();
-      return state.aiRoutes.shift() ?? '{"type":"none"}';
-    }),
+    route: vi.fn(
+      async (
+        model: string,
+        messages: AiChatMessage[],
+        _schema: object,
+        signal?: AbortSignal,
+      ): Promise<string> => {
+        if (signal) stopIfAborted(signal);
+        state.aiRequests.push({ op: 'route', model, messages: structuredClone(messages) });
+        failAi();
+        const reply = state.aiRoutes.shift() ?? '{"type":"none"}';
+        // The model takes a moment, so a test can abort in between.
+        await Promise.resolve();
+        if (signal) stopIfAborted(signal);
+        return reply;
+      },
+    ),
     chat: vi.fn(
       async (
         model: string,
