@@ -4,15 +4,18 @@ import { AccountDialog } from './AccountDialog';
 import { AccountPage } from './AccountPage';
 import { useAccounts } from './hooks';
 import { Overview } from './Overview';
+import { RecurringDialog } from './RecurringDialog';
+import { RecurringTab } from './RecurringTab';
 import { TransactionDialog } from './TransactionDialog';
 import { TRANSACTION_PARAMS, TransactionsTab } from './TransactionsTab';
-import type { Transaction } from '@/domain/types';
+import type { ISODate, RecurringItem, Transaction } from '@/domain/types';
 import { Tabs, type TabDef } from '@/ui/Tabs';
 
-type Tab = 'overview' | 'transactions';
+type Tab = 'overview' | 'transactions' | 'recurring';
 const TABS: TabDef<Tab>[] = [
   { key: 'overview', label: 'Overview' },
   { key: 'transactions', label: 'Transactions' },
+  { key: 'recurring', label: 'Recurring' },
 ];
 
 /** `/money` and `/money/accounts/:id` (MNY-1, MNY-5). */
@@ -25,7 +28,12 @@ export function MoneyRoutes() {
   );
 }
 
-type Dialog = { kind: 'transaction'; transaction?: Transaction } | { kind: 'account' } | null;
+type Dialog =
+  | { kind: 'transaction'; transaction?: Transaction }
+  | { kind: 'record'; item: RecurringItem; due: ISODate }
+  | { kind: 'recurring'; item?: RecurringItem }
+  | { kind: 'account' }
+  | null;
 
 /**
  * The Money page (MNY-1): tabs kept in the URL (`?tab=`), *Add transaction* on every tab,
@@ -68,20 +76,30 @@ export function MoneyPage() {
       )}
       {accounts.data && !empty && (
         <Tabs label="Money" tabs={TABS} selected={tab} onSelect={select}>
-          {tab === 'overview' ? (
+          {tab === 'overview' && (
             <Overview
               onAddAccount={() => setDialog({ kind: 'account' })}
               onOpen={open}
+              onRecord={(item, due) => setDialog({ kind: 'record', item, due })}
               onSeeAll={() => select('transactions')}
             />
-          ) : (
-            <TransactionsTab onOpen={open} />
+          )}
+          {tab === 'transactions' && <TransactionsTab onOpen={open} />}
+          {tab === 'recurring' && (
+            <RecurringTab
+              onAdd={() => setDialog({ kind: 'recurring' })}
+              onOpen={(item) => setDialog({ kind: 'recurring', item })}
+            />
           )}
         </Tabs>
       )}
       {dialog?.kind === 'transaction' && (
         <TransactionDialog transaction={dialog.transaction} onClose={() => setDialog(null)} />
       )}
+      {dialog?.kind === 'record' && (
+        <TransactionDialog record={{ item: dialog.item, due: dialog.due }} onClose={() => setDialog(null)} />
+      )}
+      {dialog?.kind === 'recurring' && <RecurringDialog item={dialog.item} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'account' && <AccountDialog onClose={() => setDialog(null)} />}
     </section>
   );

@@ -1,25 +1,28 @@
 import { Link } from 'react-router-dom';
 import { useAccountActions, useAccounts, useBalances, useMonthTotals, useTransactions } from './hooks';
 import { balanceText, KIND_LABELS, monthLabel, signedNet } from './labels';
+import { DueList } from './DueList';
 import { TransactionRows } from './TransactionRows';
 import { formatAmount, monthExpenses, monthNet } from '@/domain/services/money';
 import { monthOf } from '@/domain/services/dates';
-import type { Account, Transaction } from '@/domain/types';
+import type { Account, ISODate, RecurringItem, Transaction } from '@/domain/types';
 import { useToday } from '@/features/settings/hooks';
 
 const LATEST = 10;
 
 /**
- * The Overview tab (MNY-1, MNY-4, MNY-18, design §4.2): the accounts with their balances and
- * the total, this month's income, expenses (recurring and other) and net, and the latest 10.
+ * The Overview tab (MNY-1, MNY-4, MNY-17, MNY-18, design §4.2): what's due, the accounts with
+ * their balances and the total, this month's income, expenses (recurring and other) and net, and the latest 10.
  */
 export function Overview({
   onAddAccount,
   onOpen,
+  onRecord,
   onSeeAll,
 }: {
   onAddAccount(): void;
   onOpen(t: Transaction): void;
+  onRecord(item: RecurringItem, due: ISODate): void;
   onSeeAll(): void;
 }) {
   const today = useToday();
@@ -27,6 +30,7 @@ export function Overview({
   const latest = useTransactions({}, LATEST).data?.rows ?? [];
   return (
     <>
+      <DueList onRecord={onRecord} />
       <Accounts onAdd={onAddAccount} />
       <MonthSummary month={month} />
       <section className="stack-sm" aria-labelledby="money-latest">

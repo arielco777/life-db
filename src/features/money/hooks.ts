@@ -3,11 +3,16 @@ import { useRepositories } from '@/app/RepositoryProvider';
 import type {
   AccountPatch,
   NewAccount,
+  NewRecurringItem,
   NewTransaction,
+  RecurringItemPatch,
   TransactionFilters,
   TransactionPatch,
 } from '@/domain/repositories';
-import type { ISOMonth, UUID } from '@/domain/types';
+import { StaleOccurrenceError } from '@/domain/errors';
+import { dueList } from '@/domain/services/recurring';
+import type { ISODate, ISOMonth, UUID } from '@/domain/types';
+import { useToday } from '@/features/settings/hooks';
 import { useToast } from '@/ui/Toast';
 
 /**
@@ -92,13 +97,16 @@ export function useMonthTotals(from: ISOMonth, to: ISOMonth) {
  */
 export const MONEY_WRITES = { id: 'money' } as const;
 
-function useMoneyMutation<V, R>(fn: (v: V) => Promise<R>) {
+function useMoneyMutation<V, R>(fn: (v: V) => Promise<R>, quiet?: (e: unknown) => boolean) {
   const qc = useQueryClient();
   const toast = useToast();
   return useMutation({
     scope: MONEY_WRITES,
     mutationFn: fn,
-    onError: (e) => toast.error(e),
+    // `quiet` errors are told by the caller, in its own words.
+    onError: (e) => {
+      if (!quiet?.(e)) toast.error(e);
+    },
     onSettled: () => qc.invalidateQueries({ queryKey: moneyKeys.all }),
   });
 }
@@ -138,4 +146,52 @@ export function useTransactionActions() {
 export function useFirstTransactionDate() {
   const { transactions } = useRepositories();
   return useQuery({ queryKey: ['money', 'firstDate'], queryFn: () => transactions.firstDate() });
+}
+
+const stale = (e: unknown) => e instanceof StaleOccurrenceError;
+
+/**
+ * Recurring item writes (MNY-15..17). `record` and `skip` leave a StaleOccurrenceError to the
+ * caller, which says which occurrence was already handled.
+ */
+export function useRecurringActions() {
+  const { recurringItems } = useRepositories();
+  const today = useToday();
+  return {
+    create: useMoneyMutation((input: NewRecurringItem) => recurringItems.create(input)),
+    update: useMoneyMutation(({ id, patch }: { id: UUID; patch: RecurringItemPatch }) =>
+      recurringItems.update(id, patch),
+    ),
+    reorder: useMoneyMutation((ids: UUID[]) => recurringItems.reorder(ids)),
+    stop: useMoneyMutation((id: UUID) => recurringItems.stop(id)),
+    resume: useMoneyMutation((id: UUID) => recurringItems.resume(id, today)),
+    remove: useMoneyMutation((id: UUID) => recurringItems.remove(id)),
+    record: useMoneyMutation(
+      ({ id, occurrence, input }: { id: UUID; occurrence: ISODate; input: NewTransaction }) =>
+        recurringItems.record(id, occurrence, input),
+      stale,
+    ),
+    skip: useMoneyMutation(
+      ({ id, occurrence }: { id: UUID; occurrence: ISODate }) => recurringItems.skip(id, occurrence),
+      stale,
+    ),
+  };
+}
+
+/** Transactions linked to a recurring item (MNY-16's delete question). */
+export function useRecurringUsage(id: UUID) {
+  const { recurringItems } = useRepositories();
+  return useQuery({ queryKey: ['money', 'recurringUsage', id], queryFn: () => recurringItems.usage(id) });
+}
+
+/** MNY-17: what's due today or earlier, and in the next 7 days. */
+export function useDueList() {
+  const today = useToday();
+  const items = useRecurringItems().data ?? [];
+  return dueList(items, today);
+}
+
+/** MNY-17, NAV-7: how many recurring items are due today or earlier, for the badges. */
+export function useMoneyDue(): number {
+  return useDueList().overdue.length;
 }
