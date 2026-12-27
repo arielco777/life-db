@@ -298,6 +298,9 @@ label:has(:disabled) {
 .search-more {
   color: var(--accent);
 }
+.search-checking {
+  padding: var(--space-1) var(--space-2) var(--space-2);
+}
 
 .page {
   /* The containing block for absolutely positioned content (e.g. .sr-only labels).

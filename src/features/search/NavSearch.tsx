@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FilterPopover } from './FilterPopover';
-import { GROUP_SIZE, useMorePages, useSearch } from './hooks';
+import { GROUP_SIZE, useMeaningSearch, useMorePages, useSearch } from './hooks';
 import { activeFilterCount, useSearchBoxRef, useSearchState } from './SearchProvider';
 import { Snippet, useResultGroups, type ResultGroup, type ResultItem } from './SearchResults';
+import { useFormatDate } from '@/features/settings/hooks';
 import type { SearchType } from '@/domain/repositories';
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
@@ -41,7 +42,33 @@ export function NavSearch({ variant, onNavigate }: { variant: 'sidebar' | 'drawe
   }>({ sig, pages: {}, active: -1 });
   const current = view.sig === sig ? view : { sig, pages: {}, active: -1 };
   const more = useMorePages(browsing, s.filters, current.pages);
-  const groups = useResultGroups(searchable ? data : undefined, more, current.pages, GROUP_SIZE);
+  const wordGroups = useResultGroups(searchable ? data : undefined, more, current.pages, GROUP_SIZE);
+  // SEM-5: entries similar in meaning, after the journal's word matches, none repeated.
+  const listed = new Set(
+    searchable && data && !browsing
+      ? data.hits.filter((h) => h.type === 'journal_entry').map((h) => h.id)
+      : [],
+  );
+  const meaning = useMeaningSearch(browsing || !settled ? '' : q, s.filters, listed);
+  const formatDate = useFormatDate();
+  const meaningGroup: ResultGroup | null =
+    meaning.enabled && (meaning.checking || meaning.items.length)
+      ? {
+          id: 'meaning',
+          type: 'journal_entry',
+          label: `Similar in meaning${meaning.learning !== null ? ` (still learning your journal: ${meaning.learning}%)` : ''}`,
+          noun: 'similar entries',
+          total: meaning.items.length,
+          items: meaning.items.map((m) => ({
+            key: `meaning:${m.id}`,
+            path: `/journal/${m.id}`,
+            title: m.title ?? formatDate(m.date),
+            details: m.title ? formatDate(m.date) : undefined,
+            snippet: m.snippet || undefined,
+          })),
+        }
+      : null;
+  const groups = meaningGroup ? withMeaning(wordGroups, meaningGroup) : wordGroups;
   const options = optionsOf(groups);
   const active = Math.min(current.active, options.length - 1);
   const shown = s.open && s.active;
@@ -202,14 +229,22 @@ export function NavSearch({ variant, onNavigate }: { variant: 'sidebar' | 'drawe
         >
           {shown &&
             groups.map((g) => (
-              <div key={g.type} role="group" aria-labelledby={`${ids}-g-${g.type}`} className="search-group">
-                <div id={`${ids}-g-${g.type}`} className="search-group-title">
-                  {g.label} <span className="muted">· {g.total}</span>
+              <div
+                key={g.id ?? g.type}
+                role="group"
+                aria-labelledby={`${ids}-g-${g.id ?? g.type}`}
+                className="search-group"
+              >
+                <div id={`${ids}-g-${g.id ?? g.type}`} className="search-group-title">
+                  {g.label} {!g.id && <span className="muted">· {g.total}</span>}
                 </div>
+                {g === meaningGroup && !g.items.length && (
+                  <div className="small muted search-checking">Checking…</div>
+                )}
                 {options.map((o, i) =>
                   o.group !== g ? null : (
                     <div
-                      key={o.kind === 'item' ? o.item.key : `more:${g.type}`}
+                      key={o.kind === 'item' ? o.item.key : `more:${g.id ?? g.type}`}
                       id={optionId(i)}
                       role="option"
                       aria-selected={i === active}
@@ -240,4 +275,11 @@ export function NavSearch({ variant, onNavigate }: { variant: 'sidebar' | 'drawe
       </div>
     </div>
   );
+}
+
+/** *Similar in meaning* goes right after Journal, or where Journal would be. */
+function withMeaning(groups: ResultGroup[], meaning: ResultGroup): ResultGroup[] {
+  const journal = groups.findIndex((g) => g.type === 'journal_entry');
+  const at = journal >= 0 ? journal + 1 : 0;
+  return [...groups.slice(0, at), meaning, ...groups.slice(at)];
 }
