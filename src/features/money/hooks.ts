@@ -16,6 +16,7 @@ import { monthOf } from '@/domain/services/dates';
 import { dueList } from '@/domain/services/recurring';
 import type { Repositories } from '@/domain/repositories';
 import type { ISODate, ISOMonth, UUID } from '@/domain/types';
+import { goalKeys } from '@/features/goals/hooks';
 import { useToday } from '@/features/settings/hooks';
 import { useToast } from '@/ui/Toast';
 import { overBudgetText } from './budgetText';
@@ -36,6 +37,7 @@ export const moneyKeys = {
   monthTotals: (from: ISOMonth, to: ISOMonth) => ['money', 'monthTotals', from, to] as const,
   budgets: ['money', 'budgets'] as const,
   spent: (from: ISOMonth, to: ISOMonth) => ['money', 'spent', from, to] as const,
+  monthEnds: (from: ISOMonth, to: ISOMonth) => ['money', 'monthEnds', from, to] as const,
 };
 
 /** Rows per page of a transactions list (MNY-9). */
@@ -89,6 +91,16 @@ export function useAccountTransactions(id: UUID, limit: number) {
   });
 }
 
+/** Each account's balance at the end of each month in the range (NET-3). */
+export function useMonthEnds(from: ISOMonth, to: ISOMonth, enabled = true) {
+  const { accounts } = useRepositories();
+  return useQuery({
+    queryKey: moneyKeys.monthEnds(from, to),
+    queryFn: () => accounts.monthEnds(from, to),
+    enabled,
+  });
+}
+
 export function useMonthTotals(from: ISOMonth, to: ISOMonth) {
   const { transactions } = useRepositories();
   return useQuery({
@@ -114,7 +126,13 @@ function useMoneyMutation<V, R>(fn: (v: V) => Promise<R>, quiet?: (e: unknown) =
     onError: (e) => {
       if (!quiet?.(e)) toast.error(e);
     },
-    onSettled: () => qc.invalidateQueries({ queryKey: moneyKeys.all }),
+    onSettled: () => {
+      // Savings goals count account balances (SAV-1), so they reload too, once Money's own
+      // queries have; the write waits only for those.
+      const money = qc.invalidateQueries({ queryKey: moneyKeys.all });
+      void money.then(() => qc.invalidateQueries({ queryKey: goalKeys.all }));
+      return money;
+    },
   });
 }
 

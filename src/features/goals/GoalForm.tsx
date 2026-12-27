@@ -1,8 +1,17 @@
 import { useId, useState, type FormEvent } from 'react';
 import { MODE_LABELS, STATUS_LABELS, STATUS_ORDER } from './describe';
 import type { NewGoal } from '@/domain/repositories';
-import type { Goal, GoalStatus, Priority, ProgressMode, UUID } from '@/domain/types';
+import {
+  isDebtKind,
+  type Account,
+  type Goal,
+  type GoalStatus,
+  type Priority,
+  type ProgressMode,
+  type UUID,
+} from '@/domain/types';
 import { CategorySelect } from '@/features/categories/CategorySelect';
+import { useAccounts } from '@/features/money/hooks';
 import { parseNumber } from '@/features/habits/inputs/NumberInput';
 import { TagInput } from '@/features/tags/TagInput';
 import { Field } from '@/ui/Field';
@@ -23,7 +32,15 @@ export interface GoalDraft {
   hasTargetDate: boolean;
   targetDate: string;
   tagIds: UUID[];
+  /** Account balance mode (SAV-1): the accounts it counts. */
+  accountIds: UUID[];
 }
+
+/** SAV-1: a savings goal counts live asset accounts (cash, checking, savings). */
+export const savingsAccounts = (accounts: readonly Account[], keep: readonly UUID[] = []) =>
+  accounts.filter((a) => (!a.archivedAt && !isDebtKind(a.kind)) || keep.includes(a.id));
+
+export const NO_ACCOUNTS_HINT = 'Add an account in Money first.';
 
 const num = (n: number | undefined) => (n === undefined ? '' : String(n));
 
@@ -43,10 +60,13 @@ export function draftFrom(g?: Goal): GoalDraft {
     hasTargetDate: !!g?.targetDate,
     targetDate: g?.targetDate ?? '',
     tagIds: g?.tagIds ?? [],
+    accountIds: g?.accountIds ?? [],
   };
 }
 
-type Errors = Partial<Record<'title' | 'manual' | 'current' | 'target' | 'targetDate', string>>;
+type Errors = Partial<
+  Record<'title' | 'manual' | 'current' | 'target' | 'targetDate' | 'amount' | 'accounts', string>
+>;
 
 /**
  * Validates the draft (GOAL-1, GOAL-4) and builds repository input, or returns field errors.
@@ -73,6 +93,10 @@ export function toInput(
     if (badTarget) errors.target = 'Enter a target greater than 0';
     else if (target === undefined) errors.target = 'Enter the target to reach';
   }
+  if (d.progressMode === 'account') {
+    if (badTarget || target === undefined) errors.amount = 'Enter a target amount greater than 0';
+    if (d.accountIds.length === 0) errors.accounts = 'Pick at least one account';
+  }
 
   if (Object.keys(errors).length) return { errors };
   return {
@@ -90,6 +114,7 @@ export function toInput(
       startDate: d.startDate || undefined,
       targetDate: d.hasTargetDate ? d.targetDate : undefined,
       tagIds: d.tagIds,
+      accountIds: d.progressMode === 'account' ? d.accountIds : [],
     },
   };
 }
@@ -108,6 +133,10 @@ export function GoalForm({ initial, submitLabel, busy, onSubmit, onCancel }: Goa
   const [errors, setErrors] = useState<Errors>({});
   const ids = useId();
   const set = <K extends keyof GoalDraft>(k: K, v: GoalDraft[K]) => setD((x) => ({ ...x, [k]: v }));
+  const accounts = useAccounts().data;
+  const choices = savingsAccounts(accounts ?? [], initial.accountIds);
+  const toggleAccount = (id: UUID, on: boolean) =>
+    set('accountIds', on ? [...d.accountIds, id] : d.accountIds.filter((a) => a !== id));
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -139,19 +168,27 @@ export function GoalForm({ initial, submitLabel, busy, onSubmit, onCancel }: Goa
       <fieldset className="field">
         <legend>Measure progress by</legend>
         <div className="type-options">
-          {(Object.keys(MODE_LABELS) as ProgressMode[]).map((m) => (
-            <label key={m} className={`type-option${d.progressMode === m ? ' on' : ''}`}>
-              <input
-                type="radio"
-                name={`${ids}-mode`}
-                value={m}
-                checked={d.progressMode === m}
-                onChange={() => set('progressMode', m)}
-              />
-              <strong>{MODE_LABELS[m].label}</strong>
-              <span className="small muted">{MODE_LABELS[m].hint}</span>
-            </label>
-          ))}
+          {(Object.keys(MODE_LABELS) as ProgressMode[]).map((m) => {
+            // SAV-1: no asset accounts yet, no account balance mode (unless it's already one).
+            const off = m === 'account' && choices.length === 0 && d.progressMode !== 'account';
+            return (
+              <label
+                key={m}
+                className={`type-option${d.progressMode === m ? ' on' : ''}${off ? ' off' : ''}`}
+              >
+                <input
+                  type="radio"
+                  name={`${ids}-mode`}
+                  value={m}
+                  checked={d.progressMode === m}
+                  disabled={off}
+                  onChange={() => set('progressMode', m)}
+                />
+                <strong>{MODE_LABELS[m].label}</strong>
+                <span className="small muted">{off ? NO_ACCOUNTS_HINT : MODE_LABELS[m].hint}</span>
+              </label>
+            );
+          })}
         </div>
         {d.progressMode === 'milestones' && (
           <p className="small muted">Add milestones on the goal's page once it's created.</p>
@@ -200,13 +237,44 @@ export function GoalForm({ initial, submitLabel, busy, onSubmit, onCancel }: Goa
             />
           </div>
         )}
+        {d.progressMode === 'account' && (
+          <div className="stack-sm">
+            <div className="row">
+              <label htmlFor={`${ids}-amount`}>Target amount ($)</label>
+              <input
+                id={`${ids}-amount`}
+                className="short"
+                inputMode="decimal"
+                placeholder="e.g. 10000"
+                value={d.target}
+                aria-invalid={!!errors.amount}
+                onChange={(e) => set('target', e.target.value)}
+              />
+            </div>
+            <fieldset className="plain-fieldset">
+              <legend className="small">Accounts it counts</legend>
+              {choices.map((a) => (
+                <label className="check-row row" key={a.id}>
+                  <input
+                    type="checkbox"
+                    checked={d.accountIds.includes(a.id)}
+                    onChange={(e) => toggleAccount(a.id, e.target.checked)}
+                  />
+                  {a.name}
+                </label>
+              ))}
+            </fieldset>
+          </div>
+        )}
         {(() => {
           const msg =
             d.progressMode === 'manual'
               ? errors.manual
               : d.progressMode === 'numeric'
                 ? (errors.current ?? errors.target)
-                : undefined;
+                : d.progressMode === 'account'
+                  ? (errors.amount ?? errors.accounts)
+                  : undefined;
           return msg && <p className="field-msg error">{msg}</p>;
         })()}
       </fieldset>

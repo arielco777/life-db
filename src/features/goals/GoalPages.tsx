@@ -14,6 +14,7 @@ import { formatNumber } from '@/domain/services/format';
 import type { Goal, GoalStatus } from '@/domain/types';
 import { useCategories } from '@/features/categories/hooks';
 import { parseNumber } from '@/features/habits/inputs/NumberInput';
+import { useAccounts } from '@/features/money/hooks';
 import { useFormatDate } from '@/features/settings/hooks';
 import { useTags } from '@/features/tags/hooks';
 import { ConfirmDialog } from '@/ui/ConfirmDialog';
@@ -65,6 +66,7 @@ const toPatch = (input: NewGoal): GoalPatch => ({
   startDate: input.startDate ?? null,
   targetDate: input.targetDate ?? null,
   tagIds: input.tagIds ?? [],
+  accountIds: input.accountIds ?? [],
 });
 
 function EditGoalPage() {
@@ -216,9 +218,13 @@ function GoalDetail({ goal }: { goal: Goal }) {
   );
 }
 
-/** The progress bar, plus the control that moves it in manual and numeric modes (GOAL-4). */
+/**
+ * The progress bar, plus the control that moves it in manual and numeric modes (GOAL-4), or a
+ * savings goal's accounts, each linking to its page (SAV-2).
+ */
 function ProgressControl({ goal }: { goal: Goal }) {
   const { update } = useGoalActions();
+  const accounts = useAccounts().data ?? [];
   const save = (patch: GoalPatch) => update.mutate({ id: goal.id, patch });
   return (
     <div className="progress-control">
@@ -232,6 +238,19 @@ function ProgressControl({ goal }: { goal: Goal }) {
           max={100}
           onCommit={(v) => save({ progressManual: v })}
         />
+      )}
+      {goal.progressMode === 'account' && (
+        <p className="small">
+          Counts{' '}
+          {goal.accountIds.map((id, i) => (
+            <span key={id}>
+              {i > 0 && ', '}
+              <Link to={`/money/accounts/${id}`}>
+                {accounts.find((a) => a.id === id)?.name ?? 'an account'}
+              </Link>
+            </span>
+          ))}
+        </p>
       )}
       {goal.progressMode === 'numeric' && (
         <>

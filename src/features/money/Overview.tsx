@@ -3,6 +3,7 @@ import { useAccountActions, useAccounts, useBalances, useMonthTotals, useTransac
 import { balanceText, KIND_LABELS, monthLabel, signedNet } from './labels';
 import { BudgetsSummary } from './BudgetsSummary';
 import { DueList } from './DueList';
+import { SavingsGoals } from './SavingsGoals';
 import { TransactionRows } from './TransactionRows';
 import { formatAmount, monthExpenses, monthNet } from '@/domain/services/money';
 import { monthOf } from '@/domain/services/dates';
@@ -13,8 +14,8 @@ const LATEST = 10;
 
 /**
  * The Overview tab (MNY-1, MNY-4, MNY-17, MNY-18, design §4.2): what's due, the accounts with
- * their balances and the total, this month's income, expenses (recurring and other) and net, its
- * budgets (BUD-9), and the latest 10.
+ * their balances and net worth (NET-1), this month's income, expenses (recurring and other) and
+ * net, its budgets (BUD-9), savings goals (SAV-4), and the latest 10.
  */
 export function Overview({
   onAddAccount,
@@ -38,6 +39,7 @@ export function Overview({
       <Accounts onAdd={onAddAccount} />
       <MonthSummary month={month} />
       <BudgetsSummary month={month} onSeeAll={onSeeBudgets} />
+      <SavingsGoals />
       <section className="stack-sm" aria-labelledby="money-latest">
         <div className="section-head">
           <h2 id="money-latest">Latest transactions</h2>
@@ -64,7 +66,8 @@ function Accounts({ onAdd }: { onAdd(): void }) {
   const live = accounts.filter((a) => !a.archivedAt);
   const archived = accounts.filter((a) => a.archivedAt);
   const balanceOf = (a: Account) => balances?.get(a.id) ?? 0;
-  const total = live.reduce((sum, a) => sum + balanceOf(a), 0);
+  /** NET-1: every account counts, archived ones included. */
+  const total = accounts.reduce((sum, a) => sum + balanceOf(a), 0);
   /** Nothing until the balances load, rather than a wrong number. */
   const shown = (a: Account) => (balances ? balanceText(a.kind, balanceOf(a)) : '…');
   const move = (i: number, delta: -1 | 1) => {
@@ -129,7 +132,7 @@ function Accounts({ onAdd }: { onAdd(): void }) {
           <tfoot>
             <tr>
               <th scope="row" colSpan={2}>
-                Total
+                Net worth
               </th>
               <td className="num">{balances ? formatAmount(total) : '…'}</td>
               <td />

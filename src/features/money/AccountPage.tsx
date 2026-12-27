@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { AccountDialog } from './AccountDialog';
 import {
   PAGE,
@@ -16,6 +16,7 @@ import { TransactionDialog } from './TransactionDialog';
 import { TransactionRows } from './TransactionRows';
 import { formatAmount } from '@/domain/services/money';
 import { isDebtKind, type Transaction, type UUID } from '@/domain/types';
+import { useGoals } from '@/features/goals/hooks';
 import { useFormatDate } from '@/features/settings/hooks';
 import { BackLink } from '@/ui/BackLink';
 import { ConfirmDialog } from '@/ui/ConfirmDialog';
@@ -41,6 +42,10 @@ export function AccountPage() {
   const [editing, setEditing] = useState(false);
   const [open, setOpen] = useState<Transaction | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmArchive, setConfirmArchive] = useState(false);
+  /** SAV-4, MNY-5: live savings goals that count this account. */
+  const allGoals = useGoals().data;
+  const goals = (allGoals ?? []).filter((g) => g.progressMode === 'account' && g.accountIds.includes(id));
 
   if (accounts.isPending) return null;
   if (!account)
@@ -106,7 +111,12 @@ export function AccountPage() {
             Restore
           </button>
         ) : (
-          <button type="button" className="secondary" onClick={() => actions.archive.mutate(account.id)}>
+          <button
+            type="button"
+            className="secondary"
+            disabled={!allGoals}
+            onClick={() => (goals.length > 0 ? setConfirmArchive(true) : actions.archive.mutate(account.id))}
+          >
             Archive
           </button>
         )}
@@ -124,6 +134,18 @@ export function AccountPage() {
         <p id="account-in-use" className="small muted">
           {IN_USE}
         </p>
+      )}
+      {goals.length > 0 && (
+        <section className="stack-sm" aria-labelledby="account-goals">
+          <h2 id="account-goals">Goals counting this account</h2>
+          <ul className="plain list">
+            {goals.map((g) => (
+              <li key={g.id} className="list-row">
+                <Link to={`/goals/${g.id}`}>{g.title}</Link>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
       {isDebtKind(account.kind) && balance !== undefined && (
         <PayoffSection account={account} balance={balance} onEdit={() => setEditing(true)} />
@@ -147,6 +169,22 @@ export function AccountPage() {
       </section>
       {editing && <AccountDialog account={account} onClose={() => setEditing(false)} />}
       {open && <TransactionDialog transaction={open} onClose={() => setOpen(null)} />}
+      {confirmArchive && (
+        <ConfirmDialog
+          title={`Archive ${account.name}?`}
+          confirmLabel="Archive"
+          busy={actions.archive.isPending}
+          onCancel={() => setConfirmArchive(false)}
+          onConfirm={() =>
+            void actions.archive.mutateAsync(account.id).then(
+              () => setConfirmArchive(false),
+              () => setConfirmArchive(false),
+            )
+          }
+        >
+          <p>{archiveText(goals.map((g) => g.title))}</p>
+        </ConfirmDialog>
+      )}
       {confirmDelete && (
         <ConfirmDialog
           title="Delete this account?"
@@ -166,4 +204,12 @@ export function AccountPage() {
       )}
     </section>
   );
+}
+
+/** MNY-5: "Emergency fund counts this account. Archive it anyway? The goal keeps counting its balance." */
+export function archiveText(titles: string[]): string {
+  if (titles.length === 1)
+    return `${titles[0]} counts this account. Archive it anyway? The goal keeps counting its balance.`;
+  const list = `${titles.slice(0, -1).join(', ')} and ${titles.at(-1)}`;
+  return `${list} count this account. Archive it anyway? The goals keep counting its balance.`;
 }

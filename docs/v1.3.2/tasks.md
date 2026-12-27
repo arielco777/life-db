@@ -53,10 +53,10 @@ V1.3.2 ships as **app version 1.3.2** through the updater. It has a data migrati
 
 ## Phase 66 — Net worth and savings goals UI
 
-- [ ] 66.1 Net worth tab after Budgets: totals, changes, chart with range and *Show as table*, assets and debts, debts list with *Debt-free by*. Overview total labelled Net worth. [NET-1, NET-2, DEBT-5, MNY-1]
-- [ ] 66.2 Goal form and page: Account balance mode, accounts, target, amount and pace; disabled with no accounts. [SAV-1..3, GOAL-4]
-- [ ] 66.3 Overview Savings goals section; account page *Goals counting this account*; archive warning. [SAV-4, MNY-5]
-- [ ] 66.4 Component tests and axe; perf tests on the dataset (loans, goals and transfers added to `tests/fixtures/seed.ts`). [NFR-45]
+- [x] 66.1 Net worth tab after Budgets: totals, changes, chart with range and *Show as table*, assets and debts, debts list with *Debt-free by*. Overview total labelled Net worth. [NET-1, NET-2, DEBT-5, MNY-1]
+- [x] 66.2 Goal form and page: Account balance mode, accounts, target, amount and pace; disabled with no accounts. [SAV-1..3, GOAL-4]
+- [x] 66.3 Overview Savings goals section; account page *Goals counting this account*; archive warning. [SAV-4, MNY-5]
+- [x] 66.4 Component tests and axe; perf tests on the dataset (loans, goals and transfers added to `tests/fixtures/seed.ts`). [NFR-45]
 
 **✅ Done when:** with the seeded dataset, the Net worth tab shows 8 years of month-end net worth and every debt's payoff, and an emergency fund goal follows its savings account with a pace verdict.
 
