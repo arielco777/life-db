@@ -193,6 +193,7 @@ Similar in meaning
 - **Indexer:** pauses and resumes on each condition, skips unchanged chunks, re-queues after edits (with fake timers), rebuilds on model change, clears on access off, stops on close.
 - **NFR-57** privacy tests (§4.4).
 - **Components:** Settings rows and progress, model pickers filtered by capability, *Clear search index*; the Search section (shown, hidden, deduplicated, filtered, "still learning"); Ask excerpts merged.
+- **Perf retry (NFR-58):** one shared helper in the perf tests' setup, used by every timing assertion: measure, and on a miss measure once more; both times are printed. No change to limits.
 - **Perf:** NFR-55 `topK` over 6,000 × 768 under 50 ms; NFR-56 typing and page opens during indexing.
 - **Manual** (needs Ollama): download `nomic-embed-text`, index the made-up journal, try three meaning searches, and turn journal access off and check the table is empty.
 

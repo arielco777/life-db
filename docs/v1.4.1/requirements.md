@@ -129,4 +129,5 @@ All earlier NFRs still apply. Dataset: the NFR-1 journal (3,000 entries) with ev
 
 - **NFR-55 Meaning search speed.** Comparing a query vector with the whole index SHALL take under **50 ms**. A search with *Similar in meaning*, including embedding the query on a computer with Ollama running, should show within **500 ms**; word matches never wait for it (SEM-6).
 - **NFR-56 Indexing stays out of the way.** Indexing runs in small batches with pauses between them. A perf test SHALL show that typing in the journal editor and opening pages stay within their NFR-1 limits while indexing runs.
+- **NFR-58 Steady timing tests.** A perf test that misses its limit SHALL be run once more, and fails only if the second run misses too. Limits aren't raised. (The Budgets save test takes 57–101 ms against 100 ms and spikes to about 300 ms on some CI runners, so it failed CI on `dev` twice.)
 - **NFR-57 Journal privacy, extended.** NFR-52's tests SHALL also cover embedding: with journal access off, or an entry kept from the companion, no embedding request contains its text, and its vectors are gone.

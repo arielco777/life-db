@@ -18,7 +18,7 @@ V1.4.1 ships as **app version 1.4.1** through the updater. It has a data migrati
 Two tracks, as in V1.4.0:
 - **Track A:** 76.1, 76.2 (Rust, platform, model kinds), then 78.3 (Settings).
 - **Track B:** 76.3 and 77 (data, pure parts, indexer, `companionJournal`), then 78.1, 78.2 and 78.5.
-- **The lead:** 78.4 and 79.
+- **The lead:** 76.4, 78.4 and 79.
 
 ---
 
@@ -27,6 +27,8 @@ Two tracks, as in V1.4.0:
 - [ ] 76.1 Rust `ai_embed` on `/api/embed` with `local_only`, cancel and vector checks; `AiModel.digest` from `/api/tags` (`kind` is already in 1.4.0, #195). Rust tests. [SEM-1, SEM-8, NFR-51]
 - [ ] 76.2 `platform.ai.embed` with groups of 16, and the fake with vectors set by tests; chat and search model lists split by kind (the `aiState` chat-only auto-choice is already in 1.4.0); `RECOMMENDED_EMBED_MODELS` with prefixes and threshold; MB sizes; search status. [SEM-1, AI-3]
 - [ ] 76.3 `0010_journal_chunks.sql` (chunks and index state), `ai.embed_model`, `JournalChunkRepository`, the privacy sweep deleting chunks and state. Migration and repository tests. [SEM-2, SEM-4]
+
+- [ ] 76.4 Perf tests retry a missed limit once, through one shared helper (Budgets save included). [NFR-58]
 
 **✅ Done when:** with Ollama, the app lists chat and search models apart and embeds a batch of text; chunks are deleted when their entry is deleted or kept.
 
@@ -72,4 +74,4 @@ Two tracks, as in V1.4.0:
 | Privacy and export | SEM-8, SEM-9 | 76, 77 |
 | Period summary line | AI-19 | 78 |
 | Changed earlier requirements | AI-1, AI-3, AI-14, AI-16, SRCH-2 | 76, 78 |
-| Non-functional | NFR-55..57 (plus earlier NFRs) | 77, 78 |
+| Non-functional | NFR-55..58 (plus earlier NFRs) | 76, 77, 78 |
