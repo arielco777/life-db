@@ -129,6 +129,14 @@ label:has(:disabled) {
   background: var(--paper-raised);
 }
 
+.nav-test-copy {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2);
+  border: 1px solid var(--warning);
+  border-radius: var(--radius);
+  font: var(--label);
+  color: var(--ink);
+}
 .nav-brand {
   font: var(--title-2);
   padding: 0 var(--space-2) var(--space-4);

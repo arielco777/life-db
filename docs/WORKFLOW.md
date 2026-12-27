@@ -48,6 +48,11 @@ app stays on major version 1. Never call a version V3, V4 and so on.
    `design.md` only, never `tasks.md`, so it can't conflict with the ticks in the phase
    PRs. If a task's wording is wrong, the developer fixes it in its phase PR and says so
    in the same message that reports the other deviations.
+   **Running the app:** always `npm run tauri:test` (or `npm run tauri:test:build` for a build
+   without the dev server). It starts the test copy, with its own data folder and keyring entry
+   (DIST-7), so the user's real data and key are never touched in development. A development
+   build with the real identity refuses to start. *Settings → About → Fill with made-up data*
+   gives an empty test copy a history to work with.
 6. **Release.** The last PR sets the version and `RELEASE_NOTES.md`. Merging `dev` into
    `main` publishes it ([RELEASING.md](RELEASING.md), including what to do when a release
    run fails).

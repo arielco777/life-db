@@ -1,0 +1,19 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Life DB Test",
+  "identifier": "com.lifedb.app.dev",
+  "app": {
+    "windows": [
+      {
+        "title": "Life DB (test copy)",
+        "width": 1100,
+        "height": 800,
+        "minWidth": 360,
+        "minHeight": 500
+      }
+    ]
+  },
+  "bundle": {
+    "createUpdaterArtifacts": false
+  }
+}
