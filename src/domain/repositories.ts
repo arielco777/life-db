@@ -651,6 +651,8 @@ export interface Repositories {
   transactions: TransactionRepository;
   budgets: BudgetRepository;
   aiChats: AiChatRepository;
+  /** Reached only through `companionJournal` (NFR-52, NFR-57). */
+  journalChunks: JournalChunkRepository;
 }
 
 // ───────── AI companion (V1.4.0) ─────────
@@ -694,4 +696,60 @@ export interface AiChatRepository {
   removeAll(): Promise<void>;
   /** Removes chats last used before `before` (AI-8). Returns how many. */
   removeOlderThan(before: Timestamp): Promise<number>;
+}
+
+// ───────── Search by meaning (V1.4.1, design §2.3) ─────────
+
+/** A chunk's vector, as stored. Its text is cut again from the entry when needed. */
+export interface StoredChunk {
+  id: UUID;
+  entryId: UUID;
+  seq: number;
+  /** Character offset and length in "title\n\nbody" (design §4.1). */
+  start: number;
+  length: number;
+  /** Base64 of little-endian float32[dims]. */
+  vector: string;
+  dims: number;
+}
+
+export interface NewChunk {
+  seq: number;
+  contentHash: string;
+  start: number;
+  length: number;
+  vector: string;
+  dims: number;
+}
+
+/**
+ * The search-by-meaning index: a cache of the journal, hard-deleted and never exported
+ * (SEM-2, SEM-3, SEM-4). Only indexable entries count: live, not kept from the companion.
+ */
+export interface JournalChunkRepository {
+  /** Every chunk made by `model`, of indexable entries. */
+  forModel(model: string): Promise<StoredChunk[]>;
+  /** The entry's chunks made by `model`: seq → content hash. */
+  hashes(entryId: UUID, model: string): Promise<Map<number, string>>;
+  /**
+   * One transaction: the entry's chunks for `model` become `chunks` (unchanged ones kept),
+   * and its state row is written, even with no chunks. `entryUpdatedAt` is the entry's
+   * `updatedAt` when its text was read: if it changed since, or the entry isn't indexable any
+   * more, nothing is written, so an edit made while embedding is never marked as indexed.
+   */
+  replace(
+    entryId: UUID,
+    entryUpdatedAt: Timestamp,
+    model: string,
+    digest: string,
+    chunks: NewChunk[],
+  ): Promise<void>;
+  removeEntry(entryId: UUID): Promise<void>;
+  removeAll(): Promise<void>;
+  /** Drops what other models made, and `model`'s rows made by another digest. */
+  removeOtherModels(model: string, digest: string): Promise<void>;
+  /** Indexable entries with no state row for `model`, or changed since; oldest change first. */
+  pending(model: string, limit: number): Promise<UUID[]>;
+  /** Indexable entries, and how many of them are indexed and current. */
+  count(model: string): Promise<{ ready: number; total: number }>;
 }

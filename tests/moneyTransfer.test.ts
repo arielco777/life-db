@@ -77,7 +77,7 @@ describe('Money in export and import (format 4, now 5)', () => {
     const a = await setup();
     const { latte, gym, checking } = await seed(a);
     const file = await exportOf(a);
-    expect(file).toMatchObject({ format: 7, schemaVersion: 9 });
+    expect(file).toMatchObject({ format: 7, schemaVersion: 10 });
     expect(file.accounts).toHaveLength(2);
     expect(file.moneyCategories).toHaveLength(14);
     expect(file.recurringItems).toHaveLength(2);

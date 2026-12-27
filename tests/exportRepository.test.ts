@@ -47,7 +47,8 @@ describe('JSON export (EXP-1, V1.5 design §2.1)', () => {
         .sort();
       expect(exportColumns(table).map(snakeCase).sort(), table).toEqual(cols);
     }
-    // Every data table is exported (schema_migrations, settings and FTS tables aren't data rows).
+    // Every data table is exported (schema_migrations, settings and FTS tables aren't data rows,
+    // and search by meaning's index is a cache rebuilt after an import: SEM-9).
     const tables = (
       db
         .prepare(
@@ -55,16 +56,20 @@ describe('JSON export (EXP-1, V1.5 design §2.1)', () => {
         )
         .all() as { name: string }[]
     ).map((t) => t.name);
-    expect(tables.filter((t) => !['schema_migrations', 'settings'].includes(t)).sort()).toEqual(
-      EXPORT_TABLE_NAMES.map((t) => EXPORT_TABLES[t].sql).sort(),
-    );
+    expect(
+      tables
+        .filter(
+          (t) => !['schema_migrations', 'settings', 'journal_chunks', 'journal_index_state'].includes(t),
+        )
+        .sort(),
+    ).toEqual(EXPORT_TABLE_NAMES.map((t) => EXPORT_TABLES[t].sql).sort());
   });
 
   it('exports every record in a file that parses with the schema', async () => {
     const { repos, run, goal, travel, music } = await seeded();
     const file = await repos.transfer.exportAll({ appVersion: '1.1.5' });
     expect(exportFileSchema.safeParse(file).error).toBeUndefined();
-    expect(file).toMatchObject({ app: 'life-db', format: 7, schemaVersion: 9, appVersion: '1.1.5' });
+    expect(file).toMatchObject({ app: 'life-db', format: 7, schemaVersion: 10, appVersion: '1.1.5' });
     expect(file.exportedAt).toMatch(/^2026-08-1[45]T\d\d:00:01.000Z$/);
 
     expect(file.categories).toHaveLength(9);

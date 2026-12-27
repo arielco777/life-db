@@ -45,7 +45,7 @@ describe('migration 8 → 9 (task 70.1)', () => {
       "INSERT INTO journal_entries (id, entry_date, title, body, created_at, updated_at) VALUES ('j1', '2026-08-01', 'Beach', 'Swam', 'c', 'u')",
     );
     const [before] = await driver.query('SELECT * FROM journal_entries');
-    expect(await migrate(driver)).toEqual({ from: 8, to: 9 });
+    expect(await migrate(driver)).toEqual({ from: 8, to: 10 });
     const [after] = await driver.query('SELECT * FROM journal_entries');
     expect(after).toEqual({ ...before, keep_from_ai: 0 });
     for (const t of ['ai_chats', 'ai_messages', 'ai_message_excerpts'])
@@ -322,7 +322,7 @@ describe('export format 7 (task 70.4, AI-17)', () => {
     await a.repos.aiChats.remove(removed.chat.id);
 
     const file = parseExport(await exportText(a));
-    expect(file).toMatchObject({ format: 7, schemaVersion: 9 });
+    expect(file).toMatchObject({ format: 7, schemaVersion: 10 });
     expect(file.journalEntries.map((j) => 'keepFromAi' in j && j.keepFromAi)).toEqual([false, true]);
     expect(file.aiChats).toHaveLength(2);
     expect(file.aiMessages).toHaveLength(4);

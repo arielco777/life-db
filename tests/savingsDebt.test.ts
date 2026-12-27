@@ -311,7 +311,7 @@ describe('export format 6 (MNY-22)', () => {
     await a.repos.goals.update(goal.id, { accountIds: [savings.id] });
 
     const file = parseExport(await exportText(a));
-    expect(file).toMatchObject({ format: 7, schemaVersion: 9 });
+    expect(file).toMatchObject({ format: 7, schemaVersion: 10 });
     expect(file.accounts.find((x) => x.id === loan.id)).toMatchObject({
       aprBps: 650,
       monthlyPaymentCents: 45000,

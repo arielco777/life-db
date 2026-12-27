@@ -360,6 +360,8 @@ export interface Settings {
   'ai.chats_keep_days': 0 | 30 | 90 | 365;
   /** AI-4: the first-use note was dismissed. */
   'ai.intro_seen': boolean;
+  /** SEM-1 (V1.4.1): the chosen search model, '' if none. None is chosen automatically. */
+  'ai.embed_model': string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -379,6 +381,7 @@ export const DEFAULT_SETTINGS: Settings = {
   'ai.journal_access': false,
   'ai.chats_keep_days': 0,
   'ai.intro_seen': false,
+  'ai.embed_model': '',
 };
 
 // ───────── AI companion (V1.4.0) ─────────
