@@ -190,7 +190,9 @@ export interface PlatformService {
   disableLock(proof: LockProof): Promise<LockCheck>;
   /** Closes the database and forgets the key; reload the app afterwards (LOCK-7). */
   lockNow(): Promise<void>;
-  /** Asks the update server for a newer version (DIST-2). Null when up to date. */
+  /** Whether this is the developers' test copy, with its own data and key (DIST-7). */
+  isTestCopy(): Promise<boolean>;
+  /** Asks the update server for a newer version (DIST-2). Null when up to date, and in the test copy. */
   checkForUpdate(): Promise<AvailableUpdate | null>;
   /** Restarts the app, e.g. into an installed update. */
   restartApp(): Promise<void>;

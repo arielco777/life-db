@@ -4,6 +4,7 @@ import { afterInteractive } from '@/app/startup';
 import { describeError } from '@/app/diagnostics';
 import { useSetSetting, useSettingsState } from '@/features/settings/hooks';
 import { usePlatform } from '@/platform/PlatformProvider';
+import { useIsTestCopy } from '@/platform/useIsTestCopy';
 import type { AvailableUpdate } from '@/platform/PlatformService';
 
 /** At most one automatic check a day (DIST-2). */
@@ -52,9 +53,13 @@ export function useCheckForUpdates() {
 /** The automatic check: once the app is up, if turned on and a day has passed (DIST-2). */
 export function useDailyUpdateCheck() {
   const { settings, loaded } = useSettingsState();
+  const testCopy = useIsTestCopy();
   const check = useCheckForUpdates();
   const due =
-    loaded && settings['updates.enabled'] && isCheckDue(settings['updates.last_checked'], new Date());
+    testCopy === false &&
+    loaded &&
+    settings['updates.enabled'] &&
+    isCheckDue(settings['updates.last_checked'], new Date());
   const { mutate } = check;
   useEffect(() => {
     if (due) afterInteractive(() => mutate());
@@ -67,11 +72,12 @@ export function useDailyUpdateCheck() {
  */
 export function useReconnectUpdateCheck() {
   const { settings, loaded } = useSettingsState();
+  const testCopy = useIsTestCopy();
   const check = useCheckForUpdates();
   // Any check in flight counts: the daily one, Check now, or an earlier reconnect.
   const checking = useIsMutating({ mutationKey: updateKeys.check }) > 0;
   const onOnline = useEffectEvent(() => {
-    if (!loaded || checking || !settings['updates.enabled']) return;
+    if (testCopy !== false || !loaded || checking || !settings['updates.enabled']) return;
     if (!isCheckDue(settings['updates.last_checked'], new Date())) return;
     check.mutate();
   });

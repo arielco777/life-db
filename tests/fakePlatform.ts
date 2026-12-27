@@ -26,6 +26,8 @@ export function fakePlatform(info: Partial<DataInfo> = {}) {
   const state = {
     nextSavePath: null as string | null,
     nextOpenPath: null as string | null,
+    /** Whether the app says it's the test copy (DIST-7). */
+    testCopy: false,
     /** What the next update check finds. */
     nextUpdate: null as AvailableUpdate | null,
     backups: [] as string[],
@@ -191,6 +193,7 @@ export function fakePlatform(info: Partial<DataInfo> = {}) {
       return r;
     }),
     lockNow: vi.fn(async (): Promise<void> => {}),
+    isTestCopy: vi.fn(async (): Promise<boolean> => state.testCopy),
     checkForUpdate: vi.fn(async (): Promise<AvailableUpdate | null> => state.nextUpdate),
     restartApp: vi.fn(async (): Promise<void> => {}),
     ai,

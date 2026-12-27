@@ -118,6 +118,8 @@ const ai: AiService = {
   },
 };
 
+const isTestCopy = () => call(invoke<boolean>('app_is_test_copy'));
+
 /** Desktop PlatformService over Tauri plugins and the Rust `db_*` commands. */
 export const tauriPlatform: PlatformService = {
   pickSavePath: ({ title, defaultName, filters }) => call(save({ title, defaultPath: defaultName, filters })),
@@ -157,7 +159,10 @@ export const tauriPlatform: PlatformService = {
   replaceRecoveryKey: (proof) => call(invoke<LockCheck>('lock_replace_recovery', { proof })),
   disableLock: (proof) => call(invoke<LockCheck>('lock_disable', { proof })),
   lockNow: () => call(invoke<void>('lock_now')),
+  isTestCopy,
   checkForUpdate: async (): Promise<AvailableUpdate | null> => {
+    // The test copy has no updater (DIST-7).
+    if (await isTestCopy().catch(() => false)) return null;
     const update = await call(check());
     if (!update) return null;
     return {

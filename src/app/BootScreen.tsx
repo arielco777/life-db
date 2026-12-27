@@ -62,7 +62,7 @@ export function BootScreen({
         <div className="boot">
           <h1>Life DB</h1>
           <p>
-            This page runs inside the Life DB desktop app. Start it with <code>npm run tauri dev</code>.
+            This page runs inside the Life DB desktop app. Start it with <code>npm run tauri:test</code>.
           </p>
         </div>
       );
