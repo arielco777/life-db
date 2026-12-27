@@ -29,7 +29,7 @@ It follows V1.4.0's privacy rules. Journal text goes to the embedding model only
 | Privacy and export | SEM-8, SEM-9 |
 | Period answers start with Life DB's own summary | AI-19 |
 | A test copy with its own data and key | DIST-7 |
-| Updated earlier requirements | AI-1, AI-3, AI-14, AI-16, SRCH-2 (see §5) |
+| Updated earlier requirements | AI-1, AI-3, AI-9, AI-14, AI-16, SRCH-2 (see §5) |
 
 ### 2.2 Out of scope
 
@@ -97,7 +97,7 @@ They're merged without repeats, word matches first, at most 5 per answer. A mean
 
 ### 4.4 Period summary line
 
-**AI-19 Period answers start with the facts.** For **period** questions ("What did I do last weekend?"), Life DB SHALL write the answer's first line itself, from the facts, before the model's text: the period's dates and its main figures, each cited. For example: *"Aug 8–9: Sleep averaged 6 h [1]. Mood averaged 3 / 10 [2]."* The model's text follows it. With no figures for the period, there's no summary line.
+**AI-19 Period answers start with the facts.** For **period** questions ("What did I do last weekend?"), Life DB SHALL write the answer's first line itself, from the facts, before the model's text: the period's dates and its main figures, each cited. For example: *"Aug 8, 2026 – Aug 9, 2026: Sleep averaged 6 h [1]. Mood averaged 3 / 10 [2]."* (dates in full, in the user's date format, and those the figures cover) The model's text follows it. With no figures for the period, there's no summary line.
 
 Small models (3B) often answered "no activity data" while holding the weekend's averages, and a prompt rule telling them to use the sources made larger models get dates wrong. A line built by Life DB is always right.
 
@@ -123,6 +123,7 @@ The real app is unchanged. Its identifier, data folder and keyring entry stay as
 ## 5. Changes to earlier requirements
 
 - **AI-1 / AI-3:** Settings → AI gains *Search model*, its download, the index progress and *Clear search index*. The chat model list shows only chat models.
+- **AI-9 Routing:** Life DB reads more dates from the question itself: "my / the / this weekend" (the weekend just past, or the current one when asked on a weekend) and single dates ("August 5", "Aug 5", "5th of August", "the 5th"; a date after today means last year, or last month for "the 20th"). Ranges like "since August 5" or "Aug 5–9" and several dates in one question are left to the model, as before (design §4.7).
 - **AI-14 Journal access:** the switch's hint adds "This also lets Life DB search your journal by meaning, with your chat model checking the results." Turning it off deletes the index (SEM-4).
 - **AI-16 Excerpts:** also by meaning (SEM-7).
 - **SRCH-2 Results:** journal results may have a *Similar in meaning* section (SEM-5).
