@@ -6,12 +6,16 @@ export interface RecommendedModel {
   note: string;
 }
 
-/** A search model (SEM-1). It expects texts marked as documents or queries by a prefix. */
+/** A search model (SEM-1). Some expect documents or queries to be marked by a prefix. */
 export interface RecommendedEmbedModel extends RecommendedModel {
   documentPrefix: string;
   queryPrefix: string;
-  /** The least similarity that counts as similar in meaning, with the prefixes on. */
-  threshold: number;
+  /**
+   * Which results count as similar in meaning when the chat model can't recheck them (design
+   * §4.2): at least `floor`, and within `margin` of the search's best. Tuned with the prefixes on.
+   */
+  floor: number;
+  margin: number;
 }
 
 /** A model's size as Ollama shows it, in decimal units: 4.7 GB, 274 MB. */
@@ -34,20 +38,21 @@ export const RECOMMENDED_MODELS: readonly RecommendedModel[] = [
  */
 export const RECOMMENDED_EMBED_MODELS: readonly RecommendedEmbedModel[] = [
   {
-    name: 'nomic-embed-text:latest',
-    downloadBytes: 274e6,
-    note: 'Small and fast',
-    documentPrefix: 'search_document: ',
-    queryPrefix: 'search_query: ',
-    threshold: 0.55,
+    name: 'mxbai-embed-large:latest',
+    downloadBytes: 669e6,
+    note: 'English',
+    documentPrefix: '',
+    queryPrefix: 'Represent this sentence for searching relevant passages: ',
+    floor: 0.47,
+    margin: 0.07,
   },
 ];
 
 /** For a search model Life DB doesn't know: no prefixes. */
-const UNKNOWN_EMBED_MODEL = { documentPrefix: '', queryPrefix: '', threshold: 0.55 };
+const UNKNOWN_EMBED_MODEL = { documentPrefix: '', queryPrefix: '', floor: 0.47, margin: 0.07 };
 
-/** How to use a search model: its prefixes and its threshold. */
+/** How to use a search model: its prefixes and its cutoff. */
 export const embedModelInfo = (
   name: string,
-): Pick<RecommendedEmbedModel, 'documentPrefix' | 'queryPrefix' | 'threshold'> =>
+): Pick<RecommendedEmbedModel, 'documentPrefix' | 'queryPrefix' | 'floor' | 'margin'> =>
   RECOMMENDED_EMBED_MODELS.find((m) => m.name === name) ?? UNKNOWN_EMBED_MODEL;
