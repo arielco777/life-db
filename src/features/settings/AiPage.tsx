@@ -2,13 +2,17 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { useSetSetting, useSettings } from './hooks';
 import { useAskRunner } from '@/app/AskRunnerProvider';
+import { useIndexerSnapshot, useJournalIndexer } from '@/app/JournalIndexerProvider';
+import type { IndexerSnapshot, IndexPause } from '@/app/journalIndexer';
 import { useRepositories } from '@/app/RepositoryProvider';
+import { formatNumber } from '@/domain/services/format';
 import type { Settings } from '@/domain/types';
 import { AiStatusNote } from '@/features/ask/AiStatusNote';
 import { DownloadModelDialog } from '@/features/ask/DownloadModelDialog';
 import { aiKeys } from '@/features/ask/keys';
-import { modelSize } from '@/features/ask/models';
+import { modelSize, RECOMMENDED_EMBED_MODELS, RECOMMENDED_MODELS } from '@/features/ask/models';
 import { useAiStatus } from '@/features/ask/useAiStatus';
+import type { AiModel } from '@/platform/PlatformService';
 import { ConfirmDialog } from '@/ui/ConfirmDialog';
 import { useToast } from '@/ui/Toast';
 
@@ -48,6 +52,7 @@ export function AiPage() {
           <span>Use the AI companion</span>
         </label>
         {enabled && <ModelSettings />}
+        {settings['ai.embed_model'] && <SearchIndexStatus />}
         <p className="small muted">
           Everything runs on this computer. Life DB talks only to Ollama at 127.0.0.1:11434.
         </p>
@@ -58,17 +63,22 @@ export function AiPage() {
   );
 }
 
-/** Ollama's status and the model to use (AI-2, AI-3). */
+/** Ollama's status and the models to use (AI-2, AI-3, SEM-1). */
 function ModelSettings() {
-  const id = useId();
   const set = useSetSetting();
-  const { state, models, checking, checkAgain } = useAiStatus();
-  const [downloading, setDownloading] = useState(false);
+  const { state, models, search, searchModels, checking, checkAgain } = useAiStatus();
+  const [downloading, setDownloading] = useState<'chat' | 'search' | null>(null);
   const usable = state.kind === 'ready' || state.kind === 'model_missing';
 
+  const running = usable || state.kind === 'no_model';
+
+  const close = () => setDownloading(null);
+  // The first model of its kind is chosen; a later download keeps the choice.
   const downloaded = (model: string) => {
-    setDownloading(false);
-    if (state.kind !== 'ready') set.mutate({ key: 'ai.model', value: model });
+    if (downloading === 'chat' && state.kind !== 'ready') set.mutate({ key: 'ai.model', value: model });
+    if (downloading === 'search' && search?.kind !== 'ready')
+      set.mutate({ key: 'ai.embed_model', value: model });
+    close();
     checkAgain();
   };
 
@@ -76,46 +86,125 @@ function ModelSettings() {
     <>
       <AiStatusNote state={state} checking={checking} onCheckAgain={checkAgain} />
       {usable && (
-        <div className="field">
-          <label htmlFor={id}>Model</label>
-          <select
-            id={id}
-            value={state.model}
-            onChange={(e) => set.mutate({ key: 'ai.model', value: e.target.value })}
-          >
-            {state.kind === 'model_missing' && (
-              <option value={state.model} disabled>
-                {state.model} (not in Ollama)
-              </option>
-            )}
-            {models.map((m) => (
-              <option key={m.name} value={m.name}>
-                {m.name} ({modelSize(m.sizeBytes)})
-              </option>
-            ))}
-          </select>
-        </div>
+        <ModelSelect
+          label="Model"
+          value={state.model}
+          missing={state.kind === 'model_missing'}
+          models={models}
+          onChange={(value) => set.mutate({ key: 'ai.model', value })}
+        />
       )}
-      {(usable || state.kind === 'no_model') && (
+      {running && (
         <div className="row">
           <button
             type="button"
             className={state.kind === 'no_model' ? undefined : 'secondary'}
-            onClick={() => setDownloading(true)}
+            onClick={() => setDownloading('chat')}
           >
             Download a model
           </button>
         </div>
       )}
+      {running && search && (
+        <>
+          {(searchModels.length > 0 || search.kind !== 'no_model') && (
+            <ModelSelect
+              label="Search model"
+              value={search.kind === 'no_model' ? '' : search.model}
+              missing={search.kind === 'model_missing'}
+              models={searchModels}
+              onChange={(value) => set.mutate({ key: 'ai.embed_model', value })}
+            />
+          )}
+          <p className="small muted">
+            A search model lets Search also find journal entries that mean the same in other words.
+          </p>
+          <div className="row">
+            <button type="button" className="secondary" onClick={() => setDownloading('search')}>
+              Download a search model
+            </button>
+          </div>
+        </>
+      )}
       {downloading && (
         <DownloadModelDialog
-          installed={models}
+          title={downloading === 'chat' ? 'Download a model' : 'Download a search model'}
+          offered={downloading === 'chat' ? RECOMMENDED_MODELS : RECOMMENDED_EMBED_MODELS}
+          installed={downloading === 'chat' ? models : searchModels}
           onDownloaded={downloaded}
-          onClose={() => setDownloading(false)}
+          onClose={close}
         />
       )}
     </>
   );
+}
+
+/** A choice of models. An empty `value` means none is chosen yet. */
+function ModelSelect({
+  label,
+  value,
+  missing,
+  models,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  /** The chosen model isn't in Ollama any more. */
+  missing: boolean;
+  models: AiModel[];
+  onChange: (model: string) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+        {!value && (
+          <option value="" disabled>
+            None chosen
+          </option>
+        )}
+        {missing && (
+          <option value={value} disabled>
+            {value} (not in Ollama)
+          </option>
+        )}
+        {models.map((m) => (
+          <option key={m.name} value={m.name}>
+            {m.name} ({modelSize(m.sizeBytes)})
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+const PAUSED: Record<IndexPause, string> = {
+  companion_off: 'the AI companion is off',
+  journal_access_off: 'journal access is off',
+  no_search_model: 'no search model is chosen',
+  search_model_missing: "the search model isn't in Ollama any more",
+  ollama_not_running: "Ollama isn't running",
+};
+
+function indexText({ state, reason, error }: IndexerSnapshot): string {
+  if (state === 'ready') return 'Ready';
+  if (state === 'failed') return `Stopped by a problem, and will try again${error ? `: ${error}` : ''}`;
+  return reason ? `Paused: ${PAUSED[reason]}` : 'Paused';
+}
+
+/** How far the journal's index for searching by meaning is (SEM-3). */
+function SearchIndexStatus() {
+  const snapshot = useIndexerSnapshot();
+  // Counting up isn't announced: it changes several times a second.
+  if (snapshot.state === 'indexing')
+    return (
+      <label className="download-progress">
+        Search by meaning: {formatNumber(snapshot.ready)} of {formatNumber(snapshot.total)} entries ready
+        <progress max={snapshot.total || 1} value={snapshot.ready} />
+      </label>
+    );
+  return <p role="status">Search by meaning: {indexText(snapshot)}</p>;
 }
 
 /** Journal access (AI-14): off by default; turning it on asks first. */
@@ -144,8 +233,10 @@ function JournalAccess() {
         <span>Let the companion read my journal</span>
       </label>
       <p id={`${ids}-hint`} className="small muted">
-        Entries marked “Keep from companion” are never read.
+        Entries marked “Keep from companion” are never read. This also lets Life DB search your journal by
+        meaning, with your chat model checking the results.
       </p>
+      {settings['ai.journal_access'] && settings['ai.embed_model'] && <ClearSearchIndex />}
       {confirming && (
         <ConfirmDialog
           title="Let the companion read your journal?"
@@ -163,6 +254,45 @@ function JournalAccess() {
         </ConfirmDialog>
       )}
     </section>
+  );
+}
+
+/** Deletes everything kept for searching by meaning (SEM-4). */
+function ClearSearchIndex() {
+  const indexer = useJournalIndexer();
+  const toast = useToast();
+  const [confirming, setConfirming] = useState(false);
+  const clear = useMutation({
+    mutationFn: () => indexer.clear(),
+    onError: (e) => toast.error(e),
+    onSettled: () => setConfirming(false),
+  });
+
+  return (
+    <>
+      <div className="row">
+        <button type="button" className="secondary" onClick={() => setConfirming(true)}>
+          Clear search index
+        </button>
+        <span className="small muted" role="status">
+          {clear.isSuccess && 'Search index cleared.'}
+        </span>
+      </div>
+      {confirming && (
+        <ConfirmDialog
+          title="Clear the search index?"
+          confirmLabel="Clear search index"
+          busy={clear.isPending}
+          onCancel={() => setConfirming(false)}
+          onConfirm={() => clear.mutate()}
+        >
+          <p>
+            Life DB deletes what it worked out from your journal for searching by meaning, then builds it
+            again if search by meaning is on. Your journal entries stay as they are.
+          </p>
+        </ConfirmDialog>
+      )}
+    </>
   );
 }
 

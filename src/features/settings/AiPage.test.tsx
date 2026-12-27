@@ -1,23 +1,58 @@
 // @vitest-environment jsdom
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import axe from 'axe-core';
 import { Route, Routes } from 'react-router-dom';
 import { SettingsPage } from './SettingsPage';
 import { fakePlatform, type FakePlatform } from '../../../tests/fakePlatform';
 import { renderWithApp } from '../../../tests/render';
+import type { IndexerSnapshot, JournalIndexer } from '@/app/journalIndexer';
 import type { Settings } from '@/domain/types';
-import { AiError } from '@/platform/PlatformService';
+import { AiError, type AiModel } from '@/platform/PlatformService';
 
 const QWEN = { name: 'qwen2.5:3b', sizeBytes: 1_929_912_432, kind: 'chat' as const, digest: 'a' };
 const LLAMA = { name: 'llama3.2:3b', sizeBytes: 2_019_393_189, kind: 'chat' as const, digest: 'b' };
 
-function withModels(...models: (typeof QWEN)[]): FakePlatform {
+const MXBAI: AiModel = {
+  name: 'mxbai-embed-large:latest',
+  sizeBytes: 669_615_493,
+  kind: 'embedding',
+  digest: 'c',
+};
+const NOMIC: AiModel = { ...MXBAI, name: 'nomic-embed-text:latest', sizeBytes: 274_302_450, digest: 'd' };
+
+/** An indexer whose progress the test sets. */
+function fakeIndexer() {
+  let snapshot: IndexerSnapshot = { state: 'ready', ready: 0, total: 0 };
+  const listeners = new Set<() => void>();
+  return {
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    getSnapshot: () => snapshot,
+    clear: vi.fn(async () => {}),
+    start: () => {},
+    close: () => {},
+    whenIdle: async () => {},
+    set: (next: IndexerSnapshot) =>
+      act(() => {
+        snapshot = next;
+        listeners.forEach((l) => l());
+      }),
+  } satisfies JournalIndexer & { set: unknown };
+}
+
+function withModels(...models: AiModel[]): FakePlatform {
   const platform = fakePlatform();
   platform.aiStatus = { running: true, version: '0.6.2', models };
   return platform;
 }
 
-async function open(platform = fakePlatform(), settings: Partial<Settings> = { 'ai.enabled': true }) {
+async function open(
+  platform = fakePlatform(),
+  settings: Partial<Settings> = { 'ai.enabled': true },
+  indexer = fakeIndexer(),
+) {
   const app = await renderWithApp(
     async ({ repos }) => {
       for (const [k, v] of Object.entries(settings))
@@ -30,10 +65,10 @@ async function open(platform = fakePlatform(), settings: Partial<Settings> = { '
         </main>
       );
     },
-    { route: '/settings/ai', platform },
+    { route: '/settings/ai', platform, indexer },
   );
   await screen.findByRole('heading', { name: 'AI companion' });
-  return { ...app, saved: async () => app.repos.settings.getAll() };
+  return { ...app, indexer, saved: async () => app.repos.settings.getAll() };
 }
 
 const button = (name: string | RegExp) => screen.findByRole('button', { name });
@@ -54,19 +89,14 @@ describe('Settings → AI (AI-1…3, AI-8, AI-14)', () => {
   });
 
   it('offers and chooses only models that can chat', async () => {
-    const platform = withModels(QWEN);
-    const embed = {
-      name: 'nomic-embed-text:latest',
-      sizeBytes: 274_302_450,
-      kind: 'embedding' as const,
-      digest: 'c',
-    };
-    platform.aiStatus.models.unshift(embed);
-    const app = await open(platform);
+    const app = await open(withModels(MXBAI, QWEN));
     expect(await screen.findByText('Ollama is running with qwen2.5:3b.')).toBeInTheDocument();
-    expect(screen.getAllByRole('option', { name: /GB/ }).map((o) => o.textContent)).toEqual([
-      'qwen2.5:3b (1.9 GB)',
-    ]);
+    const model = screen.getByRole('combobox', { name: 'Model' });
+    expect(
+      within(model)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['qwen2.5:3b (1.9 GB)']);
     await waitFor(async () => expect(await app.saved()).toMatchObject({ 'ai.model': 'qwen2.5:3b' }));
   });
 
@@ -192,6 +222,181 @@ describe('Settings → AI (AI-1…3, AI-8, AI-14)', () => {
     expect(stop).toHaveBeenCalledOnce();
   });
 
+  it('lists only search models, and uses none until one is chosen (SEM-1)', async () => {
+    const app = await open(withModels(QWEN, NOMIC, MXBAI));
+    const model = await screen.findByRole('combobox', { name: 'Search model' });
+    expect(model).toHaveDisplayValue('None chosen');
+    expect(
+      within(model)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['None chosen', 'nomic-embed-text:latest (274 MB)', 'mxbai-embed-large:latest (670 MB)']);
+    await waitFor(async () => expect((await app.saved())['ai.model']).toBe('qwen2.5:3b'));
+    expect((await app.saved())['ai.embed_model']).toBe('');
+    expect(screen.queryByText(/^Search by meaning:/)).not.toBeInTheDocument();
+
+    await app.user.selectOptions(model, MXBAI.name);
+    await waitFor(async () => expect((await app.saved())['ai.embed_model']).toBe(MXBAI.name));
+    expect(model).toHaveDisplayValue('mxbai-embed-large:latest (670 MB)');
+    expect(within(model).queryByRole('option', { name: 'None chosen' })).not.toBeInTheDocument();
+    expect(await screen.findByText('Search by meaning: Ready')).toBeInTheDocument();
+  });
+
+  it('downloads a search model and chooses it, leaving the chat model alone', async () => {
+    const app = await open(withModels(QWEN));
+    await app.user.click(await button('Download a search model'));
+    const dialog = screen.getByRole('dialog', { name: 'Download a search model' });
+    expect(screen.queryByRole('combobox', { name: 'Search model' })).not.toBeInTheDocument();
+    expect(
+      within(dialog)
+        .getAllByRole('listitem')
+        .map((l) => l.textContent),
+    ).toEqual(['mxbai-embed-large:latestRecommended669 MB · EnglishDownload']);
+    await app.user.click(within(dialog).getByRole('button', { name: 'Download mxbai-embed-large:latest' }));
+    const model = await screen.findByRole('combobox', { name: 'Search model' });
+    await waitFor(() => expect(model).toHaveDisplayValue(/^mxbai-embed-large:latest \(/));
+    expect(await app.saved()).toMatchObject({ 'ai.embed_model': MXBAI.name, 'ai.model': 'qwen2.5:3b' });
+  });
+
+  it('a later search model download keeps the chosen one, and a chat model is chosen on its own', async () => {
+    const app = await open(withModels(NOMIC), { 'ai.enabled': true, 'ai.embed_model': NOMIC.name });
+    await app.user.click(await button('Download a search model'));
+    await app.user.click(await button('Download mxbai-embed-large:latest'));
+    expect(await screen.findByRole('option', { name: /^mxbai-embed-large/ })).toBeInTheDocument();
+    expect(await app.saved()).toMatchObject({ 'ai.embed_model': NOMIC.name, 'ai.model': '' });
+
+    await app.user.click(await button('Download a model'));
+    await app.user.click(await button('Download qwen2.5:7b'));
+    await waitFor(async () =>
+      expect(await app.saved()).toMatchObject({ 'ai.embed_model': NOMIC.name, 'ai.model': 'qwen2.5:7b' }),
+    );
+  });
+
+  it('says when the search model was removed, and a download takes its place', async () => {
+    const app = await open(withModels(QWEN), { 'ai.enabled': true, 'ai.embed_model': 'gone:latest' });
+    expect(await screen.findByRole('combobox', { name: 'Search model' })).toHaveDisplayValue(
+      'gone:latest (not in Ollama)',
+    );
+    await app.user.click(await button('Download a search model'));
+    await app.user.click(await button('Download mxbai-embed-large:latest'));
+    await waitFor(async () => expect((await app.saved())['ai.embed_model']).toBe(MXBAI.name));
+  });
+
+  it('shows how far the index is, and why it is paused (SEM-3)', async () => {
+    const { indexer } = await open(withModels(QWEN, MXBAI), {
+      'ai.enabled': true,
+      'ai.embed_model': MXBAI.name,
+    });
+    indexer.set({ state: 'indexing', ready: 1240, total: 3000 });
+    const progress = await screen.findByLabelText('Search by meaning: 1,240 of 3,000 entries ready');
+    expect(progress).toHaveAttribute('value', '1240');
+    expect(progress).toHaveAttribute('max', '3000');
+
+    for (const [reason, text] of [
+      ['companion_off', 'the AI companion is off'],
+      ['journal_access_off', 'journal access is off'],
+      ['no_search_model', 'no search model is chosen'],
+      ['search_model_missing', "the search model isn't in Ollama any more"],
+      ['ollama_not_running', "Ollama isn't running"],
+    ] as const) {
+      indexer.set({ state: 'paused', reason, ready: 5, total: 9 });
+      expect(screen.getByText(`Search by meaning: Paused: ${text}`)).toBeInTheDocument();
+    }
+    indexer.set({ state: 'failed', ready: 5, total: 9, error: 'out of memory' });
+    expect(
+      screen.getByText('Search by meaning: Stopped by a problem, and will try again: out of memory'),
+    ).toBeInTheDocument();
+    indexer.set({ state: 'ready', ready: 9, total: 9 });
+    expect(screen.getByText('Search by meaning: Ready')).toBeInTheDocument();
+  });
+
+  it('still says why it is paused with the companion off', async () => {
+    const { indexer } = await open(withModels(QWEN), { 'ai.embed_model': MXBAI.name });
+    indexer.set({ state: 'paused', reason: 'companion_off', ready: 5, total: 9 });
+    expect(await screen.findByText('Search by meaning: Paused: the AI companion is off')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Download a search model' })).not.toBeInTheDocument();
+  });
+
+  it('clears the search index after asking (SEM-4)', async () => {
+    const app = await open(withModels(QWEN, MXBAI), {
+      'ai.enabled': true,
+      'ai.journal_access': true,
+      'ai.embed_model': MXBAI.name,
+    });
+    await app.user.click(await button('Clear search index'));
+    const dialog = screen.getByRole('alertdialog', { name: 'Clear the search index?' });
+    await app.user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(app.indexer.clear).not.toHaveBeenCalled();
+
+    await app.user.click(await button('Clear search index'));
+    await app.user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Clear search index' }),
+    );
+    expect(await screen.findByText('Search index cleared.')).toBeInTheDocument();
+    expect(app.indexer.clear).toHaveBeenCalledOnce();
+
+    app.indexer.clear.mockRejectedValueOnce(new Error('disk is full'));
+    await app.user.click(await button('Clear search index'));
+    await app.user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Clear search index' }),
+    );
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(screen.queryByText('Search index cleared.')).not.toBeInTheDocument();
+  });
+
+  it('works with the real indexer: builds, clears and rebuilds, and access off deletes it all', async () => {
+    const platform = withModels(QWEN, MXBAI);
+    const app = await renderWithApp(
+      async ({ repos }) => {
+        await repos.settings.set('ai.enabled', true);
+        await repos.settings.set('ai.journal_access', true);
+        await repos.journal.create({ entryDate: '2026-08-01', title: 'Lake', body: 'We swam all day.' });
+        return (
+          <main>
+            <Routes>
+              <Route path="/settings/*" element={<SettingsPage />} />
+            </Routes>
+          </main>
+        );
+      },
+      { route: '/settings/ai', platform, startIndexer: true },
+    );
+    const count = () => app.repos.journalChunks.count(MXBAI.name);
+    // Nothing is read until a search model is chosen.
+    const model = await screen.findByRole('combobox', { name: 'Search model' });
+    await act(() => app.indexer.whenIdle());
+    expect(platform.aiEmbeds).toEqual([]);
+
+    await app.user.selectOptions(model, MXBAI.name);
+    expect(await screen.findByText('Search by meaning: Ready')).toBeInTheDocument();
+    expect(await count()).toMatchObject({ ready: 1, total: 1 });
+    expect(platform.aiEmbeds).toHaveLength(1);
+
+    await app.user.click(await button('Clear search index'));
+    await app.user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Clear search index' }),
+    );
+    expect(await screen.findByText('Search index cleared.')).toBeInTheDocument();
+    await waitFor(() => expect(platform.aiEmbeds).toHaveLength(2));
+    await act(() => app.indexer.whenIdle());
+
+    await app.user.click(screen.getByRole('checkbox', { name: 'Let the companion read my journal' }));
+    expect(await screen.findByText('Search by meaning: Paused: journal access is off')).toBeInTheDocument();
+    expect(await count()).toMatchObject({ ready: 0 });
+    app.indexer.close();
+  });
+
+  it('has nothing to clear without journal access, which says what it is for (AI-14)', async () => {
+    await open(withModels(QWEN, MXBAI), { 'ai.enabled': true, 'ai.embed_model': MXBAI.name });
+    expect(await screen.findByText('Search by meaning: Ready')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Clear search index' })).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('checkbox', { name: 'Let the companion read my journal' }),
+    ).toHaveAccessibleDescription(
+      'Entries marked “Keep from companion” are never read. This also lets Life DB search your journal by meaning, with your chat model checking the results.',
+    );
+  });
+
   it('cleans up chats, with the companion off too', async () => {
     const app = await open(undefined, {});
     await app.repos.aiChats.create('How did I sleep?');
@@ -209,13 +414,22 @@ describe('Settings → AI (AI-1…3, AI-8, AI-14)', () => {
     expect(await app.repos.aiChats.list()).toEqual([]);
   });
 
-  it('passes axe with everything shown, and in the download dialog (NFR-54)', async () => {
-    const app = await open(withModels(QWEN));
-    await screen.findByRole('combobox', { name: 'Model' });
+  it('passes axe with everything shown, and in the download dialogs (NFR-54)', async () => {
+    const app = await open(withModels(QWEN, MXBAI), {
+      'ai.enabled': true,
+      'ai.journal_access': true,
+      'ai.embed_model': MXBAI.name,
+    });
+    await screen.findByRole('combobox', { name: 'Search model' });
     const check = async () =>
       (await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations;
     expect(await check()).toEqual([]);
-    await app.user.click(await button('Download a model'));
+    app.indexer.set({ state: 'indexing', ready: 1, total: 3 });
     expect(await check()).toEqual([]);
+    for (const name of ['Download a model', 'Download a search model']) {
+      await app.user.click(await button(name));
+      expect(await check()).toEqual([]);
+      await app.user.click(await button('Close'));
+    }
   });
 });
