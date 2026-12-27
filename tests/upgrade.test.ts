@@ -40,6 +40,9 @@ const SHIPPED_IN_1_3_1 = { 7: '837b2d91f92e960b395ae9ac2271c96153fe9541df62b9065
 /** Migration 8 as released in v1.3.2 (`git show v1.3.2:<file> | sha256sum`). */
 const SHIPPED_IN_1_3_2 = { 8: '6143a3b014c2c13c5c55f88bfec74bba07418ef98fecd506ddb6105457852056' } as const;
 
+/** Migration 9 as released in v1.4.0 (`git show v1.4.0:<file> | sha256sum`). */
+const SHIPPED_IN_1_4_0 = { 9: '9da4735c0bb2923480e10ce4ff62d358946bb4e560e8d25c408a96cf170904ac' } as const;
+
 /**
  * Columns later migrations add to old tables, with the value every existing row gets. An
  * upgrade from an older version compares rows without them, after checking that value.
@@ -699,5 +702,68 @@ describe('upgrading a 1.3.3 database to 1.4.0 (V1.4.0, task 75.1, DIST-3)', () =
     expect(file.aiChats).toHaveLength(1);
     expect(file.goals.map((g) => g.id)).toContain(goal.id);
     expect(file.journalEntries).toHaveLength(1);
+  });
+});
+
+describe('upgrading a 1.4.0 database to 1.4.1 (V1.4.1, task 79.1, DIST-3)', () => {
+  it('leaves migration 9 as 1.4.0 shipped it', () => {
+    const m = MIGRATIONS.find((x) => x.version === 9)!;
+    expect(createHash('sha256').update(m.sql, 'utf8').digest('hex')).toBe(SHIPPED_IN_1_4_0[9]);
+  });
+
+  it('adds the empty search index, changes none of the existing rows, and the index stays out of exports', async () => {
+    // A 1.4.0 database (schema 9), with a little of everything, a chat and a kept entry.
+    const { driver, db, repos, clock } = await setup('2026-12-27T12:00:00', {
+      migrations: MIGRATIONS.slice(0, 9),
+    });
+    const sleep = await repos.habits.create({ name: 'Sleep', type: 'duration', startDate: '2026-01-01' });
+    await repos.entries.set(sleep.id, '2026-12-24', 420);
+    await repos.goals.create({ title: 'Learn French' });
+    const open = await repos.journal.create({
+      entryDate: '2026-12-25',
+      title: 'Move',
+      body: 'Boxes everywhere',
+    });
+    const kept = await repos.journal.create({ entryDate: '2026-12-26', body: 'Private' });
+    // Kept as 1.4.0 kept it (today's repository also clears an index 1.4.0 didn't have).
+    db.prepare('UPDATE journal_entries SET keep_from_ai = 1 WHERE id = ?').run(kept.id);
+    const chat = await repos.aiChats.create('How did I sleep?');
+    await repos.aiChats.addMessage(chat.id, { role: 'user', content: 'How did I sleep?' });
+    await repos.settings.set('ai.journal_access', true);
+    const old = (
+      db
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+        .all() as { name: string }[]
+    ).map((t) => t.name);
+    expect(old).not.toContain('journal_chunks');
+    const before = snapshot(db, old);
+
+    // Startup in 1.4.1: back up, then migrate 9 → 10.
+    clock.advance(86_400_000);
+    const beforeMigrate = vi.fn();
+    expect(await migrate(driver, { clock, beforeMigrate, migrations: MIGRATIONS.slice(0, 10) })).toEqual({
+      from: 9,
+      to: 10,
+    });
+    expect(beforeMigrate).toHaveBeenCalledWith(9, 10);
+    expect(snapshot(db, old)).toEqual({ ...before, schema_migrations: expect.any(Array) });
+    // The index starts empty, with no search model chosen: nothing is indexed until one is.
+    expect(db.prepare('SELECT count(*) AS n FROM journal_chunks').get()).toEqual({ n: 0 });
+    expect(db.prepare('SELECT count(*) AS n FROM journal_index_state').get()).toEqual({ n: 0 });
+    expect(await repos.settings.get('ai.embed_model')).toBe('');
+    // Journal access stays as it was.
+    expect(await repos.settings.get('ai.journal_access')).toBe(true);
+
+    // Indexing works on the upgraded database, and leaves out the kept entry.
+    const M = 'mxbai-embed-large:latest';
+    expect(await repos.journalChunks.pending(M, 10)).toEqual([open.id]);
+    expect(await repos.journalChunks.count(M)).toEqual({ ready: 0, total: 1 });
+
+    // An export is the same format as 1.4.0's, with no index in it (SEM-9).
+    const file = parseExport(JSON.stringify(await repos.transfer.exportAll({ appVersion: '1.4.1' })));
+    expect(file).toMatchObject({ format: 7, schemaVersion: 10 });
+    expect(JSON.stringify(file)).not.toMatch(/journal_chunks|journalChunks|journal_index_state/);
+    expect(file.journalEntries).toHaveLength(2);
+    expect(file.aiChats).toHaveLength(1);
   });
 });
