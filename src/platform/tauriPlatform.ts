@@ -75,7 +75,25 @@ const ai: AiService = {
       ({ completed, total }) => onProgress(total ? Math.min(completed / total, 1) : null),
       signal,
     ),
-  route: (model, messages, schema) => callAi(invoke<string>('ai_route', { model, messages, schema })),
+  route: async (model, messages, schema, signal) => {
+    if (signal?.aborted) throw new AiError('cancelled');
+    const requestId = crypto.randomUUID();
+    const reply = callAi(invoke<string>('ai_route', { model, messages, schema, requestId }));
+    if (!signal) return reply;
+    let onAbort = () => {};
+    const aborted = new Promise<never>((_, reject) => {
+      onAbort = () => {
+        void invoke('ai_cancel', { requestId }).catch(() => {});
+        reject(new AiError('cancelled'));
+      };
+      signal.addEventListener('abort', onAbort);
+    });
+    try {
+      return await Promise.race([reply, aborted]);
+    } finally {
+      signal.removeEventListener('abort', onAbort);
+    }
+  },
   chat: async (model, messages, onToken, signal) => {
     let received = 0;
     let onReceived = () => {};

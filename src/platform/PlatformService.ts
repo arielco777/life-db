@@ -99,8 +99,11 @@ export interface AiService {
   status(): Promise<AiStatus>;
   /** Downloads a model. `onProgress` gets 0–1, or null while the size is unknown. */
   pull(model: string, onProgress: (fraction: number | null) => void, signal: AbortSignal): Promise<void>;
-  /** One whole reply in the shape of a JSON schema, as the model wrote it. */
-  route(model: string, messages: AiChatMessage[], schema: object): Promise<string>;
+  /**
+   * One whole reply in the shape of a JSON schema, as the model wrote it. Aborting rejects at
+   * once, without waiting for the model.
+   */
+  route(model: string, messages: AiChatMessage[], schema: object, signal?: AbortSignal): Promise<string>;
   /** Streams an answer; every token has been given to `onToken` when it resolves. */
   chat(
     model: string,
