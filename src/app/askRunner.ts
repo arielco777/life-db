@@ -9,7 +9,8 @@ import {
   routeRetryMessages,
   type RouteNames,
 } from '@/domain/services/ai/prompt';
-import { resolve, type RecordKind, type ResolveRecords } from '@/domain/services/ai/resolve';
+import { periodFromText, periodHints } from '@/domain/services/ai/periodText';
+import { focusRoute, resolve, type RecordKind, type ResolveRecords } from '@/domain/services/ai/resolve';
 import { parseRoute, ROUTE_JSON_SCHEMA, type RouteResult } from '@/domain/services/ai/route';
 import { logicalDateOf } from '@/domain/services/clock';
 import { formatDate } from '@/domain/services/dateFormat';
@@ -197,9 +198,16 @@ export function createAskRunner({
     publish({ chatId, question, step: 'understanding', text: '', sources: [] });
     current = (async () => {
       try {
-        await work(signal);
+        let stopped = false;
+        try {
+          await work(signal);
+        } catch (e) {
+          // A request cancelled by Stop is a stop, not an error (AI-6).
+          stopped = signal.aborted || (e instanceof AiError && e.kind === 'cancelled');
+          if (!stopped) throw e;
+        }
         // Stopped before anything was written: still a reply, so the question gets Try again.
-        if (signal.aborted && !replied)
+        if ((stopped || signal.aborted) && !replied)
           await companion.aiChats.addMessage(chatId, {
             role: 'assistant',
             kind: 'text',
@@ -259,19 +267,24 @@ export function createAskRunner({
         categories: records.categories.map((r) => r.name),
         accounts: records.accounts.map((r) => r.name),
         events: [...new Set(events.map((e) => e.name))],
+        periods: periodHints(today, settings.week_start),
       };
       const messages = routeMessages(today, names, history, question);
-      const first = await ai.route(model, messages, ROUTE_JSON_SCHEMA);
+      const first = await ai.route(model, messages, ROUTE_JSON_SCHEMA, signal);
       let parsed = parseRoute(first);
       if (!parsed.ok) {
         if (signal.aborted) return;
         parsed = parseRoute(
-          await ai.route(model, routeRetryMessages(messages, first, parsed.error), ROUTE_JSON_SCHEMA),
+          await ai.route(model, routeRetryMessages(messages, first, parsed.error), ROUTE_JSON_SCHEMA, signal),
         );
       }
       if (signal.aborted) return;
       if (!parsed.ok) return say(chatId, 'error', ERROR_TEXT.not_understood);
-      route = parsed.route;
+      // Small models list every name they were shown and rarely give a period: keep the names
+      // the question (or the one it follows up) mentions, and read a named period ourselves.
+      route = focusRoute(parsed.route, [question, history.at(-1)?.question ?? '']);
+      const named = periodFromText(question, today, settings.week_start);
+      if (named) route = { ...route, period: { kind: 'range', ...named } };
     }
     const chosen = from?.chosen ?? {};
     const resolved = resolve(route, records, today, chosen);

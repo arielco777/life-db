@@ -295,7 +295,7 @@ describe('facts (task 72.3, AI-10, AI-11)', () => {
     expect(factText(facts[0]!, textCtx)).toMatch(
       /^Goal Read 20 books: 7 of 20 books · .* · (Behind|On track|Ahead|Not enough data)\.$/,
     );
-    expect(factText(facts[1]!, textCtx)).toBe('Goal Learn French: 30%, active, no target date.');
+    expect(factText(facts[1]!, textCtx)).toBe('Goal Learn French: 30%, active, no target date, so no pace.');
   });
 
   it('money: the month, top categories, budgets and net worth, as the Money page computes them', async () => {

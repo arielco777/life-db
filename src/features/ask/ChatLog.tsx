@@ -1,6 +1,13 @@
 import { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
-import { AnswerText, BasedOn, useShownSources, wasStopped } from './Answer';
+import {
+  AnswerText,
+  BasedOn,
+  hasUncheckedNumbers,
+  UNCHECKED_NUMBERS_TEXT,
+  useShownSources,
+  wasStopped,
+} from './Answer';
 import { JOURNAL_OFF_TEXT, STEP_TEXT, type AskRun } from '@/app/askRunner';
 import type { AiMessage, AiOption } from '@/domain/types';
 
@@ -56,6 +63,13 @@ export function ChatLog({
           return (
             <article key={m.id} aria-label="Companion" className="ask-answer stack-sm">
               {m.content && <AnswerText text={m.content} sources={sources} />}
+              {m.kind === 'text' &&
+                m.status === 'done' &&
+                hasUncheckedNumbers(
+                  m.content,
+                  sources,
+                  messages[i - 1]?.role === 'user' ? messages[i - 1]!.content : '',
+                ) && <p className="small muted">{UNCHECKED_NUMBERS_TEXT}</p>}
               {wasStopped(m) && <p className="small muted">Stopped</p>}
               {m.kind === 'clarify' && (
                 <div className="row">

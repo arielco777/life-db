@@ -1,3 +1,4 @@
+import { unsupportedNumbers } from '@/domain/services/ai/numbers';
 import { Fragment } from 'react';
 import { Link } from 'react-router-dom';
 import { parseCitations } from '@/domain/services/ai/citations';
@@ -81,6 +82,18 @@ export function BasedOn({ sources }: { sources: ShownSource[] }) {
       </ul>
     </details>
   );
+}
+
+export const UNCHECKED_NUMBERS_TEXT = 'Some numbers here aren’t in the sources. Check them in Based on.';
+
+/**
+ * Whether a finished answer states numbers that neither its sources nor its question contain
+ * (AI-12). A hint only; the answer isn't changed. Not shown once a cited entry is gone, since
+ * there's nothing left to check against.
+ */
+export function hasUncheckedNumbers(answer: string, sources: ShownSource[], question: string): boolean {
+  if (sources.some((s) => s.text === GONE_EXCERPT)) return false;
+  return unsupportedNumbers(answer, [question, ...sources.map((s) => s.text)]).length > 0;
 }
 
 /** What the answer's end needs besides its text. */

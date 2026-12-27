@@ -52,3 +52,14 @@ describe('citations (task 72.5, AI-12)', () => {
     expect(citedText(parseCitations('You slept less [1', 2))).toBe('You slept less [1');
   });
 });
+
+describe('wordy citations (live test findings)', () => {
+  it.each([
+    ['You slept less (source 1).', 'You slept less [1].'],
+    ['You slept less, in source [1].', 'You slept less, [1].'],
+    ['Mood rose [source 2].', 'Mood rose [2].'],
+    ['See sources 1 and 2.', 'See [1, 2].'],
+    ['Per source 3, you ran.', 'Per [3], you ran.'],
+    ['Open source software is fine.', 'Open source software is fine.'],
+  ])('%s', (text, out) => expect(citedText(parseCitations(text, 3))).toBe(out));
+});
