@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { createNodeDriver } from './nodeDriver';
 import { setup } from './helpers';
 import { backfillGoalProgress, LATEST_SCHEMA_VERSION, migrate, MIGRATIONS } from '@/data/sqlite';
-import { DEFAULT_CATEGORY_IDS, naturalId } from '@/domain/ids';
+import { DEFAULT_CATEGORY_IDS, DEFAULT_MONEY_CATEGORY_IDS, naturalId } from '@/domain/ids';
 import { paceOf } from '@/domain/services/pace';
 import { parseExport } from '@/domain/importFile';
 
@@ -10,7 +10,8 @@ import { parseExport } from '@/domain/importFile';
  * Upgrades, DIST-3. V1.1 and V1.5 were plain app updates: no migration, and reading an older
  * database with the newer screens changed nothing (tasks 15.2, 19.1). V1.6 adds migration 4
  * (duties): two new tables, and every existing row stays as it was (task 20.1, 24.1). V2.2
- * (1.2.3) adds migration 5 (goal_progress) and seeds it once at startup (task 42.1). No
+ * (1.2.3) adds migration 5 (goal_progress) and seeds it once at startup (task 42.1). V1.3.0
+ * adds migration 6 (Money): four new tables and the seeded spending categories (task 59.1). No
  * release ever rewrites a migration an earlier one shipped.
  */
 
@@ -331,5 +332,64 @@ describe('upgrading a 1.2.3 database to 1.2.4, 1.2.5 and 1.2.6 (tasks 45.1, 49.1
     // 1.3.0 adds migration 6 (Money); 5 stays as shipped.
     const m = MIGRATIONS.find((x) => x.version === 5)!;
     expect(createHash('sha256').update(m.sql, 'utf8').digest('hex')).toBe(SHIPPED_IN_1_2_3[5]);
+  });
+});
+
+describe('upgrading a 1.2.6 database to 1.3.0 (V1.3.0, task 59.1, DIST-3)', () => {
+  it('adds the Money tables and spending categories, and changes none of the existing rows', async () => {
+    // A 1.2.6 database (schema 5), with a little of everything written the way 1.2.6 wrote it.
+    const { driver, db, repos, clock } = await setup('2026-12-26T12:00:00', {
+      migrations: MIGRATIONS.slice(0, 5),
+    });
+    const run = await repos.habits.create({
+      name: 'Run',
+      type: 'duration',
+      startDate: '2026-01-01',
+      categoryId: DEFAULT_CATEGORY_IDS.health,
+    });
+    await repos.entries.set(run.id, '2026-12-24', 30, 'easy');
+    await repos.goals.create({ title: 'Read 20 books', startDate: '2026-06-01' });
+    await repos.journal.create({ entryDate: '2026-12-25', title: 'Holiday', body: 'Quiet day' });
+    await repos.events.create({ name: 'Trip', startDate: '2026-11-01', tagIds: [] });
+    await repos.duties.saveDay('sat', [{ title: 'Mop' }], '2026-12-01');
+    const old = (
+      db
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+        .all() as {
+        name: string;
+      }[]
+    ).map((t) => t.name);
+    expect(old).not.toContain('accounts');
+    const before = snapshot(db, old);
+
+    // Startup in 1.3.0: back up, then migrate 5 → 6.
+    clock.advance(86_400_000);
+    const beforeMigrate = vi.fn();
+    expect(await migrate(driver, { clock, beforeMigrate })).toEqual({ from: 5, to: 6 });
+    expect(beforeMigrate).toHaveBeenCalledWith(5, 6);
+    expect(snapshot(db, old)).toEqual({ ...before, schema_migrations: expect.any(Array) });
+    expect((await repos.moneyCategories.list()).map((c) => c.id)).toEqual(
+      Object.values(DEFAULT_MONEY_CATEGORY_IDS),
+    );
+
+    // Money works on the upgraded database, and an export carries it (format 4).
+    const checking = await repos.accounts.create({
+      name: 'Checking',
+      kind: 'checking',
+      openingBalanceCents: 10000,
+    });
+    await repos.transactions.create({
+      type: 'expense',
+      amountCents: 2500,
+      date: '2026-12-27',
+      accountId: checking.id,
+      categoryId: DEFAULT_MONEY_CATEGORY_IDS.groceries,
+    });
+    expect((await repos.accounts.balances()).get(checking.id)).toBe(7500);
+    const file = parseExport(JSON.stringify(await repos.transfer.exportAll({ appVersion: '1.3.0' })));
+    expect(file).toMatchObject({ format: 4, schemaVersion: 6 });
+    expect(file.transactions).toHaveLength(1);
+    expect(file.habitEntries).toHaveLength(1);
+    expect(snapshot(db, old)).toEqual({ ...before, schema_migrations: expect.any(Array) });
   });
 });
