@@ -37,7 +37,7 @@ Two tracks, as in V1.4.0:
 
 ## Phase 77 — Index
 
-- [ ] 77.1 `chunks.ts` and `vectors.ts` (pure). Unit tests and the `topK` perf test. [SEM-2, NFR-55]
+- [x] 77.1 `chunks.ts` and `vectors.ts` (pure). Unit tests and the `topK` perf test. [SEM-2, NFR-55]
 - [ ] 77.2 `journalIndexer` in `main.tsx`: conditions, `setTimeout` pacing, state rows (empty and unchanged entries finish), wake 30 s after edits, model and digest change (on start and model change only), access off, import clears and rebuilds, close. Tests with fake timers. [SEM-3, SEM-4, SEM-9, NFR-56]
 - [ ] 77.3 `companionJournal` owns the in-memory index and grows `indexBatch`, `dropIndex` and `meaningSearch` (kept or deleted entries leave memory at once), still the only journal reader; NFR-57 privacy tests. [SEM-8, NFR-57]
 
