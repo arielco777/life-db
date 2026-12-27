@@ -34,9 +34,9 @@ V1.3.0 ships as **app version 1.3.0** through the updater. It has a data migrati
 
 ## Phase 54 — Money rules
 
-- [ ] 54.1 `money.ts`: `parseAmount`, `formatAmount`, `formatPlainAmount`, `signedCents`, `balanceOf`, `monthNet`, `withShares`. Unit tests, including exact sums and the limits. [MNY-4, MNY-6, MNY-12, NFR-39, NFR-41]
+- [x] 54.1 `money.ts`: `parseAmount`, `formatAmount`, `formatPlainAmount`, `signedCents`, `balanceOf`, `monthNet`, `withShares`. Unit tests, including exact sums and the limits. [MNY-4, MNY-6, MNY-12, NFR-39, NFR-41]
 - [ ] 54.2 `balances()` checked against `balanceOf` on random data (opening dates, transfers, credit cards). [MNY-4, NFR-39]
-- [ ] 54.3 `recurring.ts`: occurrences from the anchor (31st, Feb 29, weekly), `nextOnOrAfter`, `after`, `dueOccurrences` with the 99 cap, `dueList`, `monthlyEquivalent`, `scheduleText`. Unit tests. [MNY-15..17, NFR-41]
+- [x] 54.3 `recurring.ts`: occurrences from the anchor (31st, Feb 29, weekly), `nextOnOrAfter`, `after`, `dueOccurrences` with the 99 cap, `dueList`, `monthlyEquivalent`, `scheduleText`. Unit tests. [MNY-15..17, NFR-41]
 
 **✅ Done when:** every rule in design §3 and §3.1 has a passing unit test, and the SQL balances match the reference rule.
 
