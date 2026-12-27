@@ -643,3 +643,54 @@ describe('1.3.3 (V1.3.3, task 69.1)', () => {
     expect(createHash('sha256').update(m.sql, 'utf8').digest('hex')).toBe(SHIPPED_IN_1_3_2[8]);
   });
 });
+
+describe('upgrading a 1.3.3 database to 1.4.0 (V1.4.0, task 75.1, DIST-3)', () => {
+  it('adds the empty chat tables and Keep from companion (off), and changes none of the existing rows', async () => {
+    // A 1.3.3 database (schema 8), with a little of everything.
+    const { driver, db, repos, clock } = await setup('2026-12-27T12:00:00', {
+      migrations: MIGRATIONS.slice(0, 8),
+    });
+    const sleep = await repos.habits.create({ name: 'Sleep', type: 'duration', startDate: '2026-01-01' });
+    await repos.entries.set(sleep.id, '2026-12-24', 420);
+    const goal = await repos.goals.create({ title: 'Learn French' });
+    await repos.events.create({ name: 'Moved', startDate: '2026-12-01' });
+    // A journal entry as 1.3.3 wrote it (today's repository writes keep_from_ai).
+    db.prepare(
+      `INSERT INTO journal_entries (id, entry_date, title, body, created_at, updated_at)
+       VALUES ('j1', '2026-12-25', 'Move', 'Boxes everywhere', ?, ?)`,
+    ).run('2026-12-27T12:00:00.000Z', '2026-12-27T12:00:00.000Z');
+    const old = (
+      db
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+        .all() as { name: string }[]
+    ).map((t) => t.name);
+    expect(old).not.toContain('ai_chats');
+    const before = snapshot(db, old);
+
+    // Startup in 1.4.0: back up, then migrate 8 → 9.
+    clock.advance(86_400_000);
+    const beforeMigrate = vi.fn();
+    expect(await migrate(driver, { clock, beforeMigrate, migrations: MIGRATIONS.slice(0, 9) })).toEqual({
+      from: 8,
+      to: 9,
+    });
+    expect(beforeMigrate).toHaveBeenCalledWith(8, 9);
+    // Every old row is unchanged; the journal entry gets Keep from companion off.
+    expect(withoutLaterColumns(snapshot(db, old))).toEqual({
+      ...before,
+      schema_migrations: expect.any(Array),
+    });
+    expect(await repos.aiChats.list()).toEqual([]);
+    expect((await repos.journal.get('j1'))?.keepFromAi).toBe(false);
+    expect(await repos.settings.get('ai.journal_access')).toBe(false);
+
+    // Chats work on the upgraded database, and an export carries them with the old data.
+    const chat = await repos.aiChats.create('How did I sleep?');
+    await repos.aiChats.addMessage(chat.id, { role: 'user', content: 'How did I sleep?' });
+    const file = parseExport(JSON.stringify(await repos.transfer.exportAll({ appVersion: '1.4.0' })));
+    expect(file).toMatchObject({ format: 7, schemaVersion: 9 });
+    expect(file.aiChats).toHaveLength(1);
+    expect(file.goals.map((g) => g.id)).toContain(goal.id);
+    expect(file.journalEntries).toHaveLength(1);
+  });
+});
