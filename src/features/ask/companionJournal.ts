@@ -14,9 +14,10 @@ import {
 import { decode, encode, normalize, topK } from '../../domain/services/ai/vectors';
 import { embedModelInfo } from './models';
 import { onJournalChanged } from '@/app/journalChanges';
+import { topicWords } from '../../domain/services/ai/topicWords';
 import { formatDate } from '../../domain/services/dateFormat';
 import { excerptAround, searchTokens } from '../../domain/services/searchQuery';
-import type { ISODate, Settings, UUID } from '../../domain/types';
+import type { ISODate, JournalEntry, Settings, UUID } from '../../domain/types';
 
 /**
  * The only repositories that can read journal text. Everything else in the companion is
@@ -39,6 +40,28 @@ export const MAX_EXCERPTS = 5;
 export const EXCERPT_CHARS = 400;
 /** Matches looked at per word, before picking the newest. */
 const CANDIDATES = 50;
+/** How a word match ranks beside a similarity, by where the word is (SEM-7, design §4.5). */
+const TITLE_MATCH = 1;
+const BODY_MATCH = 0.8;
+
+/** Whether a word of `title` starts with one of `words`, ignoring case and accents, as search does. */
+function inTitle(title: string | undefined, words: readonly string[]): boolean {
+  const fold = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase();
+  const starts = fold(title ?? '').split(/[^\p{L}\p{N}]+/u);
+  return words.some((w) => starts.some((s) => s.startsWith(fold(w))));
+}
+
+/** The part of an entry's body a match covers; its first chunk also holds the title. */
+function chunkInBody(entry: JournalEntry, { start, length }: MeaningMatch): string {
+  const before = entryText(entry.title, '').length;
+  return entry.body.slice(Math.max(0, start - before), Math.max(0, start + length - before));
+}
+
+/** The settings searching by meaning depends on. */
+export type MeaningSettings = Pick<
+  Settings,
+  'ai.enabled' | 'ai.journal_access' | 'ai.embed_model' | 'ai.model' | 'date_format'
+>;
 
 /**
  * The journal excerpts for a question: the only place journal text is read for the companion
@@ -46,14 +69,20 @@ const CANDIDATES = 50;
  * left out by the search itself and checked again here (AI-15). With words, entries in the
  * question's period matching any of them; a journal question without words, the newest
  * entries in the period; other questions without words, none. Newest first, at most 5.
+ *
+ * With `meaning`, a journal question with words also gets entries similar in meaning to those
+ * words (SEM-7), without a recheck. Not to the whole question: "When did I write about…" is
+ * itself similar to entries about writing. When there are any, title matches come first, then
+ * matches in the text, then the similar ones. Failing or late, it's word matches alone.
  */
 export async function companionJournal(
-  repos: Pick<JournalRepositories, 'journal' | 'search'>,
-  settings: Pick<Settings, 'ai.journal_access'>,
+  repos: JournalRepositories,
+  settings: MeaningSettings,
   q: Pick<ResolvedQuestion, 'type' | 'period' | 'words'>,
+  meaning?: { ai: Pick<AiService, 'embed' | 'route'>; signal: AbortSignal },
 ): Promise<CompanionExcerpt[]> {
   if (!settings['ai.journal_access']) return [];
-  const words = q.words.flatMap((w) => searchTokens(w));
+  const words = topicWords(q.words.flatMap((w) => searchTokens(w)));
   if (!words.length && q.type !== 'journal') return [];
 
   const filters = {
@@ -62,25 +91,51 @@ export async function companionJournal(
     to: q.period.to,
     excludeKeptFromAi: true,
   };
+  // Started first: it runs while the words are searched.
+  const similar =
+    meaning && words.length && q.type === 'journal'
+      ? meaningSearch(repos, meaning.ai, settings, q.words.join(' '), filters, meaning.signal).catch(() => [])
+      : [];
   // One search per word, so an entry matching any of them counts (search needs all words).
   const queries = words.length ? [...new Set(words.map((w) => w.toLocaleLowerCase()))] : [''];
-  const found = new Map<UUID, ISODate>();
+  const found = new Map<UUID, { date: ISODate; rank: number }>();
   for (const query of queries) {
     const { hits } = await repos.search.search(query, filters, CANDIDATES);
-    for (const h of hits) if (h.type === 'journal_entry' && h.date) found.set(h.id, h.date);
+    for (const h of hits)
+      if (h.type === 'journal_entry' && h.date)
+        found.set(h.id, { date: h.date, rank: inTitle(h.title, words) ? TITLE_MATCH : BODY_MATCH });
   }
-  const newest = [...found].sort(([a, da], [b, db]) => (da === db ? (a < b ? 1 : -1) : da < db ? 1 : -1));
+  const byWord = new Set(found.keys());
+  const matches = new Map((await similar).map((m) => [m.entryId, m]));
+
+  // Similar entries' dates come from the entries themselves: at most 5 more to read.
+  const entries = new Map<UUID, JournalEntry | null>();
+  for (const m of matches.values()) {
+    const entry = await repos.journal.get(m.entryId);
+    entries.set(m.entryId, entry);
+    if (!entry) continue;
+    const rank = Math.max(found.get(m.entryId)?.rank ?? 0, m.similarity);
+    found.set(m.entryId, { date: entry.entryDate, rank });
+  }
+  const ranked = [...found].sort(
+    ([a, x], [b, y]) =>
+      // Without similar entries, newest first, as before search by meaning.
+      (matches.size ? y.rank - x.rank : 0) ||
+      (x.date === y.date ? (a < b ? 1 : -1) : x.date < y.date ? 1 : -1),
+  );
 
   const excerpts: CompanionExcerpt[] = [];
-  for (const [id] of newest) {
+  for (const [id] of ranked) {
     if (excerpts.length === MAX_EXCERPTS) break;
-    const entry = await repos.journal.get(id);
+    const entry = entries.has(id) ? entries.get(id) : await repos.journal.get(id);
     if (!entry || entry.keepFromAi) continue;
     excerpts.push({
       entryId: entry.id,
       entryDate: entry.entryDate,
       ...(entry.title ? { title: entry.title } : {}),
-      text: excerptAround(entry.body, words, EXCERPT_CHARS),
+      text: byWord.has(id)
+        ? excerptAround(entry.body, words, EXCERPT_CHARS)
+        : excerptAround(chunkInBody(entry, matches.get(id)!), [], EXCERPT_CHARS),
     });
   }
   return excerpts;
@@ -355,10 +410,7 @@ interface Candidate {
 export async function meaningSearch(
   repos: Pick<JournalRepositories, 'journal' | 'journalChunks'>,
   ai: Pick<AiService, 'embed' | 'route'>,
-  settings: Pick<
-    Settings,
-    'ai.enabled' | 'ai.journal_access' | 'ai.embed_model' | 'ai.model' | 'date_format'
-  >,
+  settings: MeaningSettings,
   query: string,
   filters: SearchFilters,
   signal: AbortSignal,
@@ -378,7 +430,7 @@ export async function meaningSearch(
 async function findSimilar(
   repos: Pick<JournalRepositories, 'journal' | 'journalChunks'>,
   ai: Pick<AiService, 'embed' | 'route'>,
-  settings: Parameters<typeof meaningSearch>[2],
+  settings: MeaningSettings,
   query: string,
   filters: SearchFilters,
   signal: AbortSignal,

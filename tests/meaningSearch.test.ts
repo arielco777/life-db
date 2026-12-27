@@ -412,7 +412,9 @@ describe('privacy through indexing, search and ask (NFR-57, SEM-8)', () => {
       queryClient: new QueryClient(),
       now: () => new Date('2026-08-14T12:00:00'),
     });
-    w.platform.aiRoutes.push(JSON.stringify({ type: 'journal', words: ['Larkspur', 'moved'] }));
+    // Words that match the entry, but aren't the ones looked for in the requests: the search's own
+    // words are sent to the search model.
+    w.platform.aiRoutes.push(JSON.stringify({ type: 'journal', words: ['flat', 'moved'] }));
     w.platform.aiAnswers.push('Fine.');
     await runner.ask(null, 'When did I write about the move?');
     await vi.waitFor(() => expect(runner.getSnapshot().run).toBeFalsy());
@@ -449,4 +451,45 @@ describe('privacy through indexing, search and ask (NFR-57, SEM-8)', () => {
     expect(leaked(r.rechecks[0]!)).toEqual(WORDS);
     expect(r.rows).toEqual({ n: 1 });
   });
+
+  it.each([false, true])(
+    'Ask finds an entry by meaning, unless it is kept: kept %s (SEM-7)',
+    async (keep) => {
+      const w = await world();
+      for (const [key, value] of [
+        ['ai.enabled', true],
+        ['ai.model', 'qwen2.5:7b'],
+        ['ai.journal_access', true],
+        ['ai.embed_model', MODEL],
+      ] as const)
+        await w.repos.settings.set(key, value);
+      w.platform.aiVectors.set('overwhelmed', [1, 0]);
+      w.platform.aiVectors.set('Larkspur', at(0.95));
+      const move = await w.add('Boxes everywhere', 'We moved into the flat on Larkspur Street today.');
+      await w.add('Garden', 'I was overwhelmed by tomatoes.');
+      await w.indexAll();
+      expect(await w.ids('overwhelmed')).toContain(move.id); // its vector is in memory
+      // Kept only now, after it was indexed.
+      if (keep) await w.repos.journal.setKeepFromAi(move.id, true);
+      w.platform.aiEmbeds.length = 0;
+
+      const runner = createAskRunner({
+        repos: w.repos,
+        ai: w.platform.ai,
+        queryClient: new QueryClient(),
+        now: () => new Date('2026-08-14T12:00:00'),
+      });
+      w.platform.aiRoutes.push(JSON.stringify({ type: 'journal', words: ['overwhelmed'] }));
+      w.platform.aiAnswers.push('Fine.');
+      await runner.ask(null, 'When did I write about feeling overwhelmed?');
+      await vi.waitFor(() => expect(runner.getSnapshot().run).toBeFalsy());
+      runner.dispose();
+
+      // The meaning path ran, and the answer was written from the other entry too.
+      expect(w.platform.aiEmbeds).toHaveLength(1);
+      const sent = JSON.stringify([w.platform.aiEmbeds, w.platform.aiRequests]);
+      expect(sent).toContain('tomatoes');
+      expect(leaked(sent)).toEqual(keep ? [] : WORDS);
+    },
+  );
 });

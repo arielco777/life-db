@@ -156,7 +156,11 @@ export function createAskRunner({
 } {
   // The journal and search repositories go only to companionJournal and companionTagDays.
   const companion = companionRepositories(repos);
-  const journalRepos = { journal: repos.journal, search: repos.search };
+  const journalRepos = {
+    journal: repos.journal,
+    search: repos.search,
+    journalChunks: repos.journalChunks,
+  };
 
   let snapshot: AskSnapshot = { run: null };
   const listeners = new Set<() => void>();
@@ -329,7 +333,7 @@ export function createAskRunner({
     };
     const [facts, excerpts] = await Promise.all([
       buildFacts(companion, q, ctx),
-      companionJournal(journalRepos, settings, q),
+      companionJournal(journalRepos, settings, q, { ai, signal }),
     ]);
     if (signal.aborted) return;
     const factTexts = factSources(facts, { today, formatDate: fmt });
