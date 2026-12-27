@@ -198,7 +198,10 @@ export interface JournalRepository {
    * the tags of all that day's entries merged. A day whose entries have no tags still has a
    * row, with an empty list: it is a "without" day for every tag.
    */
-  tagDays(range: DateRange): Promise<{ date: ISODate; tagIds: UUID[] }[]>;
+  tagDays(
+    range: DateRange,
+    opts?: { /** AI-15: leave out entries kept from the companion. */ excludeKeptFromAi?: boolean },
+  ): Promise<{ date: ISODate; tagIds: UUID[] }[]>;
   get(id: UUID): Promise<JournalEntry | null>;
   create(input: NewJournalEntry): Promise<JournalEntry>;
   update(id: UUID, patch: JournalPatch): Promise<JournalEntry>;

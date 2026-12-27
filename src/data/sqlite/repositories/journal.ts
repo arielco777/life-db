@@ -116,7 +116,7 @@ export function createJournalRepository(ctx: RepoContext): JournalRepository {
       ]);
       return { categoryIds: cats.map((r) => r.category_id), tagIds: tags.map((r) => r.tag_id) };
     },
-    async tagDays({ from, to }) {
+    async tagDays({ from, to }, { excludeKeptFromAi = false } = {}) {
       // Left join: untagged entry days keep a row. Deleted tags or links are left out.
       const rows = await db.query<{ entry_date: string; tag_id: string | null }>(
         `SELECT DISTINCT j.entry_date, t.id AS tag_id
@@ -124,7 +124,7 @@ export function createJournalRepository(ctx: RepoContext): JournalRepository {
          LEFT JOIN entity_tags et ON et.entity_type = 'journal_entry' AND et.entity_id = j.id
            AND et.deleted_at IS NULL
          LEFT JOIN tags t ON t.id = et.tag_id AND t.deleted_at IS NULL
-         WHERE j.deleted_at IS NULL AND j.entry_date BETWEEN ? AND ?
+         WHERE j.deleted_at IS NULL AND j.entry_date BETWEEN ? AND ?${excludeKeptFromAi ? ' AND j.keep_from_ai = 0' : ''}
          ORDER BY j.entry_date`,
         [from, to],
       );
