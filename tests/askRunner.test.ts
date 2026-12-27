@@ -106,7 +106,7 @@ describe('ask runner (task 74.2, AI-6..13)', () => {
     });
     expect(a!.sources[0]).toEqual({
       n: 1,
-      text: 'Sleep: averaged 6 h from Jul 16, 2026 to Aug 14, 2026 (30 logged days); 7 h in the 30 days before.',
+      text: 'Sleep: averaged 6 h from Jul 16, 2026 to Aug 14, 2026 (30 logged days). Before that, from Jun 16, 2026 to Jul 15, 2026: 7 h.',
       link: `/habits/${w.sleep.id}#history`,
     });
     expect((await w.repos.aiChats.list())[0]!.title).toBe('How has my sleep been?');
