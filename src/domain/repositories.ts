@@ -519,6 +519,9 @@ export type TransactionPatch = Patch<NewTransaction>;
 /** MNY-9's filters. `categoryId: 'none'` is Uncategorized. */
 export interface TransactionFilters {
   month?: ISOMonth;
+  /** Inclusive date limits, for the CSV export (MNY-14). */
+  from?: ISODate;
+  to?: ISODate;
   accountId?: UUID;
   type?: TransactionType;
   categoryId?: UUID | 'none';

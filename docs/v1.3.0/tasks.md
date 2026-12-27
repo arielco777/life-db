@@ -45,7 +45,7 @@ V1.3.0 ships as **app version 1.3.0** through the updater. It has a data migrati
 ## Phase 55 — Export and import
 
 - [x] 55.1 Export format 4: `accounts`, `moneyCategories`, `recurringItems`, `transactions` in `EXPORT_TABLES`; tombstones keep refs only; `upgradeFormat3To4`; import preview counts. Round-trip, upgrade and merge tests. [MNY-13, EXP-1, IMP-2]
-- [ ] 55.2 `transactionsCsv` (with the `recurring` column) and the *Transactions (CSV)* export option with a date range and the unencrypted warning. Unit and component tests. [MNY-14]
+- [x] 55.2 `transactionsCsv` (with the `recurring` column) and the *Transactions (CSV)* export option with a date range and the unencrypted warning. Unit and component tests. [MNY-14]
 
 **✅ Done when:** exporting and importing into an empty app brings Money back unchanged, a format 3 file still imports, and the CSV opens in a spreadsheet with the right signs.
 

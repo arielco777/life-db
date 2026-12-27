@@ -1,5 +1,5 @@
-import { habitCsv, textCell, uniqueHeaders } from './csvExport';
-import type { Habit, HabitEntry } from '../types';
+import { habitCsv, textCell, transactionsCsv, uniqueHeaders } from './csvExport';
+import type { Account, Habit, HabitEntry, MoneyCategory, RecurringItem, Transaction } from '../types';
 
 const habit = (id: string, name: string, type: Habit['type'], unit?: string): Habit => ({
   id,
@@ -70,5 +70,59 @@ describe('CSV habit export (EXP-2)', () => {
 
   it('gives repeated habit names distinct headers', () => {
     expect(uniqueHeaders(['Read', 'read', 'Run', 'Read'])).toEqual(['Read', 'read (2)', 'Run', 'Read (3)']);
+  });
+});
+
+describe('CSV transactions export (MNY-14)', () => {
+  const meta = { createdAt: '2026-08-01T10:00:00.000Z', updatedAt: '2026-08-01T10:00:00.000Z' };
+  const accounts = [
+    { id: 'a1', name: 'Checking', ...meta },
+    { id: 'a2', name: 'Visa, gold', ...meta },
+  ] as Account[];
+  const categories = [{ id: 'c1', name: 'Groceries', kind: 'expense', ...meta }] as MoneyCategory[];
+  const items = [
+    { id: 'r1', name: 'Rent', deletedAt: '2026-08-02T00:00:00.000Z', ...meta },
+  ] as RecurringItem[];
+  const tx = (t: Partial<Transaction>): Transaction => ({
+    id: Math.random().toString(),
+    type: 'expense',
+    amountCents: 100,
+    date: '2026-08-01',
+    accountId: 'a1',
+    ...meta,
+    ...t,
+  });
+
+  it('writes one row per transaction, oldest first, with signed plain amounts and names', () => {
+    const csv = transactionsCsv(
+      [
+        tx({ type: 'transfer', amountCents: 30000, date: '2026-08-12', toAccountId: 'a2' }),
+        tx({ amountCents: 8000, categoryId: 'c1', description: 'Market', note: 'line 1\nline 2' }),
+        tx({ amountCents: 165000, date: '2026-07-01', recurringId: 'r1', description: 'Rent' }),
+        tx({ type: 'income', amountCents: 240005, date: '2026-08-05', accountId: 'a2' }),
+      ],
+      accounts,
+      categories,
+      items,
+    );
+    expect(csv.startsWith('\uFEFF')).toBe(true);
+    expect(csv.slice(1).split('\r\n')).toEqual([
+      'date,type,amount,account,to_account,category,recurring,description,note',
+      '2026-07-01,expense,-1650.00,Checking,,,Rent,Rent,',
+      '2026-08-01,expense,-80.00,Checking,,Groceries,,Market,"line 1\nline 2"',
+      '2026-08-05,income,2400.05,"Visa, gold",,,,,',
+      '2026-08-12,transfer,300.00,Checking,"Visa, gold",,,,',
+      '',
+    ]);
+  });
+
+  it('guards text that a spreadsheet would run as a formula', () => {
+    const csv = transactionsCsv(
+      [tx({ description: '=HYPERLINK("x")', note: '+1 more' })],
+      accounts,
+      categories,
+      items,
+    );
+    expect(csv.split('\r\n')[1]).toBe('2026-08-01,expense,-1.00,Checking,,,,"\'=HYPERLINK(""x"")",\'+1 more');
   });
 });

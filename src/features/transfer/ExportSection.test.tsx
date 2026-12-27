@@ -5,6 +5,7 @@ import { ExportSection } from './ExportSection';
 import { fakePlatform } from '../../../tests/fakePlatform';
 import { renderWithApp } from '../../../tests/render';
 import type { setup } from '../../../tests/helpers';
+import { DEFAULT_MONEY_CATEGORY_IDS } from '@/domain/ids';
 import { exportFileSchema } from '@/domain/transfer';
 
 type Repos = Awaited<ReturnType<typeof setup>>['repos'];
@@ -19,6 +20,27 @@ async function seed(repos: Repos) {
   await repos.habits.archive(old.id, true);
   await repos.journal.create({ entryDate: '2026-08-01', title: 'Beach', body: 'Swam', tagIds: [travel.id] });
   await repos.journal.create({ entryDate: '2026-06-01', body: 'Earlier' });
+  const checking = await repos.accounts.create({
+    name: 'Checking',
+    kind: 'checking',
+    openingBalanceCents: 0,
+    openingDate: '2026-01-01',
+  });
+  await repos.transactions.create({
+    type: 'expense',
+    amountCents: 5420,
+    date: '2026-08-01',
+    accountId: checking.id,
+    categoryId: DEFAULT_MONEY_CATEGORY_IDS.groceries,
+    description: 'Trader Joe’s',
+  });
+  await repos.transactions.create({
+    type: 'income',
+    amountCents: 240000,
+    date: '2026-07-31',
+    accountId: checking.id,
+    categoryId: DEFAULT_MONEY_CATEGORY_IDS.salary,
+  });
 }
 
 async function open(platform = fakePlatform()) {
@@ -126,6 +148,35 @@ describe('Settings → Data → Export (task 16.7)', () => {
     await user.type(within(csv).getByLabelText(/^To/), '2026-08-01');
     expect(within(csv).getByText('Choose a date on or after From.')).toBeInTheDocument();
     expect(within(csv).getByRole('button', { name: 'Export habits…' })).toBeDisabled();
+  });
+
+  it('exports transactions as CSV, with a date range and the unencrypted warning (MNY-14)', async () => {
+    const platform = fakePlatform();
+    platform.nextSavePath = '/home/me/money';
+    const { user } = await open(platform);
+    const csv = part('Transactions (CSV)');
+    expect(within(csv).getByText(/anyone who has it can read everything/)).toBeInTheDocument();
+    await user.click(within(csv).getByRole('button', { name: 'Export transactions…' }));
+    expect(platform.pickSavePath).toHaveBeenCalledWith(
+      expect.objectContaining({
+        defaultName: expect.stringMatching(/^life-db-transactions-\d{4}-\d{2}-\d{2}\.csv$/),
+      }),
+    );
+    expect(await within(csv).findByRole('status')).toHaveTextContent(
+      'Transactions saved to /home/me/money.csv',
+    );
+    expect(platform.exports.get('/home/me/money.csv')!.text.split('\r\n')).toEqual([
+      '\uFEFFdate,type,amount,account,to_account,category,recurring,description,note',
+      '2026-07-31,income,2400.00,Checking,,Salary,,,',
+      '2026-08-01,expense,-54.20,Checking,,Groceries,,Trader Joe’s,',
+      '',
+    ]);
+
+    await user.type(within(csv).getByLabelText(/^From/), '2026-08-01');
+    await user.click(within(csv).getByRole('button', { name: 'Export transactions…' }));
+    await waitFor(() =>
+      expect(platform.exports.get('/home/me/money.csv')!.text.split('\r\n')).toHaveLength(3),
+    );
   });
 
   it('exports the journal as Markdown files in a new folder (EXP-3)', async () => {
