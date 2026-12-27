@@ -21,7 +21,10 @@ const csp: Record<string, string[]> = Object.fromEntries(
  * Web pages the app may open in the user's browser (not requests the app makes itself);
  * the opener capability allows the same and nothing else.
  */
-const BROWSER_LINKS = ['https://github.com/arielco777/life-db/issues'];
+const BROWSER_LINKS = [
+  'https://github.com/arielco777/life-db/issues',
+  'https://github.com/arielco777/life-db/releases', // the download page (UPD-2)
+];
 
 /** Sources that stay on the device: the app's own files, inline data, and Tauri's IPC. */
 const LOCAL = new Set(["'self'", "'unsafe-inline'", 'data:', 'ipc:', 'http://ipc.localhost']);
@@ -33,13 +36,13 @@ describe('no network access (NFR-2, task 9.7)', () => {
       for (const s of sources) expect(LOCAL.has(s), `${directive} allows ${s}`).toBe(true);
   });
 
-  it('the app may open only the issue tracker in a browser', () => {
+  it('the app may open only the issue tracker and the releases in a browser', () => {
     const caps = JSON.parse(readFileSync(join(root, 'src-tauri/capabilities/default.json'), 'utf8'));
     const open = caps.permissions.find(
       (p: unknown) =>
         typeof p === 'object' && (p as { identifier: string }).identifier === 'opener:allow-open-url',
     );
-    expect(open.allow).toEqual([{ url: `${BROWSER_LINKS[0]}/*` }]);
+    expect(open.allow).toEqual(BROWSER_LINKS.map((link) => ({ url: `${link}/*` })));
     expect(caps.permissions).not.toContain('opener:default');
     expect(caps.permissions).not.toContain('opener:allow-default-urls');
   });

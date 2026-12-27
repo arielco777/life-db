@@ -1,5 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useEffectEvent } from 'react';
 import { afterInteractive } from '@/app/startup';
 import { describeError } from '@/app/diagnostics';
 import { useSetSetting, useSettingsState } from '@/features/settings/hooks';
@@ -9,7 +9,10 @@ import type { AvailableUpdate } from '@/platform/PlatformService';
 /** At most one automatic check a day (DIST-2). */
 export const CHECK_EVERY_MS = 24 * 60 * 60 * 1000;
 
-export const updateKeys = { available: ['update', 'available'] as const };
+export const updateKeys = {
+  available: ['update', 'available'] as const,
+  check: ['update', 'check'] as const,
+};
 
 /** Whether an automatic check is due: never checked, a day has passed, or the clock went back. */
 export function isCheckDue(lastChecked: string, now: Date): boolean {
@@ -35,6 +38,7 @@ export function useCheckForUpdates() {
   const qc = useQueryClient();
   const setSetting = useSetSetting();
   return useMutation({
+    mutationKey: updateKeys.check,
     mutationFn: () => platform.checkForUpdate(),
     onSuccess: (update) => {
       qc.setQueryData(updateKeys.available, update);
@@ -55,4 +59,25 @@ export function useDailyUpdateCheck() {
   useEffect(() => {
     if (due) afterInteractive(() => mutate());
   }, [due, mutate]);
+}
+
+/**
+ * UPD-4: when the connection comes back and an automatic check is still due, check once.
+ * Silent on failure like the daily check, and `last_checked` is saved only on success.
+ */
+export function useReconnectUpdateCheck() {
+  const { settings, loaded } = useSettingsState();
+  const check = useCheckForUpdates();
+  // Any check in flight counts: the daily one, Check now, or an earlier reconnect.
+  const checking = useIsMutating({ mutationKey: updateKeys.check }) > 0;
+  const onOnline = useEffectEvent(() => {
+    if (!loaded || checking || !settings['updates.enabled']) return;
+    if (!isCheckDue(settings['updates.last_checked'], new Date())) return;
+    check.mutate();
+  });
+  useEffect(() => {
+    const handler = () => onOnline();
+    window.addEventListener('online', handler);
+    return () => window.removeEventListener('online', handler);
+  }, []);
 }

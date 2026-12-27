@@ -141,3 +141,77 @@ describe('Settings → About → Updates', () => {
     expect(platform.log).toHaveBeenCalledWith('warn', expect.stringMatching(/^Update check failed/));
   });
 });
+
+describe('Retry when back online (task 68.2, UPD-4)', () => {
+  const goOnline = () => act(() => void window.dispatchEvent(new Event('online')));
+  const settle = () => new Promise((r) => setTimeout(r, 50));
+
+  it('a check that failed offline runs again on reconnect, and is saved only when it works', async () => {
+    const platform = fakePlatform();
+    platform.checkForUpdate.mockRejectedValueOnce(new Error('offline'));
+    platform.checkForUpdate.mockRejectedValueOnce(new Error('still offline'));
+    platform.nextUpdate = fakeUpdate();
+    const { repos } = await renderWithApp(<UpdateNotice />, { platform });
+    await waitFor(() => expect(platform.checkForUpdate).toHaveBeenCalledTimes(1));
+    await settle();
+    expect((await repos.settings.getAll())['updates.last_checked']).toBe('');
+
+    goOnline();
+    await waitFor(() => expect(platform.checkForUpdate).toHaveBeenCalledTimes(2));
+    await settle();
+    expect((await repos.settings.getAll())['updates.last_checked']).toBe('');
+    expect(platform.log).toHaveBeenCalledWith('warn', expect.stringMatching(/^Update check failed/));
+
+    goOnline();
+    expect(await screen.findByText('Life DB 1.1.0 is available.')).toBeInTheDocument();
+    expect(platform.checkForUpdate).toHaveBeenCalledTimes(3);
+    await waitFor(async () => expect((await repos.settings.getAll())['updates.last_checked']).not.toBe(''));
+
+    // Checked today: later reconnects aren't due.
+    goOnline();
+    await settle();
+    expect(platform.checkForUpdate).toHaveBeenCalledTimes(3);
+  });
+
+  it('does nothing when automatic checks are off', async () => {
+    const platform = fakePlatform();
+    await renderWithApp(
+      async ({ repos }) => {
+        await repos.settings.set('updates.enabled', false);
+        return <UpdateNotice />;
+      },
+      { platform },
+    );
+    await settle();
+    goOnline();
+    await settle();
+    expect(platform.checkForUpdate).not.toHaveBeenCalled();
+  });
+
+  it('does nothing when the last check was less than a day ago', async () => {
+    const platform = fakePlatform();
+    await renderWithApp(
+      async ({ repos }) => {
+        await repos.settings.set('updates.last_checked', new Date(Date.now() - 60_000).toISOString());
+        return <UpdateNotice />;
+      },
+      { platform },
+    );
+    await settle();
+    goOnline();
+    await settle();
+    expect(platform.checkForUpdate).not.toHaveBeenCalled();
+  });
+
+  it('starts nothing while a check is already running', async () => {
+    const platform = fakePlatform();
+    let finish!: (u: AvailableUpdate | null) => void;
+    platform.checkForUpdate.mockImplementationOnce(() => new Promise((r) => (finish = r)));
+    await renderWithApp(<UpdateNotice />, { platform });
+    await waitFor(() => expect(platform.checkForUpdate).toHaveBeenCalledOnce());
+    goOnline();
+    await settle();
+    expect(platform.checkForUpdate).toHaveBeenCalledOnce();
+    act(() => finish(null));
+  });
+});

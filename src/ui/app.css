@@ -421,6 +421,19 @@ label:has(:disabled) {
   flex-wrap: wrap;
   margin-top: var(--space-4);
 }
+.boot-update {
+  margin-top: var(--space-4);
+}
+.boot-update > * + * {
+  margin-top: var(--space-3);
+}
+.boot-progress {
+  display: grid;
+  gap: var(--space-2);
+}
+.boot-progress progress {
+  width: 100%;
+}
 .boot pre {
   white-space: pre-wrap;
   background: var(--paper-raised);
