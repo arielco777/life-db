@@ -1,4 +1,12 @@
-import { editDistance, focusRoute, mentions, resolve, resolvePeriod, type ResolveRecords } from './resolve';
+import {
+  editDistance,
+  focusRoute,
+  journalRoute,
+  mentions,
+  resolve,
+  resolvePeriod,
+  type ResolveRecords,
+} from './resolve';
 import { routeResultSchema, type RouteResult } from './route';
 
 const today = '2026-08-14'; // a Friday
@@ -233,4 +241,48 @@ describe('focusRoute: keeping the model to the question (live test findings)', (
     ['What makes my mood better?', 'Mood', true],
     ['How are my goals?', 'Learn French', false],
   ])('“%s” mentions %s: %s', (q, name, yes) => expect(mentions([q], name)).toBe(yes));
+});
+
+describe('journalRoute: journal questions the model took for something else', () => {
+  const made = (r: Partial<RouteResult>): RouteResult => ({
+    type: 'period',
+    habits: [],
+    goals: [],
+    categories: [],
+    accounts: [],
+    words: ['overwhelmed'],
+    ...r,
+  });
+  const HABITS = ['Sleep', 'Coffee', 'Run'];
+
+  it.each([
+    ['Times I felt overwhelmed', made({ period: { kind: 'all' } })],
+    ['When did I visit the sea?', made({ words: ['sea'] })],
+    ['grief', made({ type: 'connections', words: ['grief'] })],
+    ['times I was nervous', made({ type: 'what_changed', words: ['nervous'] })],
+    // A period question may mention a habit's name in passing.
+    ['When did I run into Alex?', made({ words: ['Alex'] })],
+  ])('goes to the journal: %s', (q, r) =>
+    expect(journalRoute(r, q, HABITS)).toEqual({
+      type: 'journal',
+      habits: [],
+      goals: [],
+      categories: [],
+      accounts: [],
+      words: r.words,
+    }),
+  );
+
+  it.each([
+    ['What did I do last weekend?', made({ words: [] })],
+    ['How was the trip last weekend?', made({ words: ['trip'] })],
+    ['What did I do Aug 5–9?', made({ words: ['do'] })],
+    ['How was Monday?', made({ words: ['monday'] })],
+    ['What changed this year?', made({ type: 'what_changed', words: ['changed'] })],
+    ['What changed in my sleep?', made({ type: 'what_changed', words: ['sleep'] })],
+    ['Does coffee affect my sleep?', made({ type: 'connections', words: ['coffee'] })],
+    ['Where does my money go?', made({ type: 'money', words: ['money'] })],
+    ['How is my mood?', made({ type: 'habit', words: ['mood'] })],
+    ['What is the capital of France?', made({ type: 'none', words: ['France'] })],
+  ])('stays as it is: %s', (q, r) => expect(journalRoute(r, q, HABITS)).toBe(r));
 });

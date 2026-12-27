@@ -10,7 +10,13 @@ import {
   type RouteNames,
 } from '@/domain/services/ai/prompt';
 import { periodFromText, periodHints } from '@/domain/services/ai/periodText';
-import { focusRoute, resolve, type RecordKind, type ResolveRecords } from '@/domain/services/ai/resolve';
+import {
+  focusRoute,
+  journalRoute,
+  resolve,
+  type RecordKind,
+  type ResolveRecords,
+} from '@/domain/services/ai/resolve';
 import { parseRoute, ROUTE_JSON_SCHEMA, type RouteResult } from '@/domain/services/ai/route';
 import { logicalDateOf } from '@/domain/services/clock';
 import { formatDate } from '@/domain/services/dateFormat';
@@ -290,6 +296,12 @@ export function createAskRunner({
       route = focusRoute(parsed.route, [question, history.at(-1)?.question ?? '']);
       const named = periodFromText(question, today, settings.week_start);
       if (named) route = { ...route, period: { kind: 'range', ...named } };
+      else
+        route = journalRoute(
+          route,
+          question,
+          records.habits.map((r) => r.name),
+        );
     }
     const chosen = from?.chosen ?? {};
     const resolved = resolve(route, records, today, chosen);

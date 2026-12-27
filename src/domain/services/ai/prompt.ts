@@ -72,7 +72,7 @@ export function routeSystemMessage(today: ISODate, names: RouteNames): string {
     '- "goals": progress and pace of goals. Example: "Am I on track with my goals?" → {"type":"goals","habits":[],"goals":[],"categories":[],"accounts":[],"words":[]}',
     '- "money": spending, income, budgets, accounts, net worth. Example: "Where did my money go last month?" → {"type":"money","habits":[],"goals":[],"categories":[],"accounts":[],"words":[],"period":{"kind":"range","from":"<last month’s first day>","to":"<last month’s last day>"}}',
     '- "period": what the user did on a day or in a period. Example: "What did I do last weekend?" → {"type":"period","habits":[],"goals":[],"categories":[],"accounts":[],"words":[],"period":{"kind":"range","from":"<Saturday>","to":"<Sunday>"}}',
-    '- "journal": what the user wrote. Example: "When did I write about the move?" → {"type":"journal","habits":[],"goals":[],"categories":[],"accounts":[],"words":["move"]}',
+    '- "journal": what the user wrote, and when they felt, thought or experienced something. Example: "When did I feel anxious?" → {"type":"journal","habits":[],"goals":[],"categories":[],"accounts":[],"words":["anxious"]}. Example: "When did I write about the move?" → {"type":"journal","habits":[],"goals":[],"categories":[],"accounts":[],"words":["move"]}',
     '- "none": anything else.',
     '',
     'Only put a name in a list when the question itself names it. Most questions name one thing or nothing: then the other lists stay empty. Use names exactly as listed below.',
