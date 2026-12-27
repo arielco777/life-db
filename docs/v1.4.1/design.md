@@ -184,10 +184,20 @@ They're merged by entry, ordered by the best of (similarity, or 1.0 for a word m
 
 ### 4.6 Period summary line (AI-19)
 
-- `periodSummary(facts, period): { text: string; sourceNumbers: number[] } | null` in `src/domain/services/ai/periodSummary.ts` (pure). It uses the period facts' figures in their source order: the dates (with the existing date-range helper), then up to 4 figures as short sentences, each with its `[n]`. It returns `null` with no figures.
-- The ask runner puts it first in the answer as **its own paragraph**, before the model's streamed text, and saves it as part of the answer. The citations link like the model's. The answer prompt tells the model the line is already shown, so it can go straight to explaining (no repeating the figures).
+- `periodSummary(facts, ctx): { text: string; sourceNumbers: number[] } | null` in `src/features/ask/periodSummary.ts` (pure; in the feature folder because it uses the pages' own wording). It takes **no period**: the dates shown are the ones the figures cover, so they always match the sources. They're written in full in the user's date format (*"Aug 8, 2026 – Aug 9, 2026"*). Then up to 4 figures as short sentences, each with its `[n]`, in source order. It returns `null` with no figures.
+- The ask runner puts it first in the answer as **its own paragraph**, before the model's streamed text, and saves it as part of the answer. The citations link like the model's. The answer prompt tells the model the line is already shown, so it can go straight to explaining (no repeating the figures). If the model's text still starts with the same line, that repeat is dropped.
 - Only for `type: 'period'`. Other types are unchanged.
 - Tests: the line for a weekend with sleep and mood, the line with one figure, no line with none, citation numbers matching the sources, and the runner putting it first.
+
+### 4.7 More dates read from the question (AI-9)
+
+`periodFromText` (V1.4.0 design §4, `periodText.ts`) also reads, against the logical today:
+
+- **"my / the / this weekend":** asked Monday to Friday, the weekend just past (Saturday–Sunday). Asked on Saturday or Sunday, the current weekend, up to today.
+- **Single dates:** "August 5", "Aug 5", "5th of August", "the 5th". A date later than today means the same day last year (or, for "the 20th", last month).
+- **Not read as single dates, unchanged:** ranges and starts ("since August 5", "Aug 5–9") and several dates in one question. As before, when a month's name is written out the whole month is read ("since August 5" asked on Aug 14 gives Aug 1–14); with no phrase Life DB knows ("Aug 5–9"), the model's period counts.
+
+As before, a period read from the question wins over the model's. Tests: each phrase on a weekday and on a weekend day, a future date moving back a year or a month, and the unchanged cases.
 
 ## 4b. Test copy (DIST-7)
 
