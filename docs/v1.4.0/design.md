@@ -81,7 +81,7 @@ ALTER TABLE journal_entries ADD COLUMN keep_from_ai INTEGER NOT NULL DEFAULT 0
 ```
 
 - `ALTER TABLE … ADD COLUMN` needs no rebuild or foreign-keys-off marker. The journal's search triggers are unaffected.
-- `sources` keeps a **snapshot** of the facts as sent (rendered sentence, citation number and link, not the domain objects), so *Based on* shows what the answer really used, even after the data changes. Journal excerpts are rows in `ai_message_excerpts`.
+- `sources` keeps a **snapshot** of the facts as sent (rendered sentence, citation number and link, not the domain objects), so *Based on* shows what the answer really used, even after the data changes. Journal excerpts are rows in `ai_message_excerpts` **only**, never in `sources`, so clearing them really removes them (agreed by both developers).
 - **Clearing excerpts** (decided with the user): when a journal entry is deleted, or later marked *Keep from companion*, its excerpt rows are soft-deleted **and their `text` and `title` blanked**, in the same SQL transaction. *Based on* then shows "[4] A journal entry that's no longer available". **The answer text is left as it was** (the user's choice), unmarked.
 - Migration test 8 → 9: data unchanged, the new tables, `keep_from_ai = 0` on existing entries.
 - **Soft deletes keep text** elsewhere in the app (a deleted journal entry's body stays in `journal_entries`, as for every table, for tombstones). So V1.4.0 promises that deleted text is never *shown or sent* again, not that it's erased from the file. Chats are the exception: removing a chat blanks its messages (§2.3).
@@ -325,10 +325,11 @@ Ask                                                                  [ + New cha
                            qwen2.5:3b on this computer · Journal: off (Settings → AI)
 ```
 
-- The chat list is a sidebar on wide windows and a *Chats* dropdown on narrow ones. Each chat's ⋯ menu offers *Rename* and *Delete*.
+- Each chat has its own address, `/ask/<id>`. The chat list is a sidebar on wide windows and a *Chats* dropdown on narrow ones. Each chat's ⋯ menu offers *Rename* and *Delete*; *Delete* is disabled while that chat's answer is being written.
 - The log is `role="log"` with `aria-live="polite"`. Progress steps are a status line. Citations are `<a>` with an `aria-label` ("source 1: Sleep, last 30 days").
 - A clarify message shows its options as buttons; once one is chosen, they're disabled.
-- An empty new chat shows 4 example questions as buttons, picked by type from the data the user has (no Money examples with no accounts).
+- An empty new chat shows example questions as buttons, built from the user's habits, goals, accounts and journal access (no Money examples with no accounts, no journal examples with access off), plus two general ones that are always there.
+- *Try again* (AI-13) also shows on notices and stopped answers, and only on the chat's last message.
 - The footer line shows the model and the journal access state, linked to Settings → AI.
 
 ### 5.2 Settings → AI

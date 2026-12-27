@@ -87,7 +87,7 @@ Turning the companion off hides nothing else: chats stay until deleted, and the 
 **AI-4 First use.** The first time the user opens Ask with the companion ready, Ask SHALL show once, above the chat:
 > *"Answers are written by a model running on your computer, from numbers Life DB works out. Nothing leaves this computer. The companion can't read your journal right now. You can let it in Settings → AI, and keep single entries private."*
 
-with **OK** and **Open settings**. It isn't shown again after either button.
+with **OK** and **Open settings**. It isn't shown again after either button. If journal access is already on when it shows, its last two sentences read instead: *"The companion can read your journal, except the entries you keep from it. You can change that in Settings → AI."*
 
 ### 4.2 The Ask page
 
@@ -97,7 +97,7 @@ with **OK** and **Open settings**. It isn't shown again after either button.
 
 **AI-7 Follow-ups.** Questions in the same chat SHALL be understood in context: "What about last year?" after a sleep question asks about sleep last year. The last 3 questions and answers of the chat are used for this.
 
-**AI-8 Chats.** Each chat SHALL be saved as it goes. Its title is its first question, cut to 60 characters, and can be renamed. A chat can be deleted (after confirming); a deleted chat's questions, answers and title are blanked, not just hidden. With *Delete chats older than* set, chats whose last message is older are deleted when the app starts. Chats are kept in the encrypted database like everything else.
+**AI-8 Chats.** Each chat SHALL be saved as it goes. Its title is its first question, cut to 60 characters, and can be renamed. A chat can be deleted (after confirming), except while its answer is being written; a deleted chat's questions, answers and title are blanked, not just hidden. With *Delete chats older than* set, chats whose last message is older are deleted when the app starts. Chats are kept in the encrypted database like everything else.
 
 ### 4.3 How a question is answered
 
@@ -129,6 +129,8 @@ A question that fits none of them gets: *"I can't answer that from your data yet
 - the model couldn't turn the question into a question type after 2 tries: *"I didn't understand that question. Try asking it another way."*;
 - the model is too slow: nothing for 120 s: *"The model is taking too long. A smaller model may be faster."*
 
+*Try again* also shows on notices and stopped answers. It's offered only on the chat's last message.
+
 ### 4.4 Journal access
 
 **AI-14 Journal access setting.** **Let the companion read my journal** SHALL be **off by default**. While it's off:
@@ -140,7 +142,7 @@ Turning it on asks first: *"Let the companion read your journal? It runs on this
 
 **AI-15 Keep from companion.** Each journal entry SHALL have a **Keep from companion** checkbox in the editor (off by default). An entry with it checked is never sent to the model, whatever the setting, and isn't counted or mentioned in answers. The journal list marks these entries with a small *Private* label.
 
-**AI-16 Excerpts.** With journal access on, Life DB SHALL pick journal excerpts for a question by its period and its words (journal search, SRCH), newest first, at most 5. Each is cut to about 400 characters around the matching words, and given with its date and title. Entries kept from the companion are left out before anything else.
+**AI-16 Excerpts.** With journal access on, Life DB SHALL pick journal excerpts for a question by its period and its words (journal search, SRCH), newest first, at most 5. Each is cut to about 400 characters around the matching words, and given with its date and title. Entries kept from the companion are left out before anything else. Excerpts are saved only as their own rows (design §2.1), never inside a message's facts, so clearing them really removes them.
 
 When an entry is deleted, or marked *Keep from companion* later, its excerpts are cleared from saved chats: *Based on* shows "A journal entry that's no longer available". The answers' text is left as it was.
 
@@ -175,4 +177,4 @@ All earlier NFRs still apply.
 - **NFR-51 Local only.** Model requests SHALL be made from Rust, never the webview, to the loopback address only. Any other host is refused in Rust. The webview's CSP stays local-only, and `tests/network.test.ts` checks both.
 - **NFR-52 Journal privacy is enforced in one place.** Journal text SHALL reach the model only through one function, which applies journal access and *Keep from companion*. Tests prove that with access off, or with an entry kept from the companion, its text never appears in any request.
 - **NFR-53 Testable without a model.** Routing, name matching, facts, prompts and citations SHALL be tested with a fake model in the platform service. A real Ollama is only needed for the manual check before release.
-- **NFR-54 Accessible Ask.** The chat is a log (`role="log"`) whose new answers are announced politely. Progress steps are announced. Citations are links with text names ("source 1: Sleep, last 30 days"). The page passes axe.
+- **NFR-54 Accessible Ask.** The chat is a log (`role="log"`) whose new answers are announced politely; the answer being written is marked busy (`aria-busy`), so it's announced once, when it's finished. Progress steps are announced. Citations are links with text names ("source 1: Sleep, last 30 days"). The page passes axe.
