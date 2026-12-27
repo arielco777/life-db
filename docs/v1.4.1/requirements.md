@@ -90,7 +90,7 @@ Search by meaning finds many entries that don't share the search's words, but **
 ### 4.3 Ask uses meaning
 
 **SEM-7 Excerpts by meaning.** With the index available, for **journal questions that name what to look for** (design §4.5), the companion SHALL pick journal excerpts (AI-16) from both:
-- chunks similar to the question (above the threshold), and
+- chunks similar to what the question looks for (the words the route picks out, not the whole question; above the threshold), and
 - word matches, as in V1.4.0.
 
 They're merged without repeats, word matches first, at most 5 per answer. A meaning excerpt is its chunk, cut to about 400 characters. Other question types use word matches only, as in V1.4.0: embedding every question would load a second model and slow answers on small graphics cards. All of AI-14..16 still applies.
@@ -125,7 +125,7 @@ The real app is unchanged. Its identifier, data folder and keyring entry stay as
 - **AI-1 / AI-3:** Settings → AI gains *Search model*, its download, the index progress and *Clear search index*. The chat model list shows only chat models.
 - **AI-9 Routing:** Life DB reads more dates from the question itself: "my / the / this weekend" (the weekend just past, or the current one when asked on a weekend) and single dates ("August 5", "Aug 5", "5th of August", "the 5th"; a date after today means last year, or last month for "the 20th"). Ranges like "since August 5" or "Aug 5–9" and several dates in one question are unchanged: the whole month when its name is written out, otherwise the model's period (design §4.7).
 - **AI-14 Journal access:** the switch's hint adds "This also lets Life DB search your journal by meaning, with your chat model checking the results." Turning it off deletes the index (SEM-4).
-- **AI-16 Excerpts:** also by meaning (SEM-7).
+- **AI-16 Excerpts:** also by meaning (SEM-7). Common English words ("the", "about", "write", "felt"…) no longer count as word matches, unless nothing else is left; this applies to every question with words, also without a search model.
 - **SRCH-2 Results:** journal results may have a *Similar in meaning* section (SEM-5).
 
 ## 6. Open questions
