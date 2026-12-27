@@ -2428,3 +2428,111 @@ button.tab.active {
   font-weight: 600;
   color: var(--ink);
 }
+
+/* ───────── money (V1.3.0, MNY-1..9) ───────── */
+.money-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  align-items: flex-end;
+}
+.money-filters .field {
+  min-width: 140px;
+}
+.tx-list {
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--paper-raised);
+}
+.tx-list li + li {
+  border-top: 1px solid var(--border);
+}
+.tx-row {
+  display: grid;
+  grid-template-columns: 6em minmax(8em, 2fr) minmax(6em, 1fr) minmax(6em, 1fr) auto;
+  gap: var(--space-2);
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 400;
+  text-align: left;
+  cursor: pointer;
+}
+.tx-row:has(.tx-balance) {
+  grid-template-columns: 6em minmax(8em, 2fr) minmax(6em, 1fr) minmax(6em, 1fr) auto 8em;
+}
+.tx-row:hover {
+  background: var(--paper);
+}
+.tx-title {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-width: 0;
+}
+.tx-amount,
+.tx-balance {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tx-marker {
+  font: var(--meta);
+  padding: 0 var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--ink-muted);
+}
+.tx-month {
+  font-size: 1rem;
+}
+.money-accounts .num {
+  text-align: right;
+  white-space: nowrap;
+}
+.money-accounts tfoot th,
+.money-accounts tfoot td {
+  border-top: 1px solid var(--border);
+  font-weight: 600;
+}
+.money-month,
+.money-account {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+  margin: 0;
+}
+.money-month dt,
+.money-account dt {
+  font: var(--label);
+  color: var(--ink-muted);
+}
+.money-month dd,
+.money-account dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.dialog-actions .push-left {
+  margin-right: auto;
+}
+.show-more {
+  align-items: center;
+}
+@media (max-width: 640px) {
+  .tx-row,
+  .tx-row:has(.tx-balance) {
+    grid-template-columns: 1fr auto;
+  }
+  .tx-category,
+  .tx-account,
+  .tx-balance {
+    display: none;
+  }
+}

@@ -12,6 +12,7 @@ import { EventRoutes } from '@/features/events/EventPages';
 import { GoalRoutes } from '@/features/goals/GoalPages';
 import { HabitRoutes } from '@/features/habits/HabitPages';
 import { JournalRoutes } from '@/features/journal/JournalPages';
+import { MoneyRoutes } from '@/features/money/MoneyPage';
 import { MonthRoute } from '@/features/month/MonthPage';
 import { FirstRunGate } from '@/features/onboarding/FirstRun';
 import { SearchProvider, useSearchState } from '@/features/search/SearchProvider';
@@ -112,6 +113,7 @@ function Shell() {
                 <Route path="/settings/*" element={<SettingsPage />} />
                 <Route path="/goals/*" element={<GoalRoutes />} />
                 <Route path="/events/*" element={<EventRoutes />} />
+                <Route path="/money/*" element={<MoneyRoutes />} />
                 <Route path="/analytics" element={<AnalyticsPage />} />
                 <Route path="/timeline" element={<TimelinePage />} />
                 <Route path="/search" element={<SearchRedirect />} />

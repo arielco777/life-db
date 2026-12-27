@@ -3,12 +3,13 @@ import { useEffect } from 'react';
 import { onAppClose } from './closeGuard';
 import { DUTY_CHECK_WRITES } from '@/features/duties/hooks';
 import { ENTRY_WRITES } from '@/features/habits/entryHooks';
+import { MONEY_WRITES } from '@/features/money/hooks';
 
-const QUEUES: readonly string[] = [ENTRY_WRITES.id, DUTY_CHECK_WRITES.id];
+const QUEUES: readonly string[] = [ENTRY_WRITES.id, DUTY_CHECK_WRITES.id, MONEY_WRITES.id];
 const queued = (m: Pick<Mutation, 'options'>) => QUEUES.includes(m.options.scope?.id ?? '');
 
 /**
- * Resolves once no habit entry or duty check write is waiting or running (SAVE-1): `true`
+ * Resolves once no habit entry, duty check or money write is waiting or running (SAVE-1): `true`
  * when they all saved, `false` when one of them failed meanwhile.
  */
 export function waitForQueuedWrites(qc: QueryClient): Promise<boolean> {
