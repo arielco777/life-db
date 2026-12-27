@@ -34,7 +34,7 @@ The rest of the stage ships later:
 | How a question is answered | AI-9..13 |
 | Journal access | AI-14..16 |
 | Export, privacy | AI-17, AI-18 |
-| Updated earlier requirements | NAV-9, JRN-1, DIST-5, EXP-1, IMP-2 (see §5) |
+| Updated earlier requirements | NAV-9, JRN-1, DIST-5, NFR-2, EXP-1, IMP-2 (see §5) |
 
 ### 2.2 Out of scope
 
@@ -142,6 +142,8 @@ Turning it on asks first: *"Let the companion read your journal? It runs on this
 
 **AI-16 Excerpts.** With journal access on, Life DB SHALL pick journal excerpts for a question by its period and its words (journal search, SRCH), newest first, at most 5. Each is cut to about 400 characters around the matching words, and given with its date and title. Entries kept from the companion are left out before anything else.
 
+When an entry is deleted, or marked *Keep from companion* later, its excerpts are cleared from saved chats: *Based on* shows "A journal entry that's no longer available". The answers' text is left as it was.
+
 ### 4.5 Export and privacy
 
 **AI-17 Export.** The JSON export (EXP-1) SHALL include chats and their messages (deleted ones as tombstones), the facts and excerpts each answer was based on, and each journal entry's *Keep from companion*. This is export **format 7**. AI settings, such as the chosen model, are settings and export like other settings.
@@ -153,11 +155,12 @@ Turning it on asks first: *"Let the companion read your journal? It runs on this
 - **NAV-9 Navigation groups:** *Review* becomes **Analytics, Timeline, Ask**.
 - **JRN-1 Journal entry:** an entry also has *Keep from companion* (AI-15).
 - **DIST-5 Privacy statement:** "All data stays on this computer. The app makes no requests except the optional update check and, when you turn on the AI companion, requests to Ollama running on this computer. Nothing is sent anywhere else."
+- **NFR-2 Offline:** "The only network request the app makes is the optional update check" becomes "…the optional update check and, when the AI companion is on, requests from Rust to Ollama on this computer (loopback only)".
 - **EXP-1 / IMP-2:** export format 7 (AI-17); the app reads formats 1 to 7.
 
 ## 6. Open questions
 
-None blocking. Decided with the user: split (Ask in 1.4.0, semantic search in 1.4.1, other endpoints in 1.4.2); Life DB routes questions; chats saved with optional cleanup; journal access off by default with a per-entry opt-out and a first-use note.
+None blocking. Decided with the user: old answers keep their text when a journal entry they used is deleted or kept from the companion (only the excerpts are cleared); split (Ask in 1.4.0, semantic search in 1.4.1, other endpoints in 1.4.2); Life DB routes questions; chats saved with optional cleanup; journal access off by default with a per-entry opt-out and a first-use note.
 
 Decided while writing, open to review:
 - Ask is in the *Review* group, and visible even when AI is off, so the feature can be found.

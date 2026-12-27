@@ -21,9 +21,9 @@ V1.4.0 ships as **app version 1.4.0** through the updater. It has a data migrati
 
 ## Phase 70 — Data
 
-- [ ] 70.1 `0009_ai.sql`: `ai_chats`, `ai_messages`, `journal_entries.keep_from_ai`. Migration test 8 → 9. [AI-8, AI-15, DIST-3]
+- [ ] 70.1 `0009_ai.sql`: `ai_chats`, `ai_messages`, `ai_message_excerpts`, `journal_entries.keep_from_ai`. Migration test 8 → 9. [AI-8, AI-15, DIST-3]
 - [ ] 70.2 AI settings keys and defaults. [AI-1, AI-4, AI-8, AI-14]
-- [ ] 70.3 `AiChatRepository`; `JournalRepository.setKeepFromAi` and stripping excerpts on delete; `SearchRepository` `excludeKeptFromAi`; startup cleanup. Repository tests. [AI-8, AI-15, AI-16]
+- [ ] 70.3 `AiChatRepository` (removal blanks messages); `JournalRepository.setKeepFromAi`, and clearing excerpt rows on delete and on keep-from-companion; `SearchRepository` `excludeKeptFromAi`; startup cleanup. Repository tests. [AI-8, AI-15, AI-16]
 - [ ] 70.4 Export format 7, `upgradeFormat6To7`, tombstones. Tests. [AI-17, EXP-1, IMP-2]
 
 **✅ Done when:** a test database at schema 9 saves chats and messages, cleans up old ones, and keeps entries marked *Keep from companion* out of the companion's search.
@@ -32,9 +32,9 @@ V1.4.0 ships as **app version 1.4.0** through the updater. It has a data migrati
 
 ## Phase 71 — Model connection
 
-- [ ] 71.1 `src-tauri/src/ai.rs`: `reqwest` client with the loopback-only guard; `ai_status`, `ai_pull`, `ai_route`, `ai_chat`, `ai_cancel`; error kinds; 120 s idle timeout. Rust tests with a mock server. Capability entries. [AI-2, AI-3, AI-13, AI-18, NFR-51]
+- [ ] 71.1 `src-tauri/core/src/ai.rs`: `reqwest` (already in the lock file) with the loopback-only guard, NDJSON parsing, error enum, read timeout; async commands in `src-tauri/src` with `Channel` streams and `AiRequests` cancel state; `ai_status`, `ai_pull`, `ai_route`, `ai_chat`, `ai_cancel`. Rust tests with a `TcpListener` mock. Capability entries. [AI-2, AI-3, AI-13, AI-18, NFR-51]
 - [ ] 71.2 `PlatformService.ai` and `tauriPlatform` wiring; scripted fake in `tests/fakePlatform.ts` that records requests. [NFR-53]
-- [ ] 71.3 `useAiStatus` and the status rules, including Ollama 0.5.0 minimum and choosing the first model. `RECOMMENDED_MODELS`. Tests. `tests/network.test.ts` updated for NFR-51. [AI-2, AI-3, NFR-51]
+- [ ] 71.3 `useAiStatus` and the status rules, including Ollama 0.5.0 minimum and choosing the first model. `RECOMMENDED_MODELS`. Tests. `tests/network.test.ts` and its header updated for NFR-2 and NFR-51. [AI-2, AI-3, NFR-2, NFR-51]
 
 **✅ Done when:** with Ollama running locally, the app reports its version and models, downloads a model with progress, and streams a reply; any non-loopback URL is refused.
 
@@ -44,8 +44,8 @@ V1.4.0 ships as **app version 1.4.0** through the updater. It has a data migrati
 
 - [ ] 72.1 `RouteResult` (zod) and its JSON schema; route prompt with names only and the last 3 exchanges; one retry. Tests. [AI-7, AI-9, AI-10]
 - [ ] 72.2 `resolve.ts`: name matching, clarify, periods and defaults. Tests. [AI-9]
-- [ ] 72.3 `facts/*.ts` for every type, with the 20-fact cap and insufficient-data facts; `factText.ts` using the existing text helpers. Tests that agree with the pages' numbers; perf for NFR-50. [AI-10, AI-11, NFR-50]
-- [ ] 72.4 `companionJournal.ts` as the only journal source; excerpts; the NFR-52 tests and the import guard. [AI-14..16, NFR-52]
+- [ ] 72.3 `facts/*.ts` for every type as a `Fact` union of domain results, loaded with `fetchQuery` or repositories, with the 20-fact cap and insufficient-data facts; `factText.ts` using the existing text helpers. Tests that agree with the pages' numbers; perf for NFR-50. [AI-10, AI-11, NFR-50]
+- [ ] 72.4 `companionJournal.ts` as the only code given the journal and search repositories (`Pick`/`Omit` types); `excerptAround`; the NFR-52 behaviour tests. [AI-14..16, NFR-52]
 - [ ] 72.5 Answer prompt and `citations.ts`. Tests. [AI-12]
 
 **✅ Done when:** with the fake model, a question of every type produces the right facts and a cited answer, and no journal text reaches a request unless access is on and the entry isn't kept from the companion.
@@ -66,7 +66,7 @@ V1.4.0 ships as **app version 1.4.0** through the updater. It has a data migrati
 ## Phase 74 — Ask page
 
 - [ ] 74.1 `/ask` route and the Review group's Ask link; chat list (sidebar or dropdown), new chat with example questions, rename, delete. [AI-5, AI-8, NAV-9]
-- [ ] 74.2 `useAsk` pipeline: steps, streaming, Stop, saving, clarify buttons, follow-ups, errors with *Try again*. [AI-6, AI-7, AI-9, AI-13]
+- [ ] 74.2 `createAskRunner` (module object in `App`, `useSyncExternalStore`, `onAppClose`): steps, streaming, Stop, saving, clarify buttons, follow-ups, errors with *Try again*. [AI-6, AI-7, AI-9, AI-13]
 - [ ] 74.3 Answer rendering: citation links, *Based on*, the footer line; the first-use note. [AI-4, AI-12]
 - [ ] 74.4 Component tests and axe with the fake model. [NFR-53, NFR-54]
 
