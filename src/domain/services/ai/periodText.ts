@@ -1,6 +1,6 @@
 import type { DateRange } from '../../repositories';
 import type { ISODate } from '../../types';
-import { addDays, addMonths, endOfMonth, endOfWeek, monthOf, startOfWeek } from '../dates';
+import { addDays, addMonths, daysInMonth, endOfMonth, endOfWeek, monthOf, startOfWeek } from '../dates';
 import type { WeekStart } from '../schedule';
 
 /**
@@ -73,9 +73,78 @@ function season(name: string, today: ISODate, ended: boolean): DateRange {
   return range(y);
 }
 
+/** A month by name or short name ("aug", "aug.", "sept"), as one group. */
+const MONTH = `(${MONTHS.map((m) => (m === 'may' ? m : m === 'september' ? 'sep(?:t(?:ember)?)?' : `${m.slice(0, 3)}(?:${m.slice(3)})?`)).join('|')})\\b\\.?`;
+const YEAR = '(?:,?\\s+(\\d{4})\\b)?';
+/** "August 5", "Aug 5th, 2025". */
+const MONTH_FIRST = new RegExp(`\\b${MONTH}\\s+(?:the\\s+)?(\\d{1,2})(?:st|nd|rd|th)?\\b${YEAR}`, 'g');
+/** "the 5th of August", "on 5 August 2025"; not "my top 5 August expenses". */
+const DAY_FIRST = new RegExp(
+  `(?:\\b(\\d{1,2})(?:st|nd|rd|th)|\\bon\\s+(\\d{1,2}))\\s+(?:of\\s+)?${MONTH}${YEAR}`,
+  'g',
+);
+/** "the 5th", "the 5th of last month"; not "the 5th time" or "the 2nd week". */
+const DAY_ONLY =
+  /\bthe\s+(\d{1,2})(?:st|nd|rd|th)\b(?:\s+(?:of\s+)?(last|this|the)\s+month\b)?(?=\s*(?:$|[?.!,;:]|(?:and|or|but)\b))/g;
+/** Words before or after a date that make it one end of a longer period. */
+const OPEN_BEFORE = /\b(?:since|from|after|before|until|till|through|between|to|by)\s+(?:on\s+)?(?:the\s+)?$/;
+const OPEN_AFTER = /^\s*(?:[-–—]|(?:to|through|until|till|onwards?)\b)/;
+
+/** The date, or null when there's no such day ("Feb 30"). */
+function realDate(y: number, m: number, d: number): ISODate | null {
+  const month = `${y}-${pad(m)}`;
+  return d >= 1 && d <= daysInMonth(month) ? `${month}-${pad(d)}` : null;
+}
+
+/**
+ * The one day the question names, or null. Without a year it's the latest such day that isn't
+ * after today: "Aug 20" on Aug 14 is last year's, "the 20th" is last month's. Several dates, or
+ * one end of a longer period ("since Aug 5", "Aug 5–9"), aren't one day.
+ */
+function namedDay(q: string, today: ISODate): ISODate | null {
+  const found: { day: ISODate | null; at: number; end: number }[] = [];
+  const add = (m: RegExpMatchArray, day: ISODate | null) =>
+    found.push({ day, at: m.index!, end: m.index! + m[0].length });
+  const inYear = (name: string, d: number, given: string | undefined): ISODate | null => {
+    const m = MONTHS.findIndex((x) => x.startsWith(name.slice(0, 3))) + 1;
+    if (given) return realDate(Number(given), m, d);
+    if (/\blast\s+year\b/.test(q)) return realDate(year(today) - 1, m, d);
+    if (/\bthis\s+year\b/.test(q)) return realDate(year(today), m, d);
+    // Feb 29 may be some years back.
+    for (let y = year(today); y > year(today) - 9; y--) {
+      const day = realDate(y, m, d);
+      if (day && day <= today) return day;
+    }
+    return null;
+  };
+  for (const m of q.matchAll(MONTH_FIRST)) add(m, inYear(m[1]!, Number(m[2]), m[3]));
+  for (const m of q.matchAll(DAY_FIRST)) add(m, inYear(m[3]!, Number(m[1] ?? m[2]), m[4]));
+  // "In June, how was the 5th?" isn't about this month.
+  if (!found.length && !MONTHS.some((name) => new RegExp(`\\b${name}\\b`).test(q)))
+    for (const m of q.matchAll(DAY_ONLY)) {
+      const of = (back: number) => {
+        const month = addMonths(monthOf(today), -back);
+        return realDate(Number(month.slice(0, 4)), Number(month.slice(5, 7)), Number(m[1]));
+      };
+      // Without a month, the latest one that has had that day ("the 31st").
+      const day =
+        m[2] === 'last'
+          ? of(1)
+          : m[2] === 'this'
+            ? of(0)
+            : ([0, 1, 2].map(of).find((x) => x !== null && x <= today) ?? null);
+      add(m, day);
+    }
+  const [one] = found;
+  if (found.length !== 1 || !one!.day || one!.day > today) return null;
+  if (OPEN_BEFORE.test(q.slice(0, one!.at)) || OPEN_AFTER.test(q.slice(one!.end))) return null;
+  return one!.day;
+}
+
 /**
  * The period the question names, or null when it names none. Ranges end today at the latest.
  * "last week" is the whole calendar week before this one; "the last 2 weeks" counts back.
+ * "my weekend" is the one just past, or on a Saturday or Sunday the current one so far.
  */
 export function periodFromText(question: string, today: ISODate, weekStart: WeekStart): DateRange | null {
   const q = question.toLowerCase().replace(/[’']/g, '');
@@ -93,6 +162,9 @@ export function periodFromText(question: string, today: ISODate, weekStart: Week
   if (has(/\btoday\b|\btonight\b/)) return { from: today, to: today };
   if (has(/\byesterday\b/)) return { from: addDays(today, -1), to: addDays(today, -1) };
 
+  const day = namedDay(q, today);
+  if (day) return { from: day, to: day };
+
   const thisWeek = { from: startOfWeek(today, weekStart), to: today };
   if (has(/\b(?:last|past|previous)\s+weekend\b/)) {
     // The latest Saturday–Sunday that has fully or partly passed, before this week's.
@@ -100,12 +172,11 @@ export function periodFromText(question: string, today: ISODate, weekStart: Week
     while (new Date(`${sat}T00:00:00Z`).getUTCDay() !== 6) sat = addDays(sat, -1);
     return { from: sat, to: addDays(sat, 1) > today ? today : addDays(sat, 1) };
   }
-  if (has(/\bthis\s+weekend\b/)) {
-    // Only once it has begun; before Saturday there's nothing in it yet.
-    const day = new Date(`${today}T00:00:00Z`).getUTCDay();
-    if (day === 6) return { from: today, to: today };
-    if (day === 0) return { from: addDays(today, -1), to: today };
-    return null;
+  // Not "the weekend before last".
+  if (has(/\b(?:this|my|the|our)\s+weekend\b(?!\s+(?:before|after|of)\b)/)) {
+    let sat = today;
+    while (new Date(`${sat}T00:00:00Z`).getUTCDay() !== 6) sat = addDays(sat, -1);
+    return clampToToday({ from: sat, to: addDays(sat, 1) }, today);
   }
   if (has(/\b(?:last|past|previous)\s+week\b/)) {
     const from = addDays(thisWeek.from, -7);
