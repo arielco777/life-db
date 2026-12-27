@@ -42,11 +42,11 @@ V1.4.0 ships as **app version 1.4.0** through the updater. It has a data migrati
 
 ## Phase 72 — Answering
 
-- [ ] 72.1 `RouteResult` (zod) and its JSON schema; route prompt with names only and the last 3 exchanges; one retry. Tests. [AI-7, AI-9, AI-10]
-- [ ] 72.2 `resolve.ts`: name matching, clarify, periods and defaults. Tests. [AI-9]
+- [x] 72.1 `RouteResult` (zod) and its JSON schema; route prompt with names only and the last 3 exchanges; one retry. Tests. [AI-7, AI-9, AI-10] *(The JSON schema is generated with zod 4's `z.toJSONSchema`, so it can't drift. In the route prompt each earlier exchange carries its saved route, so a follow-up keeps its subject.)*
+- [x] 72.2 `resolve.ts`: name matching, clarify, periods and defaults. Tests. [AI-9]
 - [ ] 72.3 `facts/*.ts` for every type as a `Fact` union of domain results, loaded with `fetchQuery` or repositories, with the 20-fact cap and insufficient-data facts; `factText.ts` using the existing text helpers. Tests that agree with the pages' numbers; perf for NFR-50. [AI-10, AI-11, NFR-50]
 - [ ] 72.4 `companionJournal.ts` as the only code given the journal and search repositories (`Pick`/`Omit` types); `excerptAround`; the NFR-52 behaviour tests. [AI-14..16, NFR-52]
-- [ ] 72.5 Answer prompt and `citations.ts`. Tests. [AI-12]
+- [x] 72.5 Answer prompt and `citations.ts`. Tests. [AI-12]
 
 **✅ Done when:** with the fake model, a question of every type produces the right facts and a cited answer, and no journal text reaches a request unless access is on and the entry isn't kept from the companion.
 
