@@ -139,7 +139,7 @@ interface AiChatRepository {
   - `ai_status() → { running: bool, version?: string, models: { name, sizeBytes }[] }`: `GET /api/version` and `GET /api/tags`, 3 s timeout. **Minimum Ollama version: 0.5.0**, the first with JSON-schema structured outputs (`format`). Older versions give the *too old* status (AI-2).
   - `ai_pull(name, channel, requestId) / ai_cancel(requestId)`: `POST /api/pull` streaming; progress events `{ completed, total }` sent on a Tauri `Channel`, **summed over all of the model's files**, so the bar doesn't restart for each file.
   - `ai_route(model, messages, schema) → string`: `POST /api/chat` with `stream: false`, `format: <JSON schema>`, `options: { temperature: 0 }`, 60 s timeout.
-  - `ai_chat(model, messages, channel, requestId)`: `POST /api/chat` with `stream: true`, `options: { temperature: 0.3 }`. Tokens are sent on the channel. The request fails if nothing arrives for 120 s (AI-13). `ai_cancel(requestId)` aborts it.
+  - `ai_chat(model, messages, channel, requestId)`: `POST /api/chat` with `stream: true`, `options: { temperature: 0.3 }`. Tokens are sent on the channel. The request fails if nothing arrives for 120 s (AI-13). `ai_cancel(requestId)` aborts it. It **returns the number of tokens it sent**, and the platform's `chat()` resolves only once it has received that many: Tauri keeps channel messages in order, but the command's result can arrive before the last of them.
 - **Errors** are their own serializable enum, not `life_db_core::Error`: `{ kind: 'unreachable' | 'timeout' | 'model_missing' | 'http' | 'cancelled', message }`. `model_missing` is Ollama's 404 "model … not found".
 - **Version:** `/api/version` is parsed as semver, accepting pre-release suffixes (`0.5.0-rc1` counts as 0.5.0).
 - **Tests:** a mock server on `std::net::TcpListener` bound to `127.0.0.1:0`. The core crate gets tokio's `rt` feature as a dev-dependency (tokio is already in the lock file).
@@ -156,6 +156,7 @@ interface AiService {
   chat(model: string, messages: AiChatMessage[], onToken: (t: string) => void, signal: AbortSignal): Promise<void>;
 }
 PlatformService.ai: AiService
+class AiError extends Error { kind: 'unreachable' | 'timeout' | 'model_missing' | 'http' | 'cancelled' }   // exported for the runner
 ```
 
 `tests/fakePlatform.ts` gets a scripted fake: `ai.route` returns queued JSON strings, and `ai.chat` streams queued answers. It records every request it receives, so tests can inspect them (NFR-52, NFR-53).
@@ -166,8 +167,10 @@ PlatformService.ai: AiService
 
 | Result | Status |
 | --- | --- |
-| `unreachable` | No Ollama |
-| `version < 0.5.0` | Too old |
+| `ai.enabled` off | **Off**: Ollama isn't contacted at all |
+| check in progress | **Checking** |
+| `unreachable`, or the check failed (timeout, HTTP error) | No Ollama |
+| `version < 0.5.0` | Too old. A version string in an unknown format isn't treated as too old |
 | `models = []` | No model |
 | `ai.model` not in models | Model missing (or, with `ai.model = ''`, the first model is chosen and saved) |
 | otherwise | Ready |
