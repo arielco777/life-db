@@ -24,7 +24,7 @@ Only copies of Life DB from 1.3.3 on get the button: older copies keep showing t
 | --- | --- |
 | Update from the "Please update" screen | UPD-1..3 |
 | Retry the daily check when back online | UPD-4 |
-| Updated earlier requirements | DIST-2 (see §5) |
+| Updated earlier requirements | DIST-2, DIST-4 (see §5) |
 
 ### 2.2 Out of scope
 
@@ -50,14 +50,15 @@ Only copies of Life DB from 1.3.3 on get the button: older copies keep showing t
 - "**Life DB 1.3.3 is available.**" and its release notes;
 - **Install and restart**, which downloads and installs it with a progress bar, then restarts the app. The restarted app opens the data as usual.
 
-The screen's existing text and its *Report an issue* and *Open log file* buttons stay.
+The screen keeps its existing text, and gains *Report an issue* and *Open log file*, as the other boot error screens have.
 
 **UPD-2 When it doesn't work.** Each of these SHALL show a message on the screen, with **Try again**, and leave the data unchanged:
 - **The check failed** (offline, or the update server can't be reached): *"Couldn't check for updates. Check your internet connection and try again."*
 - **No update was found**, which happens when the data came from a version that isn't released yet (a development build): *"No newer version is available yet. Your data was saved by a version of Life DB that hasn't been released."*
 - **The install failed:** *"The update couldn't be installed. Your data is unchanged. Try again, or download Life DB from its website."*
+- **The restart failed** after a successful install: *"Life DB 1.3.3 was installed. Close and reopen Life DB to finish."* *Try again* restarts without installing again.
 
-Every message also offers **Open download page**, which opens the latest release in the browser, for installs the updater can't update (such as `.deb` and `.rpm` packages).
+Every message also offers **Open download page**, which opens the latest release in the browser (the app's browser permission is widened from the issues page to the releases pages too, DIST-4), for installs the updater can't update (such as `.deb` and `.rpm` packages).
 
 **UPD-3 Nothing touches the data.** The update flow on this screen SHALL NOT open, read or write the database, or use any setting. It is started only by the user pressing *Update now*. That is the only network request it makes (DIST-5).
 
@@ -67,6 +68,7 @@ Every message also offers **Open download page**, which opens the latest release
 
 ## 5. Changes to earlier requirements
 
+- **DIST-4 About & support:** the app may open the project's releases pages as well as its issues page (UPD-2).
 - **DIST-2 Updates:** the automatic check runs on start when due, and again when the connection comes back if it's still due (UPD-4). The "Please update" screen can also check and install (UPD-1).
 
 ## 6. Open questions
