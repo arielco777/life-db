@@ -72,6 +72,8 @@ export interface ExportFolderFile {
 export interface AiModel {
   name: string;
   sizeBytes: number;
+  /** What it's for: only chat models can answer questions. */
+  kind: 'chat' | 'embedding';
 }
 
 /** What asking Ollama for its state found (AI-2). `version` is missing when it isn't running. */

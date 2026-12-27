@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { modelSize, RECOMMENDED_MODELS } from './models';
+import { isOlder } from './aiState';
+import { modelSize, RECOMMENDED_MODELS, type RecommendedModel } from './models';
 import { AiError, type AiModel } from '@/platform/PlatformService';
 import { usePlatform } from '@/platform/PlatformProvider';
 import { Modal } from '@/ui/Modal';
@@ -15,10 +16,13 @@ function problem(e: unknown): string {
  */
 export function DownloadModelDialog({
   installed,
+  version = '',
   onDownloaded,
   onClose,
 }: {
   installed: AiModel[];
+  /** Ollama's version: some models need a newer one. */
+  version?: string;
   onDownloaded: (model: string) => void;
   onClose: () => void;
 }) {
@@ -30,7 +34,11 @@ export function DownloadModelDialog({
   // Leaving the page (or locking the app) stops the download.
   useEffect(() => () => abort.current?.abort(), []);
 
-  const download = async (model: string) => {
+  const download = async ({ name: model, minOllama }: RecommendedModel) => {
+    if (minOllama && isOlder(version, minOllama)) {
+      setError(`Your Ollama is too old for ${model}. Update it from ollama.com.`);
+      return;
+    }
     const controller = new AbortController();
     abort.current = controller;
     setDownloading(model);
@@ -92,7 +100,7 @@ export function DownloadModelDialog({
                     type="button"
                     className="secondary"
                     aria-label={`Download ${m.name}`}
-                    onClick={() => void download(m.name)}
+                    onClick={() => void download(m)}
                   >
                     Download
                   </button>

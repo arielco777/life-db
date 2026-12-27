@@ -15,7 +15,7 @@ function statusText(state: AiState): string {
     case 'too_old':
       return 'Your Ollama is too old for Life DB. Update it from ollama.com.';
     case 'no_model':
-      return 'Ollama is running but has no models yet.';
+      return 'Ollama is running but has no chat models yet.';
     case 'model_missing':
       return `${state.model} isn't in Ollama any more. Choose another model.`;
     case 'ready':

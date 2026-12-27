@@ -83,11 +83,20 @@ pub struct ChatMessage {
     pub content: String,
 }
 
+/// What a model is for. Only chat models can answer questions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AiModelKind {
+    Chat,
+    Embedding,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AiModel {
     pub name: String,
     pub size_bytes: u64,
+    pub kind: AiModelKind,
 }
 
 /// What `ai_status` tells the frontend (AI-2).
@@ -189,6 +198,16 @@ impl AiClient {
             size: u64,
             /// Set when Ollama runs the model on another computer.
             remote_host: Option<String>,
+            /// Left out by older versions of Ollama.
+            #[serde(default)]
+            capabilities: Vec<String>,
+            #[serde(default)]
+            details: Details,
+        }
+        #[derive(Deserialize, Default)]
+        struct Details {
+            #[serde(default)]
+            family: String,
         }
 
         let limit = self.timeouts.status;
@@ -213,9 +232,12 @@ impl AiClient {
                 .unwrap_or_default()
                 .into_iter()
                 .filter(|t| !is_cloud(&t.name) && t.remote_host.as_deref().unwrap_or("").is_empty())
-                .map(|t| AiModel {
-                    name: t.name,
-                    size_bytes: t.size,
+                .filter_map(|t| {
+                    Some(AiModel {
+                        kind: model_kind(&t.name, &t.details.family, &t.capabilities)?,
+                        name: t.name,
+                        size_bytes: t.size,
+                    })
                 })
                 .collect(),
         })
@@ -375,6 +397,24 @@ fn guard(url: &Url) -> AiResult<()> {
             AiErrorKind::Http,
             "the model must run on this computer",
         ))
+    }
+}
+
+/// What a model is for, or `None` if it can neither chat nor embed (one that makes images, say).
+/// Without capabilities, embedding models are told by their name or family.
+fn model_kind(name: &str, family: &str, capabilities: &[String]) -> Option<AiModelKind> {
+    let can = |what: &str| capabilities.iter().any(|c| c == what);
+    if capabilities.is_empty() {
+        let embeds = name.contains("embed") || family.contains("embed") || family.contains("bert");
+        Some(if embeds {
+            AiModelKind::Embedding
+        } else {
+            AiModelKind::Chat
+        })
+    } else if can("completion") {
+        Some(AiModelKind::Chat)
+    } else {
+        can("embedding").then_some(AiModelKind::Embedding)
     }
 }
 
@@ -632,11 +672,48 @@ mod tests {
             json!({
                 "running": true,
                 "version": "0.5.4",
-                "models": [{ "name": "qwen2.5:3b", "sizeBytes": 1929912432u64 }],
+                "models": [{ "name": "qwen2.5:3b", "sizeBytes": 1929912432u64, "kind": "chat" }],
             })
         );
         assert_eq!(rx.recv().unwrap().0, "GET /api/version HTTP/1.1");
         assert_eq!(rx.recv().unwrap().0, "GET /api/tags HTTP/1.1");
+    }
+
+    #[test]
+    fn chat_and_embedding_models_are_told_apart() {
+        let (client, _rx) = mock(vec![
+            reply("200 OK", vec![br#"{"version":"0.40.17"}"#]),
+            reply(
+                "200 OK",
+                vec![
+                    br#"{"models":[
+                        {"name":"a:1","capabilities":["embedding"],"details":{"family":"llama"}},
+                        {"name":"b:1","capabilities":["completion","tools"],"details":{"family":"qwen2"}},
+                        {"name":"c:1","capabilities":["image"]},
+                        {"name":"nomic-embed-text:latest"},
+                        {"name":"all-minilm:latest","details":{"family":"bert"}},
+                        {"name":"qwen2.5:3b","details":{"family":"qwen2"}}
+                    ]}"#,
+                ],
+            ),
+        ]);
+        let models: Vec<_> = block_on(client.status())
+            .unwrap()
+            .models
+            .into_iter()
+            .map(|m| (m.name, m.kind))
+            .collect();
+        use AiModelKind::{Chat, Embedding};
+        assert_eq!(
+            models,
+            [
+                ("a:1".to_string(), Embedding),
+                ("b:1".to_string(), Chat),
+                ("nomic-embed-text:latest".to_string(), Embedding),
+                ("all-minilm:latest".to_string(), Embedding),
+                ("qwen2.5:3b".to_string(), Chat),
+            ]
+        );
     }
 
     #[test]

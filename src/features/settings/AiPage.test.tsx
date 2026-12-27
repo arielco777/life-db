@@ -8,8 +8,8 @@ import { renderWithApp } from '../../../tests/render';
 import type { Settings } from '@/domain/types';
 import { AiError } from '@/platform/PlatformService';
 
-const QWEN = { name: 'qwen2.5:3b', sizeBytes: 1_929_912_432 };
-const LLAMA = { name: 'llama3.2:3b', sizeBytes: 2_019_393_189 };
+const QWEN = { name: 'qwen2.5:3b', sizeBytes: 1_929_912_432, kind: 'chat' as const };
+const LLAMA = { name: 'llama3.2:3b', sizeBytes: 2_019_393_189, kind: 'chat' as const };
 
 function withModels(...models: (typeof QWEN)[]): FakePlatform {
   const platform = fakePlatform();
@@ -53,6 +53,18 @@ describe('Settings → AI (AI-1…3, AI-8, AI-14)', () => {
     );
   });
 
+  it('offers and chooses only models that can chat', async () => {
+    const platform = withModels(QWEN);
+    const embed = { name: 'nomic-embed-text:latest', sizeBytes: 274_302_450, kind: 'embedding' as const };
+    platform.aiStatus.models.unshift(embed);
+    const app = await open(platform);
+    expect(await screen.findByText('Ollama is running with qwen2.5:3b.')).toBeInTheDocument();
+    expect(screen.getAllByRole('option', { name: /GB/ }).map((o) => o.textContent)).toEqual([
+      'qwen2.5:3b (1.9 GB)',
+    ]);
+    await waitFor(async () => expect(await app.saved()).toMatchObject({ 'ai.model': 'qwen2.5:3b' }));
+  });
+
   it('without Ollama, links to it and checks again', async () => {
     const app = await open();
     expect(await screen.findByText(/^Ollama isn't running on this computer\./)).toBeInTheDocument();
@@ -89,7 +101,7 @@ describe('Settings → AI (AI-1…3, AI-8, AI-14)', () => {
     await app.user.click(await button('Download a model'));
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getAllByRole('listitem')[0]).toHaveTextContent(
-      /^qwen2\.5:3bRecommended1\.9 GB · Good on most laptops/,
+      /^qwen2\.5:7bRecommended4\.7 GB · Best answers/,
     );
     await app.user.click(within(dialog).getByRole('button', { name: 'Download qwen2.5:3b' }));
     expect(await screen.findByLabelText('Downloading… 42%')).toHaveAttribute('value', '0.42');
@@ -107,10 +119,28 @@ describe('Settings → AI (AI-1…3, AI-8, AI-14)', () => {
     const app = await open(withModels(QWEN), { 'ai.enabled': true, 'ai.model': 'qwen2.5:3b' });
     await app.user.click(await button('Download a model'));
     expect(screen.queryByRole('button', { name: 'Download qwen2.5:3b' })).not.toBeInTheDocument();
-    await app.user.click(await button('Download llama3.2:3b'));
+    await app.user.click(await button('Download qwen2.5:7b'));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(await screen.findByRole('option', { name: /^llama3\.2:3b/ })).toBeInTheDocument();
+    expect(await screen.findByRole('option', { name: /^qwen2\.5:7b/ })).toBeInTheDocument();
     expect((await app.saved())['ai.model']).toBe('qwen2.5:3b');
+  });
+
+  it('says when Ollama is too old for a model, without downloading it', async () => {
+    const app = await open(withModels(QWEN));
+    await app.user.click(await button('Download a model'));
+    await app.user.click(await button('Download ministral-3:8b'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Your Ollama is too old for ministral-3:8b. Update it from ollama.com.',
+    );
+    expect(app.platform.ai.pull).not.toHaveBeenCalled();
+    await app.user.click(await button('Close'));
+
+    app.platform.aiStatus = { ...app.platform.aiStatus, version: '0.13.1' };
+    await app.user.click(await button('Check again'));
+    await waitFor(() => expect(app.platform.ai.status).toHaveBeenCalledTimes(2));
+    await app.user.click(await button('Download a model'));
+    await app.user.click(await button('Download ministral-3:8b'));
+    await waitFor(() => expect(app.platform.ai.pull).toHaveBeenCalledOnce());
   });
 
   it('a download can be cancelled, stops with the page, and says why it failed', async () => {
