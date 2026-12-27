@@ -147,9 +147,11 @@ interface JournalChunkRepository {
    Which of these entries are really about "{q}"? An entry can be about it without using the word. Leave out entries that are only loosely related. If none are, answer with an empty list. Answer with the numbers.
    ```
 
-   Schema `{"type":"object","properties":{"entries":{"type":"array","items":{"type":"integer"}}},"required":["entries"]}`. `{text}` is the entry's best-matching chunk, cut to **600 characters** (about 1,500 tokens for 10; the test sent whole one- or two-sentence entries, so 78.4 measures real lengths and may lower it). An untitled entry uses its date as the title.
+   Schema `{"type":"object","properties":{"entries":{"type":"array","items":{"type":"integer"}}},"required":["entries"]}`. `{text}` is the entry's best-matching chunk, cut to **200 characters** (about 500 tokens for 10). Measured in #221 (qwen2.5:7b, 8 GB card, ten entries padded to about 900 characters): 600 took about 3.5 s, past the 2 s limit nearly every time, and 200 about 1.5 s, with the same results (17 right / 4 wrong at 600, 17 / 3 at 200, over 14 searches). An untitled entry uses its date as the title.
 
    Reading the answer: drop numbers outside 1..n and repeats; put the rest back in similarity order; at most 5. An empty list means no meaning results.
+
+   **Known limit:** when what matters comes late in a long entry, the recheck drops most right entries at any cut, even with the whole text sent (5–6 right / 0 wrong, against 17 / 19 with no recheck). That test used artificial filler, so real journals may do better; 78.4 looks at it again. It errs toward showing fewer entries, not wrong ones.
 5. **Fallback** (no chat model ready, an error, a reply that doesn't fit the schema, or no answer by the 2 s limit, SEM-6): the candidates at or above the model's `floor` and within `margin` of the best, at most 5.
 6. Return `{ entryId, similarity, start, length, checked: boolean }[]`. The snippet is re-cut from the entry's current text.
 
@@ -247,7 +249,7 @@ Similar in meaning
 - **NFR-57** privacy tests (§4.4).
 - **Components:** Settings rows and progress, model pickers filtered by capability, *Clear search index*; the Search section (shown, hidden, deduplicated, filtered, "still learning"); Ask excerpts merged.
 - **Perf retry (NFR-58):** one shared helper in the perf tests' setup, used by every timing assertion: time the step three times and take the median; on a miss, do that once more; both medians are printed. Steps in `tests/screens.perf.test.tsx` timed only once today (e.g. the budgets Overview after a save: 649 ms against 600 once, 27–47 ms in 12 other runs; the expanded day with many linked goals: 473 ms against 300) move to it. No change to limits.
-- **Recheck:** prompt building (least similar first, 600-character cut, dates for untitled entries), answer parsing (out of range, repeats, empty), fallback on each failure and at 2 s, a late answer dropped, a new search cancelling the old recheck, no recheck without a ready chat model. Real models vary, so tests use the fake.
+- **Recheck:** prompt building (least similar first, 200-character cut, dates for untitled entries), answer parsing (out of range, repeats, empty), fallback on each failure and at 2 s, a late answer dropped, a new search cancelling the old recheck, no recheck without a ready chat model. Real models vary, so tests use the fake.
 - **Perf:** NFR-55 `topK` over 6,000 × 1,024 under 50 ms; NFR-56 typing and page opens during indexing.
 - **Manual** (needs Ollama): download `mxbai-embed-large`, index the made-up journal, try three meaning searches, and turn journal access off and check the table is empty.
 
