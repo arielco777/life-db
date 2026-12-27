@@ -1,4 +1,5 @@
 import type { Repositories } from '../../domain/repositories';
+import type { TagDays } from '../../domain/services/ai/facts/types';
 import type { ResolvedQuestion } from '../../domain/services/ai/resolve';
 import { excerptAround, searchTokens } from '../../domain/services/searchQuery';
 import type { ISODate, Settings, UUID } from '../../domain/types';
@@ -8,7 +9,7 @@ import type { ISODate, Settings, UUID } from '../../domain/types';
  * given `CompanionRepositories`, which leaves them out (NFR-52, design §4.5).
  */
 export type JournalRepositories = Pick<Repositories, 'journal' | 'search'>;
-export type CompanionRepositories = Omit<Repositories, 'journal' | 'search'>;
+export type { CompanionRepositories } from '../../domain/services/ai/facts/types';
 
 /** A journal excerpt given to the model, before it's numbered (AI-16). */
 export interface CompanionExcerpt {
@@ -69,4 +70,17 @@ export async function companionJournal(
     });
   }
   return excerpts;
+}
+
+/**
+ * Journal tag days for connections' tag factors (facts' `ctx.tagDays`). Tags say what the user
+ * wrote about, so they follow the journal's rules: none with journal access off (AI-14), and
+ * entries kept from the companion are never counted (AI-15).
+ */
+export function companionTagDays(
+  repos: Pick<JournalRepositories, 'journal'>,
+  settings: Pick<Settings, 'ai.journal_access'>,
+): TagDays {
+  return async (range) =>
+    settings['ai.journal_access'] ? repos.journal.tagDays(range, { excludeKeptFromAi: true }) : [];
 }
