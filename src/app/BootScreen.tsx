@@ -1,9 +1,11 @@
 import type { BootResult } from './boot';
+import { BootUpdate, type BootUpdatePlatform } from './BootUpdate';
 import { issueUrl } from './diagnostics';
 import type { PlatformService } from '@/platform/PlatformService';
 import { tauriPlatform } from '@/platform/tauriPlatform';
 
-type Platform = Pick<PlatformService, 'appInfo' | 'openInBrowser' | 'revealInFolder' | 'dataInfo'>;
+type Platform = Pick<PlatformService, 'appInfo' | 'openInBrowser' | 'revealInFolder' | 'dataInfo'> &
+  BootUpdatePlatform;
 
 /** Ways out of an error screen. Failures here have nowhere to be shown, so they're ignored. */
 function Actions({
@@ -84,6 +86,11 @@ export function BootScreen({
             Your data was saved by a newer version of Life DB (data version {result.dbVersion}; this app reads
             up to {result.appVersion}). Install the latest version to open it. Your data has not been changed.
           </p>
+          <BootUpdate platform={platform} />
+          <Actions
+            platform={platform}
+            error={`Startup: data version ${result.dbVersion}, app reads up to ${result.appVersion}`}
+          />
         </div>
       );
     case 'migration-failed':

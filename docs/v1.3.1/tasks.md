@@ -42,7 +42,7 @@ V1.3.1 ships as **app version 1.3.1** through the updater. It has a data migrati
 
 ## Phase 62 — V1.3.1 release
 
-- [ ] 62.1 Version 1.3.1 and `RELEASE_NOTES.md` in the dev PR; an upgrade test from 1.3.0 (schema 6 → 7, data kept); the merge to `main` releases it (`docs/RELEASING.md`). [DIST-2, DIST-3]
+- [x] 62.1 Version 1.3.1 and `RELEASE_NOTES.md` in the dev PR; an upgrade test from 1.3.0 (schema 6 → 7, data kept); the merge to `main` releases it (`docs/RELEASING.md`). [DIST-2, DIST-3] *(Published 2026-12-27 as v1.3.1 by the automatic release workflow on the merge of #167; the macOS build was retried after GitHub had no runner for it.)*
 
 **✅ Done when:** 1.3.1 is published.
 

@@ -1,10 +1,8 @@
-# Life DB 1.3.2
+# Life DB 1.3.3
 
-**This update completes Money with savings goals, debt payoff and net worth.** Your data stays as it was. Life DB makes a backup before it updates your accounts and recurring items.
+**This update makes updating easier.** Your data isn't changed.
 
-- **Net worth:** the new **Net worth** tab shows everything you have minus everything you owe, how it changed this month and over 12 months, and a chart of it at the end of each month. The Overview's accounts total is now labelled Net worth.
-- **Loans and mortgages:** add them as accounts with the amount owed. Any debt can have an APR and a monthly payment.
-- **When it's paid off:** a debt's page estimates the month it's paid off and the interest until then. Type an amount in **Pay more each month** to see how much sooner you'd finish and the interest you'd save. The Net worth tab lists every debt and, once each has an estimate, when you'll be debt-free.
-- **Recurring transfers:** a recurring item can now move money between two accounts, like a monthly savings transfer or a loan payment. Transfers are never counted as spending or income.
-- **Savings goals:** a goal can now follow the balance of one or more accounts toward a target amount. Its pace and estimated finish come from the accounts' history, and the Money Overview shows your savings goals.
-- **Export:** a full export now includes debts, recurring transfers and savings goals' accounts. Exports from earlier versions still import.
+- **Update from the "Please update" screen:** if you open an older copy of Life DB on data saved by a newer version, the screen now has **Update now**. It finds the latest version, shows what's new, and installs it. If that can't work, **Open download page** takes you to the download page. The screen also has **Report an issue** and **Open log file**.
+- **Checks again when you're back online:** if the daily update check ran while you were offline, Life DB tries again when the connection comes back, instead of waiting for the next start.
+
+Copies older than 1.3.3 don't have the new button. If one of them asks you to update, download the latest version from the release page.

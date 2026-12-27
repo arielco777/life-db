@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState } from 'react';
-import { updateKeys, useAvailableUpdate, useDailyUpdateCheck } from './updates';
+import { updateKeys, useAvailableUpdate, useDailyUpdateCheck, useReconnectUpdateCheck } from './updates';
 import { flushBeforeClose } from '@/app/closeGuard';
 import { usePlatform } from '@/platform/PlatformProvider';
 import { ConfirmDialog } from '@/ui/ConfirmDialog';
@@ -15,6 +15,7 @@ const MarkdownView = lazy(() =>
  */
 export function UpdateNotice() {
   useDailyUpdateCheck();
+  useReconnectUpdateCheck();
   const update = useAvailableUpdate();
   const platform = usePlatform();
   const qc = useQueryClient();
