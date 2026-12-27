@@ -2,8 +2,9 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 /**
- * The app's only network request is the update check (NFR-2, NFR-5, tasks 9.7, 10.3). It's
- * made from Rust by tauri-plugin-updater, so the webview's CSP stays local-only.
+ * The app's only request to the network is the update check (NFR-2, NFR-5, tasks 9.7, 10.3),
+ * made from Rust by tauri-plugin-updater. The AI companion also talks to Ollama from Rust, on
+ * this computer's loopback address only (NFR-51). The webview's CSP stays local-only.
  */
 const root = join(__dirname, '..');
 const conf = JSON.parse(readFileSync(join(root, 'src-tauri/tauri.conf.json'), 'utf8'));
@@ -24,6 +25,7 @@ const csp: Record<string, string[]> = Object.fromEntries(
 const BROWSER_LINKS = [
   'https://github.com/arielco777/life-db/issues',
   'https://github.com/arielco777/life-db/releases', // the download page (UPD-2)
+  'https://ollama.com', // where to get Ollama (AI-2)
 ];
 
 /** Sources that stay on the device: the app's own files, inline data, and Tauri's IPC. */
@@ -36,7 +38,7 @@ describe('no network access (NFR-2, task 9.7)', () => {
       for (const s of sources) expect(LOCAL.has(s), `${directive} allows ${s}`).toBe(true);
   });
 
-  it('the app may open only the issue tracker and the releases in a browser', () => {
+  it('the app may open only the issue tracker, the releases and ollama.com in a browser', () => {
     const caps = JSON.parse(readFileSync(join(root, 'src-tauri/capabilities/default.json'), 'utf8'));
     const open = caps.permissions.find(
       (p: unknown) =>
@@ -57,6 +59,15 @@ describe('no network access (NFR-2, task 9.7)', () => {
 
   it('connect-src is only Tauri IPC', () => {
     expect(csp['connect-src']).toEqual(['ipc:', 'http://ipc.localhost']);
+  });
+
+  it('the model is reached only on the loopback address, without a proxy or redirects (NFR-51)', () => {
+    // The guard's behaviour is tested in ai.rs; this pins what it's given.
+    const rust = readFileSync(join(root, 'src-tauri/core/src/ai.rs'), 'utf8').split('#[cfg(test)]')[0]!;
+    expect(rust.match(/\bhttps?:\/\/[^"\s]+/g)).toEqual(['http://127.0.0.1:11434']);
+    expect(rust).toContain('const LOOPBACK: &str = "127.0.0.1";');
+    expect(rust).toContain('.no_proxy()');
+    expect(rust).toContain('.redirect(reqwest::redirect::Policy::none())');
   });
 
   it('no frontend code calls a network API or loads a remote URL', () => {

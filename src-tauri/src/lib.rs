@@ -51,6 +51,7 @@ pub fn run() {
                 DbStatus::Locked { .. } => log::info!("app lock on; waiting for unlock"),
             }
             app.manage(commands::AppDb::new(opened, data_dir, store));
+            app.manage(commands::Ai::default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -76,6 +77,11 @@ pub fn run() {
             commands::lock_replace_recovery,
             commands::lock_disable,
             commands::lock_now,
+            commands::ai_status,
+            commands::ai_pull,
+            commands::ai_route,
+            commands::ai_chat,
+            commands::ai_cancel,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Life DB");
