@@ -122,7 +122,8 @@ A question that fits none of them gets: *"I can't answer that from your data yet
 **AI-12 Answers cite their facts.** The answer SHALL be written from the facts and excerpts only, with citations such as [1] after the sentences that use them. In the answer:
 - each citation is a link to its fact's page or its journal entry;
 - under the answer, **Based on** lists every fact and excerpt that was given, folded, so the user can check the numbers;
-- citations to facts that weren't given are removed.
+- citations to facts that weren't given are removed;
+- **no invented numbers:** examples in the prompts SHALL NOT contain anything that could pass for the user's data. They use clearly made-up subjects and values. When an answer contains a number that isn't in any of its sources, the answer shows a small note under it: *"Some numbers here aren't in the sources. Check them in Based on."* (design §4.6). Decided by the spec agent while the user was away, after live tests showed models repeating a prompt example's sleep figures as the user's data.
 
 **AI-13 When it goes wrong.** Each of these SHALL show a message in the chat, keep the question, and offer **Try again**:
 - Ollama stopped or can't be reached: *"Couldn't reach Ollama. Is it still running?"*;

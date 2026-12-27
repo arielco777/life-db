@@ -216,6 +216,8 @@ The JSON schema sent as Ollama's `format` is generated from this (`zod-to-json-s
 ### 4.2 Resolve (`resolve.ts`)
 
 - **Names:** each name is matched to live records (archived included) by: exact (case ignored) → starts-with → contains → a small edit distance (≤ 2 for names of 5+ characters). One match: use it. Several equally good: a **clarify** message with up to 5 options. None: clarify with *"I couldn't find a habit called 'jogging'. Did you mean:"* and the closest 5, or, with none close, a notice.
+- **Focus** (`focusRoute`): each question type resolves only the record kinds it uses (habit and connections → habits; goals → goals; money → spending categories and accounts; other types → none). Of those, only names that the question, or the question it follows up, mentions are kept. A model that lists unrelated names ("Groceries" for a sleep question) no longer stops the answer.
+- **Periods from the question first** (`periodFromText`, `periodText.ts`): common phrases (yesterday, this/last week, last weekend, last month, a month name with or without a year, this/last summer, "the last 3 weeks"…) are read from the question against the logical today, and win over the model's period. The route prompt also lists those periods with their dates, for the model to copy.
 - **Period:** `last_days` → `today − (days − 1) … today`; `range` clamped to `… today`, with `from ≤ to`; missing → the type's default: habit 30 days, what_changed 90 days, connections all time, goals now, money the current month, period 7 days, journal all time.
 - Output: `ResolvedQuestion` with record IDs and dates, or `{ clarify }`.
 
@@ -262,7 +264,10 @@ System message rules:
 - put [n] after each sentence that uses source n;
 - never add numbers that aren't in the sources;
 - if the sources don't answer the question, say so;
-- talk to the user as "you".
+- talk to the user as "you";
+- use dates exactly as the sources write them.
+
+A worked citation example is included. **It has no numbers at all**: the first version's 6.4 h and 7.1 h of sleep leaked into real answers as the user's data. The route prompt has full JSON examples and says to name only what the question names; follow-ups keep their type.
 
 Then the sources, numbered: facts first (1…k), then excerpts (k+1…), each `[n] <sentence>` or `[n] Journal, <date>, "<title>": <excerpt>`. Then the last 3 exchanges and the question.
 
@@ -280,7 +285,9 @@ companionJournal(repos: Pick<Repositories, 'journal' | 'search'>, settings, q: R
 
 ### 4.6 Citations (`citations.ts`)
 
-`parseCitations(text, sourceCount)` finds `[n]` and `[n, m]`. Valid ones become links (UI); invalid ones are removed, along with any space left before them. It runs on the streamed text as it grows (only complete brackets) and on the final text.
+`parseCitations(text, sourceCount)` finds `[n]` and `[n, m]`. Valid ones become links (UI); invalid ones are removed, along with any space left before them. It runs on the streamed text as it grows (only complete brackets) and on the final text. Wordy citations are normalised first: "source 1", "(source 1)", "[source 1]", "in source [1]", "sources 1 and 2" become [1] and [1, 2].
+
+**Number check** (`unsupportedNumbers(answer, sources)`, AI-12, used by tests, live checks and the UI note): numbers in the final answer (ignoring citation brackets, and dates and years that match a source's date) are compared with the numbers in the source texts, after normalising (`6.4`, `6.40`, `$1,200` = `1200`). Any that don't appear add the note under the answer. It's a hint, not a filter; the answer isn't changed. Tests: fixture answers with an invented number get the note; faithful ones don't.
 
 ### 4.7 The pipeline (`createAskRunner`, `src/app/askRunner.ts`)
 
@@ -371,6 +378,20 @@ Everything runs on this computer. Life DB talks only to Ollama at 127.0.0.1:1143
 - **Components (jsdom + axe):** status states and *Check again*; download with progress and cancel; first-use note once; asking with the fake model: steps, streamed answer, citations, *Based on*, Stop, errors and *Try again*, clarify buttons, follow-ups sending the last 3 exchanges; chat rename, delete, delete all, cleanup at startup; journal access confirmation; *Keep from companion* and the *Private* label; Ask in the Review group.
 - **Perf:** NFR-50 on the dataset, facts for each type.
 - **Manual before release** (needs Ollama): download a recommended model, ask one question of each type, stop an answer, quit Ollama mid-answer.
+
+## 6a. As built (phases 72 and 74)
+
+Recorded from the developers' reports; they take precedence over the sections above where they differ.
+
+- **Route prompt:** tag names are **not** sent (they can reveal private topics). Habit, goal, category, account and event names still are.
+- **Facts are loaded from repositories**, not `fetchQuery`.
+- **Period facts** have no 10-day minimum; **tag days** follow the journal rules (access and *Keep from companion*).
+- **Goals with no pace** get a fact saying why (no target date, not active…).
+- **Journal search:** each search word is searched on its own and the results merged, newest first. When nothing matches, the companion uses `NO_JOURNAL_MATCH_TEXT` rather than inventing.
+- **`sources` holds facts only**; excerpts live only in `ai_message_excerpts` (§2.1).
+- **Import:** the privacy sweep (clearing excerpts of deleted or kept entries) also runs after an import.
+- **Export:** the AI tables come last; tombstones keep `seq`.
+- **Removal** of many chats is done in chunks, and the startup cleanup runs after the automatic backup.
 
 ## 7. Open questions
 
