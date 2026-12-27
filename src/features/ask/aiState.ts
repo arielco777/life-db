@@ -39,3 +39,21 @@ export function aiState(status: AiStatus, chosen: string): AiState {
   if (!models.some((m) => m.name === model)) return { kind: 'model_missing', model };
   return { kind: 'ready', model };
 }
+
+/** The models that can turn text into vectors, for searching by meaning (SEM-1). */
+export const searchModels = (status: AiStatus): AiModel[] =>
+  status.models.filter((m) => m.kind === 'embedding');
+
+/** Whether searching by meaning has a model (design §3); Ollama itself is `aiState`'s part. */
+export type SearchModelState =
+  | { kind: 'no_model' }
+  | { kind: 'model_missing'; model: string }
+  | { kind: 'ready'; model: string; digest: string };
+
+/** Unlike the chat model, none is used until one is chosen: it would start reading the journal. */
+export function searchModelState(status: AiStatus, chosen: string): SearchModelState {
+  if (!chosen) return { kind: 'no_model' };
+  const model = searchModels(status).find((m) => m.name === chosen);
+  if (!model) return { kind: 'model_missing', model: chosen };
+  return { kind: 'ready', model: model.name, digest: model.digest };
+}

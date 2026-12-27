@@ -112,6 +112,7 @@ pub fn run() {
             commands::ai_pull,
             commands::ai_route,
             commands::ai_chat,
+            commands::ai_embed,
             commands::ai_cancel,
         ])
         .run(context)

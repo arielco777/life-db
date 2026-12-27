@@ -100,6 +100,36 @@ describe('tauriPlatform.ai', () => {
     expect(seen).toEqual([null, 0.25]);
   });
 
+  it('embed sends 16 texts at a time and keeps their order (SEM-1)', async () => {
+    const inputs = Array.from({ length: 35 }, (_, i) => `text ${i}`);
+    const calls = ipc((_cmd, args) => (args.inputs as string[]).map((t) => [Number(t.slice(5)), 1]));
+    const vectors = await ai.embed('e', inputs, new AbortController().signal);
+    expect(vectors).toEqual(inputs.map((_, i) => [i, 1]));
+    expect(calls.map((c) => [c.cmd, (c.args.inputs as string[]).length])).toEqual([
+      ['ai_embed', 16],
+      ['ai_embed', 16],
+      ['ai_embed', 3],
+    ]);
+    expect(new Set(calls.map((c) => c.args.requestId)).size).toBe(3);
+
+    expect(await ai.embed('e', [], new AbortController().signal)).toEqual([]);
+    expect(calls).toHaveLength(3);
+  });
+
+  it('aborting an embed cancels the group under way and sends no more', async () => {
+    const abort = new AbortController();
+    const calls = ipc((cmd, args) => {
+      if (cmd === 'ai_cancel') return null;
+      if (calls.length === 1) return (args.inputs as string[]).map(() => [1]);
+      queueMicrotask(() => abort.abort());
+      return new Promise(() => {});
+    });
+    const inputs = Array.from({ length: 40 }, () => 'text');
+    await expect(ai.embed('e', inputs, abort.signal)).rejects.toMatchObject({ kind: 'cancelled' });
+    expect(calls.map((c) => c.cmd)).toEqual(['ai_embed', 'ai_embed', 'ai_cancel']);
+    expect(calls[2]!.args.requestId).toBe(calls[1]!.args.requestId);
+  });
+
   it("keeps Rust's error kind, and calls anything else http", async () => {
     ipc(() => Promise.reject({ kind: 'model_missing', message: 'model "m" not found' }));
     await expect(ai.route('m', messages, {})).rejects.toMatchObject({

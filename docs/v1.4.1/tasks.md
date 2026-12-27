@@ -24,8 +24,8 @@ Two tracks, as in V1.4.0:
 
 ## Phase 76 — Embeddings
 
-- [ ] 76.1 Rust `ai_embed` on `/api/embed` with `local_only`, cancel and vector checks; `AiModel.digest` from `/api/tags` (`kind` is already in 1.4.0, #195). Rust tests. [SEM-1, SEM-8, NFR-51]
-- [ ] 76.2 `platform.ai.embed` with groups of 16, and the fake with vectors set by tests; chat and search model lists split by kind (the `aiState` chat-only auto-choice is already in 1.4.0); `RECOMMENDED_EMBED_MODELS` with prefixes and threshold; MB sizes; search status. [SEM-1, AI-3]
+- [x] 76.1 Rust `ai_embed` on `/api/embed` with `local_only`, cancel and vector checks; `AiModel.digest` from `/api/tags` (`kind` is already in 1.4.0, #195). Rust tests. [SEM-1, SEM-8, NFR-51]
+- [x] 76.2 `platform.ai.embed` with groups of 16, and the fake with vectors set by tests; chat and search model lists split by kind (the `aiState` chat-only auto-choice is already in 1.4.0); `RECOMMENDED_EMBED_MODELS` with prefixes and threshold; MB sizes; search status. [SEM-1, AI-3]
 - [ ] 76.3 `0010_journal_chunks.sql` (chunks and index state), `ai.embed_model`, `JournalChunkRepository`, the privacy sweep deleting chunks and state. Migration and repository tests. [SEM-2, SEM-4]
 
 - [x] 76.5 **Test copy, first:** `tauri.test.conf.json`, `npm run tauri:test`, the keyring service and updater by identifier, the debug-build guard, `isTestCopy`, the navigation band, the Updates text, *Fill with made-up data*, and the workflow note. Tests. Done first so the rest of V1.4.1 can be tried live. [DIST-7]

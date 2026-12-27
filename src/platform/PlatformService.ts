@@ -74,6 +74,8 @@ export interface AiModel {
   sizeBytes: number;
   /** What it's for: only chat models can answer questions. */
   kind: 'chat' | 'embedding';
+  /** Changes when Ollama updates the model under the same name (SEM-3). */
+  digest: string;
 }
 
 /** What asking Ollama for its state found (AI-2). `version` is missing when it isn't running. */
@@ -113,6 +115,11 @@ export interface AiService {
     onToken: (token: string) => void,
     signal: AbortSignal,
   ): Promise<void>;
+  /**
+   * A vector for each text, in the same order and all of the same length (SEM-1). Aborting
+   * rejects at once, without waiting for the model.
+   */
+  embed(model: string, inputs: string[], signal: AbortSignal): Promise<number[][]>;
 }
 
 /**

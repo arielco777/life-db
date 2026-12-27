@@ -2,12 +2,12 @@
 import { screen, waitFor } from '@testing-library/react';
 import { fakePlatform } from '../../../tests/fakePlatform';
 import { renderWithApp } from '../../../tests/render';
-import { aiState } from './aiState';
-import { RECOMMENDED_MODELS } from './models';
+import { aiState, searchModels, searchModelState } from './aiState';
+import { embedModelInfo, modelSize, RECOMMENDED_EMBED_MODELS, RECOMMENDED_MODELS } from './models';
 import { useAiStatus } from './useAiStatus';
 import type { AiStatus } from '@/platform/PlatformService';
 
-const model = (name: string) => ({ name, sizeBytes: 1, kind: 'chat' as const });
+const model = (name: string) => ({ name, sizeBytes: 1, kind: 'chat' as const, digest: `sha-${name}` });
 const running = (version: string, ...names: string[]): AiStatus => ({
   running: true,
   version,
@@ -49,6 +49,43 @@ describe('aiState (AI-2, design §3.3)', () => {
 
   it('recommends only qwen2.5:7b', () => {
     expect(RECOMMENDED_MODELS.map((m) => m.name)).toEqual(['qwen2.5:7b']);
+  });
+});
+
+describe('search models (SEM-1)', () => {
+  const embed = { ...model('nomic-embed-text:latest'), kind: 'embedding' as const };
+  const status = { ...running('0.5.0', 'qwen2.5:7b'), models: [model('qwen2.5:7b'), embed] };
+
+  it('lists only models that can embed', () => {
+    expect(searchModels(status)).toEqual([embed]);
+  });
+
+  it.each([
+    ['none chosen, although Ollama has one', '', { kind: 'no_model' }],
+    ['the chosen one was removed', 'gone', { kind: 'model_missing', model: 'gone' }],
+    ['a chat model can’t be one', 'qwen2.5:7b', { kind: 'model_missing', model: 'qwen2.5:7b' }],
+    ['ready', embed.name, { kind: 'ready', model: embed.name, digest: embed.digest }],
+  ])('%s', (_name, chosen, expected) => {
+    expect(searchModelState(status, chosen)).toEqual(expected);
+  });
+
+  it('the recommended one is named as Ollama lists it, with its prefixes', () => {
+    expect(RECOMMENDED_EMBED_MODELS.map((m) => m.name)).toEqual(['nomic-embed-text:latest']);
+    expect(embedModelInfo('nomic-embed-text:latest')).toMatchObject({
+      documentPrefix: 'search_document: ',
+      queryPrefix: 'search_query: ',
+      threshold: 0.55,
+    });
+    expect(embedModelInfo('other:latest')).toEqual({ documentPrefix: '', queryPrefix: '', threshold: 0.55 });
+  });
+
+  it.each([
+    [274_302_450, '274 MB'],
+    [999_400_000, '999 MB'],
+    [999_600_000, '1.0 GB'],
+    [4_683_087_332, '4.7 GB'],
+  ])('shows %d bytes as %s', (bytes, text) => {
+    expect(modelSize(bytes)).toBe(text);
   });
 });
 
