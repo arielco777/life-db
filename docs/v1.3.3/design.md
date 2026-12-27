@@ -29,8 +29,9 @@ type BootUpdateState =
   | { step: 'checking' }
   | { step: 'found'; update: AvailableUpdate }
   | { step: 'installing'; update: AvailableUpdate; progress: number | null }
-  | { step: 'restarting' }
-  | { step: 'error'; kind: 'check' | 'none' | 'install' | 'restart'; update?: AvailableUpdate };
+  | { step: 'restarting'; update: AvailableUpdate }              // "Restarting into Life DB X…"
+  | { step: 'error'; kind: 'check' | 'none' }
+  | { step: 'error'; kind: 'install' | 'restart'; update: AvailableUpdate };
 ```
 
 | From | Event | To |
@@ -86,6 +87,8 @@ Couldn't check for updates. Check your internet connection and try again.
 
 The opener allow list permits only `https://github.com/arielco777/life-db/issues/*` today, so opening `RELEASES_URL` would be refused at runtime. Add `https://github.com/arielco777/life-db/releases/*` to the `opener:allow-open-url` list. In the capability's `description`, change "opens only the project's GitHub issues page in the browser (DIST-4)" to "opens only the project's GitHub issues and releases pages in the browser (DIST-4, UPD-2)".
 
+`tests/network.test.ts` (NFR-2's guard on the URLs the app may open) allows the releases pages too.
+
 ## 3. Retry when back online (`src/features/updates/updates.ts`)
 
 ```ts
@@ -93,8 +96,11 @@ The opener allow list permits only `https://github.com/arielco777/life-db/issues
 export function useReconnectUpdateCheck() {
   const { settings, loaded } = useSettingsState();
   const check = useCheckForUpdates();
+  // Any update check in flight, the daily one included: they're separate useMutation
+  // instances, so check.isPending alone can't see the daily check.
+  const checking = useIsMutating({ mutationKey: updateKeys.check }) > 0;
   const onOnline = useEffectEvent(() => {
-    if (!loaded || check.isPending || !settings['updates.enabled']) return;
+    if (!loaded || checking || !settings['updates.enabled']) return;
     if (!isCheckDue(settings['updates.last_checked'], new Date())) return;
     check.mutate();
   });
@@ -109,14 +115,14 @@ export function useReconnectUpdateCheck() {
 - Called from `UpdateNotice`, next to `useDailyUpdateCheck()`, so it runs only inside the app shell.
 - Each `online` event triggers at most one check. Because `last_checked` is saved on success, later reconnects that day aren't due. Failures stay silent and are logged (as `useCheckForUpdates` does).
 - `useEffectEvent` (React 19.2, as in `DayPage.tsx` and `EntryMenu.tsx`) reads the latest settings and pending state without re-adding the listener, and without writing a ref during render (React Compiler lint). Turning updates off takes effect at once.
-- The pending guard also covers the daily check and an `online` event both firing at start.
+- `useCheckForUpdates` gets `mutationKey: updateKeys.check` (`['update', 'check']`), so the guard sees every update check, and covers the daily check and an `online` event both firing at start.
 - This doesn't change SAVE-6: it's a network request the app starts, not a database write waiting for the network.
 
 ## 4. Testing
 
 - **`BootUpdate.test.tsx`** (jsdom + axe, fake platform): idle → checking → found → installing (progress) → `restartApp` called; check throws → *Couldn't check*; check returns null → *No newer version*; install throws → *couldn't be installed*, *Try again* reinstalls without a new check; `restartApp` throws → *was installed. Close and reopen*, *Try again* calls `restartApp` again without reinstalling; *Open download page* opens `RELEASES_URL`; buttons disabled while busy. It also checks that no repository or QueryClient is used: render with no providers at all.
-- **`BootScreen` test (`src/app/boot.test.tsx`):** the `too-new` case shows its text, *Update now*, and now the *Report an issue* / *Open log file* row. The fake platform there gains `checkForUpdate`, `restartApp` and `log`, since BootScreen's `Platform` `Pick` widens.
-- **`updates.test.tsx`:** `window.dispatchEvent(new Event('online'))` (works under jsdom) runs the check when due and enabled; no check when not due, when `updates.enabled` is off, when a check is pending, or before settings load; a failed check leaves `last_checked` unchanged and a later `online` event checks again.
+- **`too-new` screen** (in `BootUpdate.test.tsx`): its text, *Update now*, and now the *Report an issue* / *Open log file* row. The shared `tests/fakePlatform.ts` already has `checkForUpdate`, `restartApp` and `log`, so `boot.test.tsx` needs no change.
+- **`updates.test.tsx`:** `window.dispatchEvent(new Event('online'))` (works under jsdom) runs the check when due and enabled; no check when not due, when `updates.enabled` is off, when a check is pending (the daily one included); a failed check leaves `last_checked` unchanged and a later `online` event checks again. The "settings not loaded yet" guard has no test: it's hard to stage with real repositories.
 
 ## 5. Open questions
 
