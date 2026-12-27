@@ -332,6 +332,8 @@ function Summary({ plan, done }: { plan: ImportPlan; done?: boolean }) {
   const merged = [
     combined.tags && `${combined.tags} ${combined.tags === 1 ? 'tag' : 'tags'}`,
     combined.categories && `${combined.categories} ${combined.categories === 1 ? 'category' : 'categories'}`,
+    combined.moneyCategories &&
+      `${combined.moneyCategories} ${combined.moneyCategories === 1 ? 'spending category' : 'spending categories'}`,
   ].filter(Boolean);
   if (mode === 'replace')
     return (
@@ -346,7 +348,7 @@ function Summary({ plan, done }: { plan: ImportPlan; done?: boolean }) {
         </li>
       </ul>
     );
-  if (!add && !update && !remove && merged.length === 0)
+  if (!add && !update && !remove && merged.length === 0 && plan.renamedAccounts === 0)
     return <p>Everything in this export is already here, so nothing will change.</p>;
   return (
     <ul className="import-summary">
@@ -369,6 +371,13 @@ function Summary({ plan, done }: { plan: ImportPlan; done?: boolean }) {
         <li>
           <strong>{done ? 'Combined' : 'Combines'}</strong> {merged.join(' and ')} with yours of the same
           name.
+        </li>
+      )}
+      {plan.renamedAccounts > 0 && (
+        <li>
+          <strong>{done ? 'Renamed' : 'Renames'}</strong>{' '}
+          {plan.renamedAccounts === 1 ? 'an account' : `${plan.renamedAccounts} accounts`} with the same name
+          as one of yours, adding “(imported)”, so their balances stay apart.
         </li>
       )}
     </ul>

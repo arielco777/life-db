@@ -3,15 +3,15 @@ import { isoDate, isoMonth } from './schemas';
 import type { Settings } from './types';
 
 /**
- * The Life DB export file, format 3 (V1.5 design §2.1, EXP-1; duties added in V1.6, DUTY-14;
- * goal progress history in V2.2, GOAL-8). It mirrors the tables, one
+ * The Life DB export file, format 4 (V1.5 design §2.1, EXP-1; duties added in V1.6, DUTY-14;
+ * goal progress history in V2.2, GOAL-8; Money in V1.3.0, MNY-13). It mirrors the tables, one
  * array per table with columns in camelCase, so it is lossless and import is plain inserts.
  * Defined once here: export output is typed by it and import parses with it.
  *
  * Deleted rows are **tombstones**: id, timestamps and their reference columns (required
  * foreign keys and natural-ID parts), never names, text, values or notes.
  */
-export const EXPORT_FORMAT = 3;
+export const EXPORT_FORMAT = 4;
 export const EXPORT_APP = 'life-db';
 
 const timestamp = z
@@ -25,6 +25,8 @@ const nullable = <T extends z.ZodType>(t: T) => t.nullable();
 const int = z.number().int();
 const num = z.number().finite();
 const priority = z.enum(['low', 'medium', 'high']);
+/** Whole cents, as the money tables store them (NFR-39). */
+const cents = z.number().int().min(1).max(99_999_999_999);
 
 /** One table: its SQL name, live-row columns, the columns a tombstone keeps, booleans. */
 interface TableSpec<S extends z.ZodRawShape, R extends keyof S & string> {
@@ -185,6 +187,66 @@ export const EXPORT_TABLES = {
     refs: ['tagId', 'entityType', 'entityId'],
     booleans: [],
   }),
+  accounts: spec({
+    sql: 'accounts',
+    columns: {
+      name: text,
+      kind: z.enum(['cash', 'checking', 'savings', 'credit_card']),
+      openingBalanceCents: int,
+      openingDate: isoDate,
+      note: nullable(text),
+      sortOrder: int,
+      archivedAt: nullable(timestamp),
+    },
+    refs: [],
+    booleans: [],
+  }),
+  moneyCategories: spec({
+    sql: 'money_categories',
+    columns: {
+      name: text,
+      kind: z.enum(['expense', 'income']),
+      sortOrder: int,
+      isDefault: z.boolean(),
+      archivedAt: nullable(timestamp),
+    },
+    refs: [],
+    booleans: ['isDefault'],
+  }),
+  recurringItems: spec({
+    sql: 'recurring_items',
+    columns: {
+      name: text,
+      type: z.enum(['expense', 'income']),
+      amountCents: cents,
+      accountId: id,
+      categoryId: nullable(id),
+      frequency: z.enum(['weekly', 'monthly', 'yearly']),
+      firstDate: isoDate,
+      nextDue: isoDate,
+      note: nullable(text),
+      stoppedAt: nullable(timestamp),
+      sortOrder: int,
+    },
+    refs: ['accountId', 'categoryId'],
+    booleans: [],
+  }),
+  transactions: spec({
+    sql: 'transactions',
+    columns: {
+      type: z.enum(['expense', 'income', 'transfer']),
+      amountCents: cents,
+      date: isoDate,
+      accountId: id,
+      toAccountId: nullable(id),
+      categoryId: nullable(id),
+      recurringId: nullable(id),
+      description: nullable(text),
+      note: nullable(text),
+    },
+    refs: ['accountId', 'toAccountId', 'categoryId', 'recurringId'],
+    booleans: [],
+  }),
 } as const;
 
 export type ExportTable = keyof typeof EXPORT_TABLES;
@@ -214,6 +276,10 @@ const S = {
   journalEntries: rowSchemas(EXPORT_TABLES.journalEntries),
   lifeEvents: rowSchemas(EXPORT_TABLES.lifeEvents),
   entityTags: rowSchemas(EXPORT_TABLES.entityTags),
+  accounts: rowSchemas(EXPORT_TABLES.accounts),
+  moneyCategories: rowSchemas(EXPORT_TABLES.moneyCategories),
+  recurringItems: rowSchemas(EXPORT_TABLES.recurringItems),
+  transactions: rowSchemas(EXPORT_TABLES.transactions),
 };
 export const EXPORT_ROW_SCHEMAS = S;
 
@@ -263,6 +329,10 @@ export const exportFileSchema = z.object({
   journalEntries: z.array(S.journalEntries.row),
   lifeEvents: z.array(S.lifeEvents.row),
   entityTags: z.array(S.entityTags.row),
+  accounts: z.array(S.accounts.row),
+  moneyCategories: z.array(S.moneyCategories.row),
+  recurringItems: z.array(S.recurringItems.row),
+  transactions: z.array(S.transactions.row),
 });
 
 export type ExportFile = z.infer<typeof exportFileSchema>;
@@ -283,6 +353,21 @@ export function upgradeFormat1To2(raw: Record<string, unknown>): Record<string, 
 export function upgradeFormat2To3(raw: Record<string, unknown>): Record<string, unknown> {
   return { ...raw, format: 3, goalProgress: raw.goalProgress ?? [] };
 }
+/**
+ * Format 3 (V2.2) → 4 (V1.3.0): empty Money tables. An older file brings no spending
+ * categories, so the app's seeded ones (the same fixed IDs on every install) stay (design §2.4).
+ */
+export function upgradeFormat3To4(raw: Record<string, unknown>): Record<string, unknown> {
+  return {
+    ...raw,
+    format: 4,
+    accounts: raw.accounts ?? [],
+    moneyCategories: raw.moneyCategories ?? [],
+    recurringItems: raw.recurringItems ?? [],
+    transactions: raw.transactions ?? [],
+  };
+}
+
 export type ExportRow<T extends ExportTable> = ExportFile[T][number];
 
 /** `frequency_rest` → `frequencyRest`. */

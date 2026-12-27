@@ -2,6 +2,7 @@ import type { SqlParam, SqlStatement } from '../../driver';
 import type { RepoContext } from '../context';
 import { isValidSetting } from '../repositories/settings';
 import { DomainError } from '@/domain/errors';
+import { DEFAULT_MONEY_CATEGORY_IDS } from '@/domain/ids';
 import {
   expectedNaturalId,
   referencedTable,
@@ -26,43 +27,58 @@ import {
  */
 
 type Row = Record<string, unknown> & { id: string; updatedAt: string; deletedAt: string | null };
-type AppRow = { updatedAt: string; deletedAt: string | null; name?: string };
+type AppRow = { updatedAt: string; deletedAt: string | null; name?: string; kind?: string };
 type AppIndex = Record<ExportTable, Map<string, AppRow>>;
 
 const rowsOf = (file: ExportFile, table: ExportTable) => file[table] as unknown as Row[];
 const isLive = (r: { deletedAt: string | null }) => r.deletedAt === null;
 const zero = (): TableCounts => ({ add: 0, update: 0, remove: 0, unchanged: 0 });
 
+/** "a habit", "an account". */
+const article = (noun: string) => `${/^[aeiou]/.test(noun) ? 'an' : 'a'} ${noun}`;
+
 const fail = (message: string): never => {
   throw new DomainError('validation', message);
 };
 
-/** id, updated_at, deleted_at (and the name, for tags and categories) of every app row. */
+/** id, updated_at, deleted_at (and the name, for tags, categories and accounts) of every app row. */
 async function loadAppIndex(ctx: RepoContext): Promise<AppIndex> {
   const out = {} as AppIndex;
   for (const table of EXPORT_TABLE_NAMES) {
-    const withName = table === 'tags' || table === 'categories';
+    const withName = ['tags', 'categories', 'accounts', 'moneyCategories'].includes(table);
+    const withKind = table === 'moneyCategories';
     const rows = await ctx.db.query<{
       id: string;
       updated_at: string;
       deleted_at: string | null;
       name?: string;
-    }>(`SELECT id, updated_at, deleted_at${withName ? ', name' : ''} FROM ${EXPORT_TABLES[table].sql}`);
+      kind?: string;
+    }>(
+      `SELECT id, updated_at, deleted_at${withName ? ', name' : ''}${withKind ? ', kind' : ''} FROM ${EXPORT_TABLES[table].sql}`,
+    );
     out[table] = new Map(
-      rows.map((r) => [r.id, { updatedAt: r.updated_at, deletedAt: r.deleted_at, name: r.name }]),
+      rows.map((r) => [
+        r.id,
+        { updatedAt: r.updated_at, deletedAt: r.deleted_at, name: r.name, kind: r.kind },
+      ]),
     );
   }
   return out;
 }
 
 /**
- * IMP-4: a tag or custom category in the file with the same name as a *different* live
- * one in the app is combined with the app's (TAG-4 merge): the file's record is dropped,
- * and everything that used it moves to the app's. Tag links get their natural ID again,
- * because it includes the tag's ID. Returns the rewritten file and how many were combined.
+ * IMP-4: a tag, custom category or spending category in the file with the same name as a
+ * *different* live one in the app is combined with the app's (TAG-4 merge): the file's
+ * record is dropped, and everything that used it moves to the app's. Tag links get their
+ * natural ID again, because it includes the tag's ID. Same-name accounts are renamed
+ * instead. Returns the rewritten file and how many were combined or renamed.
  */
 function combineSameNames(file: ExportFile, app: AppIndex) {
-  const remapFor = (table: 'tags' | 'categories') => {
+  type Named = 'tags' | 'categories' | 'moneyCategories' | 'accounts';
+  /** Tags and categories match by name; spending categories by kind and name (MNY-10). */
+  const keyOf = (table: Named, r: Record<string, unknown>) =>
+    `${table === 'moneyCategories' ? `${String(r.kind)}:` : ''}${String(r.name).toLowerCase()}`;
+  const remapFor = (table: Named) => {
     const fileById = new Map(rowsOf(file, table).map((r) => [r.id, r]));
     // App records this merge will delete can't absorb anything.
     const willBeDeleted = (id: string, a: AppRow) => {
@@ -72,29 +88,55 @@ function combineSameNames(file: ExportFile, app: AppIndex) {
     const byName = new Map<string, string>();
     for (const [id, a] of app[table])
       if (a.deletedAt === null && a.name !== undefined && !willBeDeleted(id, a))
-        byName.set(a.name.toLowerCase(), id);
+        byName.set(keyOf(table, a), id);
     const remap = new Map<string, string>();
     for (const r of rowsOf(file, table)) {
       if (!isLive(r)) continue;
-      const target = byName.get(String(r.name).toLowerCase());
+      const target = byName.get(keyOf(table, r));
       if (target && target !== r.id) remap.set(r.id, target);
     }
-    return remap;
+    return { remap, taken: new Set([...byName.keys()]) };
   };
-  const tags = remapFor('tags');
-  const categories = remapFor('categories');
-  if (tags.size === 0 && categories.size === 0) return { file, combined: { tags: 0, categories: 0 } };
+  const tags = remapFor('tags').remap;
+  const categories = remapFor('categories').remap;
+  const moneyCategories = remapFor('moneyCategories').remap;
+  // Accounts aren't combined: their balances would mix. One with the name of a different
+  // account in the app is kept apart under a new name, "Checking (imported)".
+  const accountClash = remapFor('accounts');
+  const renamed = new Map<string, string>();
+  const taken = new Set([
+    ...accountClash.taken,
+    ...rowsOf(file, 'accounts')
+      .filter(isLive)
+      .map((r) => keyOf('accounts', r)),
+  ]);
+  for (const id of accountClash.remap.keys()) {
+    const r = rowsOf(file, 'accounts').find((a) => a.id === id)!;
+    let name = `${String(r.name).slice(0, 69)} (imported)`;
+    for (let n = 2; taken.has(name.toLowerCase()); n++)
+      name = `${String(r.name).slice(0, 65)} (imported ${n})`;
+    taken.add(name.toLowerCase());
+    renamed.set(id, name);
+  }
+  const combined = { tags: tags.size, categories: categories.size, moneyCategories: moneyCategories.size };
+  if (tags.size === 0 && categories.size === 0 && moneyCategories.size === 0 && renamed.size === 0)
+    return { file, combined, renamedAccounts: 0 };
 
   const out = { ...file } as Record<string, unknown>;
+  const moveCategory = (map: Map<string, string>) => (r: Row) =>
+    typeof r.categoryId === 'string' && map.has(r.categoryId)
+      ? { ...r, categoryId: map.get(r.categoryId) }
+      : r;
   out.tags = file.tags.filter((t) => !tags.has(t.id));
   out.categories = file.categories.filter((c) => !categories.has(c.id));
-  for (const table of ['habits', 'goals', 'journalEntries', 'lifeEvents'] as const) {
-    out[table] = rowsOf(file, table).map((r) =>
-      typeof r.categoryId === 'string' && categories.has(r.categoryId)
-        ? { ...r, categoryId: categories.get(r.categoryId) }
-        : r,
-    );
-  }
+  for (const table of ['habits', 'goals', 'journalEntries', 'lifeEvents'] as const)
+    out[table] = rowsOf(file, table).map(moveCategory(categories));
+  out.moneyCategories = file.moneyCategories.filter((c) => !moneyCategories.has(c.id));
+  for (const table of ['recurringItems', 'transactions'] as const)
+    out[table] = rowsOf(file, table).map(moveCategory(moneyCategories));
+  out.accounts = rowsOf(file, 'accounts').map((a) =>
+    renamed.has(a.id) ? { ...a, name: renamed.get(a.id) } : a,
+  );
   // Two links can become the same one (the entity was tagged with both): keep the newest.
   const links = new Map<string, Row>();
   for (const r of rowsOf(file, 'entityTags')) {
@@ -104,7 +146,7 @@ function combineSameNames(file: ExportFile, app: AppIndex) {
     if (!prev || link.updatedAt > prev.updatedAt) links.set(link.id, link);
   }
   out.entityTags = [...links.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
-  return { file: out as ExportFile, combined: { tags: tags.size, categories: categories.size } };
+  return { file: out as ExportFile, combined, renamedAccounts: renamed.size };
 }
 
 /**
@@ -133,7 +175,7 @@ function checkReferences(file: ExportFile, app: AppIndex | null) {
           return false;
         }
         return fail(
-          `This export can’t be imported: a ${TABLE_LABELS[table].one} refers to a ${TABLE_LABELS[target].one} that isn’t in the file${app ? ' or in Life DB' : ''}.`,
+          `This export can’t be imported: ${article(TABLE_LABELS[table].one)} refers to ${article(TABLE_LABELS[target].one)} that isn’t in the file${app ? ' or in Life DB' : ''}.`,
         );
       }
       return true;
@@ -145,7 +187,9 @@ function checkReferences(file: ExportFile, app: AppIndex | null) {
 export async function planImport(ctx: RepoContext, input: ExportFile, mode: ImportMode): Promise<ImportPlan> {
   const app = await loadAppIndex(ctx);
   const combinedResult =
-    mode === 'merge' ? combineSameNames(input, app) : { file: input, combined: { tags: 0, categories: 0 } };
+    mode === 'merge'
+      ? combineSameNames(input, app)
+      : { file: input, combined: { tags: 0, categories: 0, moneyCategories: 0 }, renamedAccounts: 0 };
   const { file, dropped } = checkReferences(combinedResult.file, mode === 'merge' ? app : null);
 
   const counts = Object.fromEntries(EXPORT_TABLE_NAMES.map((t) => [t, zero()])) as Record<
@@ -156,7 +200,12 @@ export async function planImport(ctx: RepoContext, input: ExportFile, mode: Impo
     const c = counts[table];
     if (mode === 'replace') {
       c.add = rowsOf(file, table).filter(isLive).length;
-      c.remove = [...app[table].values()].filter(isLive).length;
+      // Seeded spending categories the file doesn't have are kept (see applyImport).
+      const kept = (id: string) =>
+        table === 'moneyCategories' &&
+        (Object.values(DEFAULT_MONEY_CATEGORY_IDS) as string[]).includes(id) &&
+        !rowsOf(file, table).some((r) => r.id === id);
+      c.remove = [...app[table]].filter(([id, a]) => isLive(a) && !kept(id)).length;
       continue;
     }
     for (const r of rowsOf(file, table)) {
@@ -171,7 +220,14 @@ export async function planImport(ctx: RepoContext, input: ExportFile, mode: Impo
       } else c.unchanged++;
     }
   }
-  return { mode, file, counts, combined: combinedResult.combined, droppedDeletions: dropped };
+  return {
+    mode,
+    file,
+    counts,
+    combined: combinedResult.combined,
+    renamedAccounts: combinedResult.renamedAccounts,
+    droppedDeletions: dropped,
+  };
 }
 
 // ───────── apply ─────────
@@ -206,6 +262,21 @@ function tombstoneFill(table: ExportTable, r: Row): Record<string, unknown> {
       return { checkedOn: r.date };
     case 'goalProgress':
       return { value: 0 };
+    case 'accounts':
+      return { name: '-', kind: 'cash', openingBalanceCents: 0, openingDate: day };
+    case 'moneyCategories':
+      return { name: '-', kind: 'expense' };
+    case 'recurringItems':
+      return {
+        name: '-',
+        type: 'expense',
+        amountCents: 1,
+        frequency: 'monthly',
+        firstDate: day,
+        nextDue: day,
+      };
+    case 'transactions':
+      return { type: r.toAccountId ? 'transfer' : 'expense', amountCents: 1, date: day };
     default:
       return {};
   }
@@ -265,8 +336,19 @@ export async function applyImport(ctx: RepoContext, plan: ImportPlan): Promise<v
   if (mode === 'replace') {
     // Emptying the search index first keeps the per-row delete triggers from scanning it.
     stmts.push({ sql: 'DELETE FROM search_index' });
+    // The seeded spending categories stay unless the file has its own copy: a file older than
+    // format 4 has none, and every install shares their IDs (design §2.4).
+    const fileMoneyCategories = new Set(file.moneyCategories.map((c) => c.id));
+    const keep = Object.values(DEFAULT_MONEY_CATEGORY_IDS).filter((id) => !fileMoneyCategories.has(id));
     for (const table of [...EXPORT_TABLE_NAMES].reverse())
-      stmts.push({ sql: `DELETE FROM ${EXPORT_TABLES[table].sql}` });
+      stmts.push(
+        table === 'moneyCategories' && keep.length
+          ? {
+              sql: `DELETE FROM money_categories WHERE id NOT IN (${keep.map(() => '?').join(', ')})`,
+              params: keep,
+            }
+          : { sql: `DELETE FROM ${EXPORT_TABLES[table].sql}` },
+      );
     for (const table of EXPORT_TABLE_NAMES) {
       const rows = rowsOf(file, table);
       stmts.push(...inserts(table, exportColumns(table), rows.filter(isLive), false));

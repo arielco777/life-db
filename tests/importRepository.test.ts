@@ -209,7 +209,7 @@ describe('import: merge (IMP-4)', () => {
     expect(bTravel.id).not.toBe(aTravel.id);
 
     const plan = await b.repos.transfer.plan(await exportOf(a), 'merge');
-    expect(plan.combined).toEqual({ tags: 1, categories: 1 });
+    expect(plan.combined).toEqual({ tags: 1, categories: 1, moneyCategories: 0 });
     await b.repos.transfer.apply(plan);
 
     expect((await b.repos.tags.list()).map((t) => t.id)).toEqual([bTravel.id]);
@@ -236,7 +236,7 @@ describe('import: checks (IMP-1, IMP-2)', () => {
     const { file } = await valid();
     expect(() => parseExport('not json')).toThrow('isn’t a Life DB export');
     expect(() => parseExport(text({ app: 'other' }))).toThrow('isn’t a Life DB export');
-    expect(() => parseExport(text({ ...file, format: 4 }))).toThrow('made by a newer version of Life DB');
+    expect(() => parseExport(text({ ...file, format: 5 }))).toThrow('made by a newer version of Life DB');
   });
 
   it('names the record that is invalid', async () => {
