@@ -127,7 +127,8 @@ interface MoneyCategory { id; name; kind: MoneyCategoryKind; sortOrder: number; 
 type Frequency = 'weekly' | 'monthly' | 'yearly';
 interface RecurringItem { id; name; type: MoneyCategoryKind; amountCents: Cents; accountId: UUID;
   categoryId?: UUID; frequency: Frequency; firstDate: ISODate; nextDue: ISODate; note?: string;
-  stoppedAt?: string; sortOrder: number; createdAt; updatedAt }
+  stoppedAt?: string; sortOrder: number; createdAt; updatedAt;
+  deletedAt?: string }   // only set by list({ includeDeleted }), for names on old links
 interface Transaction { id; type: TransactionType; amountCents: Cents; date: ISODate;
   accountId: UUID; toAccountId?: UUID; categoryId?: UUID; recurringId?: UUID;
   description?: string; note?: string; createdAt; updatedAt }
@@ -145,14 +146,15 @@ interface AccountRepository {
   update(id: UUID, patch: Partial<AccountInput>): Promise<Account>;
   reorder(ids: UUID[]): Promise<void>;
   archive(id: UUID): Promise<void>;  restore(id: UUID): Promise<void>;
-  remove(id: UUID): Promise<void>;   // throws AccountInUseError when live transactions or recurring items use it (MNY-5)
+  usage(id: UUID): Promise<number>;  // transactions on either side plus live recurring items
+  remove(id: UUID): Promise<void>;   // throws AccountInUseError when usage > 0 (MNY-5)
   /** MNY-4: every account's balance (archived included), one query. */
   balances(): Promise<Map<UUID, Cents>>;
 }
 
 interface MoneyCategoryRepository {
   list(opts?: { includeArchived?: boolean }): Promise<MoneyCategory[]>;
-  create; update; reorder; archive; restore;
+  create; rename(id: UUID, name: string); reorder; archive; restore;   // the name is the only field that changes
   usage(id: UUID): Promise<number>;                     // live transactions using it
   remove(id: UUID): Promise<void>;                      // clears category_id on its transactions, same SQL transaction
 }
@@ -162,6 +164,7 @@ interface RecurringItemRepository {
   get(id: UUID): Promise<RecurringItem | null>;
   create(input: RecurringInput): Promise<RecurringItem>;      // next_due = nextOnOrAfter(first_date, today)… see §3.1
   update(id: UUID, patch: Partial<RecurringInput>): Promise<RecurringItem>;
+  reorder(ids: UUID[]): Promise<void>;
   stop(id: UUID): Promise<void>;  resume(id: UUID, today: ISODate): Promise<void>;
   remove(id: UUID): Promise<void>;                            // soft delete; transactions keep recurring_id
   usage(id: UUID): Promise<number>;
@@ -207,6 +210,10 @@ type TransactionFilters = { month?: ISOMonth; accountId?: UUID; type?: Transacti
 - `EXPORT_FORMAT = 4`. `upgradeFormat3To4(raw)` adds `accounts: []`, `moneyCategories: []`, `recurringItems: []`, `transactions: []`. `importFile` applies 1→2, 2→3, then 3→4.
 - An imported file from format 1–3 brings no spending categories: the app's seeded ones stay (same fixed IDs on every install).
 - Merge and replace work like other rows (IMP-3, IMP-4). The preview counts Money rows under *Accounts*, *Spending categories*, *Recurring items* and *Transactions* (IMP-6).
+- **Same names in a merge** (the unique-name indexes would otherwise fail the import):
+  - a spending category with the same kind and name as a different one in the app is **combined** with it, as tags and categories are (`ImportPlan.combined.moneyCategories`); the file's references are remapped to the app's row;
+  - an account with the same name as a different one is **renamed** "Name (imported)", never combined, because combining would mix two balances (`ImportPlan.renamedAccounts`, with a line in the preview).
+- **Replace** keeps the seeded spending categories the file doesn't bring, so the preview counts them as kept, not removed.
 - **CSV** (MNY-14): `transactionsCsv(transactions, accounts, categories, recurringItems)` in `src/domain/services/csvExport.ts`, using the existing quoting and formula guard. Columns: `date,type,amount,account,to_account,category,recurring,description,note`. `amount` is dollars with 2 decimals from `formatPlainAmount`, negative for expenses. The export section gets a *Transactions (CSV)* option with a date range.
 
 ## 3. Domain (`src/domain/services/money.ts`)
