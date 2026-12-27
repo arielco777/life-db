@@ -77,13 +77,15 @@ Turning the companion off pauses indexing but keeps the index. Vectors are journ
 **SEM-5 In Search.** When the index is ready, or at least partly built, a search with text SHALL also find journal entries **by meaning**:
 - they're listed under **Similar in meaning**, after the journal word matches, at most 5, most similar first;
 - entries already in the word matches aren't repeated;
-- only entries at or above the similarity threshold are shown (design §4.2). With none, the section isn't shown;
+- they're **rechecked by the chosen chat model** (design §4.2): the search model's 10 closest entries are sent to it, and only the ones it judges really about the search are shown. While the recheck runs, word matches are already shown and the section shows *"Checking…"*. If the recheck can't run (no chat model ready), fails, or hasn't answered within the 2 seconds of SEM-6, the section shows the search model's own closest entries instead, above a floor and close to the best (design §4.2). With none, the section isn't shown;
 - each shows its title or date and the start of its most similar chunk (no highlighting: there's no matching word);
 - the search's filters (date range, category, tag, SRCH-4) apply to them as to word matches.
 
 While the index is still being built, the section's heading adds "(still learning your journal: 40%)".
 
-**SEM-6 When it's not available.** With the companion off, journal access off, no search model or Ollama not running, Search works exactly as before, with no new section and no message. Search never waits more than **2 seconds** for the query's vector: after that it shows word matches only.
+Search by meaning finds many entries that don't share the search's words, but **not all**: small local models miss some feelings and topics (in testing, "grief" didn't find entries about a grandparent's death). The section is a help, not a promise.
+
+**SEM-6 When it's not available.** With the companion off, journal access off, no search model or Ollama not running, Search works exactly as before, with no new section and no message. Search never waits more than **2 seconds** for meaning results (the query's vector and the recheck together): with no vector by then it shows word matches only, and with a vector but no recheck it shows the unchecked results (SEM-5).
 
 ### 4.3 Ask uses meaning
 
@@ -114,14 +116,14 @@ The real app is unchanged. Its identifier, data folder and keyring entry stay as
 
 ### 4.6 Privacy and export
 
-**SEM-8 Privacy.** Journal text SHALL go to the embedding model only for indexing (SEM-2) and only from the one place allowed to read journal text for AI (NFR-52, design §4.4). The query a user types in Search is sent to the embedding model only when the conditions of SEM-2 hold. Requests go only to Ollama on this computer.
+**SEM-8 Privacy.** Journal text SHALL go to the embedding model only for indexing (SEM-2), and to the chat model only for the **recheck** (SEM-5): the title and best-matching part of at most 10 entries per search. Both come only from the one place allowed to read journal text for AI (NFR-52, design §4.4), and never include entries kept from the companion. The query a user types in Search is sent to the models only when the conditions of SEM-2 hold. Requests go only to Ollama on this computer.
 
 **SEM-9 Not exported.** The index SHALL NOT be in exports. An import clears it, and it's rebuilt as in SEM-3.
 
 ## 5. Changes to earlier requirements
 
 - **AI-1 / AI-3:** Settings → AI gains *Search model*, its download, the index progress and *Clear search index*. The chat model list shows only chat models.
-- **AI-14 Journal access:** the switch's hint adds "This also lets Life DB search your journal by meaning." Turning it off deletes the index (SEM-4).
+- **AI-14 Journal access:** the switch's hint adds "This also lets Life DB search your journal by meaning, with your chat model checking the results." Turning it off deletes the index (SEM-4).
 - **AI-16 Excerpts:** also by meaning (SEM-7).
 - **SRCH-2 Results:** journal results may have a *Similar in meaning* section (SEM-5).
 
@@ -132,7 +134,7 @@ None blocking. **Decided by the spec agent while the user was away** (the user a
 - **One switch:** journal access (AI-14) also governs search by meaning. Indexing sends journal text to a model, so it needs the same consent. A separate switch would be a second privacy control to understand.
 - **Turning journal access off deletes the index** (not just pauses it), because vectors are journal content in another form.
 - **The index isn't exported** and is rebuilt after an import.
-- **Recommended search model:** `nomic-embed-text` (design §3), small (274 MB) and widely used; checked at release.
+- **Recommended search model: `mxbai-embed-large`, with a recheck by the chat model** (the user's decision, after two live comparisons by developer 2; design §3). `nomic-embed-text`, the first choice, put unrelated searches above real matches too often. The recheck uses whichever chat model is chosen (only qwen2.5:7b was tested). Ask doesn't recheck its excerpts: the answer model reads them anyway.
 - **A changed model rebuilds the index** (same name, new digest), rather than relying on the user to clear it.
 - **AI-19, a period summary line written by Life DB**, ships in V1.4.1 rather than a 1.4.0 patch: 1.4.0 is about to be released, and `qwen2.5:7b`, the recommended model, already answers period questions well.
 - **DIST-7, a test copy** (asked for by the user for V1.4.1): development runs always use it, so a developer can't open the real data by mistake. Made-up data is built in, so testing Ask end to end needs no real data.
@@ -144,7 +146,7 @@ None blocking. **Decided by the spec agent while the user was away** (the user a
 
 All earlier NFRs still apply. Dataset: the NFR-1 journal (3,000 entries) with every entry indexed (about 6,000 chunks).
 
-- **NFR-55 Meaning search speed.** Comparing a query vector with the whole index SHALL take under **50 ms**. A search with *Similar in meaning*, including embedding the query on a computer with Ollama running, should show within **500 ms**; word matches never wait for it (SEM-6).
+- **NFR-55 Meaning search speed.** Comparing a query vector with the whole index SHALL take under **50 ms**. A search with *Similar in meaning*, including embedding the query and the recheck with the chat model already loaded, should show within **2 seconds**; word matches never wait for it (SEM-6).
 - **NFR-56 Indexing stays out of the way.** Indexing runs in small batches with pauses between them. A perf test SHALL show that typing in the journal editor and opening pages stay within their NFR-1 limits while indexing runs.
 - **NFR-58 Steady timing tests.** Every timed step SHALL be measured three times and judged by the median, as the month switch and goal page tests already are. A step whose median misses its limit SHALL be measured once more (three times again), and fails only if that misses too. Limits aren't raised. (The Budgets save test takes 57–101 ms against 100 ms and spikes to about 300 ms on some CI runners, so it failed CI on `dev` twice.)
-- **NFR-57 Journal privacy, extended.** NFR-52's tests SHALL also cover embedding: with journal access off, or an entry kept from the companion, no embedding request contains its text, and its vectors are gone.
+- **NFR-57 Journal privacy, extended.** NFR-52's tests SHALL also cover embedding: with journal access off, or an entry kept from the companion, no embedding **or recheck** request contains its text, and its vectors are gone.

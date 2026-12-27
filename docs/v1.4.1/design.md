@@ -56,7 +56,7 @@ CREATE TABLE journal_index_state (
 );
 ```
 
-- **Text, not BLOB:** `SqlDriver` binds only strings, numbers and null, so vectors are base64 text. 768 float32 values are about 4 KB of text; 6,000 chunks are about 24 MB, loaded once per session (§4.1).
+- **Text, not BLOB:** `SqlDriver` binds only strings, numbers and null, so vectors are base64 text. 1,024 float32 values are about 5.5 KB of text; 6,000 chunks are about 33 MB, loaded once per session (§4.1).
 - The chunk's text isn't stored: it's re-cut from the entry when a snippet is needed (`start`, `length`). So clearing an entry's journal text leaves no copy here.
 - **Hard deletes:** this is a cache. Deleting rows is what SEM-4 requires. Both tables are always cleared together.
 - Migration test 9 → 10: data unchanged, table present and empty.
@@ -95,15 +95,26 @@ interface JournalChunkRepository {
 - **Recommended:**
   ```ts
   RECOMMENDED_EMBED_MODELS = [{
-    name: 'nomic-embed-text:latest', download: '274 MB', note: 'Small and fast',
-    documentPrefix: 'search_document: ', queryPrefix: 'search_query: ', threshold: 0.55,
+    name: 'mxbai-embed-large:latest', download: '669 MB', note: 'English',
+    documentPrefix: '', queryPrefix: 'Represent this sentence for searching relevant passages: ',
+    floor: 0.47, margin: 0.07,
   }]
   ```
+
+  1,024 dimensions, Apache 2.0 (read from the licence file Ollama downloads), English only. It reads 512 tokens per input, so ~1,000-character chunks fit. **Chosen from two live comparisons** (Track A, 60 made-up entries, 14 related and 7 unrelated searches, an 8 GB graphics card; the user's decision. Earlier spec versions recommended `nomic-embed-text`):
+
+  | | nomic-embed-text | mxbai-embed-large | bge-m3 | qwen3-embedding:0.6b + recheck | qwen3-embedding:8b |
+  | --- | --- | --- | --- | --- | --- |
+  | First result right (of 14) | 7 | 11 | 8 | – | – |
+  | Best related match above every unrelated search | 5 | 10 | 8 | – | – |
+  | Shown right / wrong, alone | – | 22 / 20 | – | – | 17 / 7 (4.7 GB; doesn't fit beside the chat model on 8 GB) |
+  | Shown right / wrong, with recheck | – | **23 / 8–11** (~0.8 s) | – | 19 / 7–9 | 21–24 / 8–14 (~6.5 s) |
+
   The name includes `:latest`, because Ollama lists an untagged pull that way and models are compared by exact name. Checked against the Ollama library at release.
 - **Licence check (79.1):** read the licence file Ollama downloads with the recommended search model and confirm it allows personal, non-research use, as was done for the chat models in 1.4.0. If it doesn't fit, pick another small embedding model with an open licence (and its own prefixes and threshold).
-- **Task prefixes:** some embedding models expect texts marked as documents or queries (nomic: `search_document: ` and `search_query: `). `companionJournal` adds the chosen model's prefixes before calling `embed`. Models not in the recommended list get no prefix.
-- **Threshold per model:** the similarity threshold is stored with each recommended model and tuned with prefixes on (78.4). Other models use 0.55.
-- **Sizes:** `modelSize()` gains an MB form below 1 GB ("274 MB", not "0.3 GB").
+- **Task prefixes:** some embedding models expect texts marked as documents or queries (mxbai: only queries, with `Represent this sentence for searching relevant passages: `). `companionJournal` adds the chosen model's prefixes before calling `embed`. Models not in the recommended list get no prefix.
+- **Cutoff per model** (used when the recheck can't run): at least `floor`, and within `margin` of the search's best result, at most 5. Stored with each recommended model. Other models use floor 0.47 and margin 0.07.
+- **Sizes:** `modelSize()` gains an MB form below 1 GB ("669 MB", not "0.7 GB").
 - **Status** for search: Ready · No search model · Search model missing (as AI-2's rows).
 
 ## 4. Domain
@@ -113,16 +124,38 @@ interface JournalChunkRepository {
 - `chunkEntry(title, body)`: the text is `title + "\n\n" + body`, split at blank lines into paragraphs. Paragraphs are packed into chunks of up to ~1,000 characters. A paragraph longer than that is split at sentence ends, then at 1,000 characters. Chunks don't overlap. Empty entries have no chunks.
 - `contentHash(text)`: SHA-256 hex (`crypto.subtle`), so unchanged chunks are skipped (SEM-3).
 - `encode(Float32Array) / decode(string)`, `cosine(a, b)`, `topK(query, vectors, k, threshold)`: plain loops over `Float32Array`s. Vectors are normalised once when decoded, so cosine is a dot product.
-- **In memory:** the index for the chosen model is decoded once into one `Float32Array` (chunks × dims), with a parallel array of `{ entryId, seq, start, length }`. It's **owned by `companionJournal`** (never the indexer, so journal-derived data stays inside the one guarded module), updated as entries are re-indexed, and dropped when the index is cleared or the model changes. An entry that's deleted or kept from the companion is removed from memory at once, as well as from the table. 6,000 × 768 × 4 bytes ≈ 18 MB.
+- **In memory:** the index for the chosen model is decoded once into one `Float32Array` (chunks × dims), with a parallel array of `{ entryId, seq, start, length }`. It's **owned by `companionJournal`** (never the indexer, so journal-derived data stays inside the one guarded module), updated as entries are re-indexed, and dropped when the index is cleared or the model changes. An entry that's deleted or kept from the companion is removed from memory at once, as well as from the table. 6,000 × 1,024 × 4 bytes ≈ 25 MB.
 
 ### 4.2 Search (`meaningSearch(query, filters)`)
 
 1. Embed the query, with the model's query prefix. **After 2 s Search stops waiting** and shows word matches only, but the request isn't cancelled: the first search may be loading the model into Ollama, and cancelling could stop the load so every first search times out. A late vector is dropped.
-2. `topK` over the in-memory index with the model's **threshold** (§3), best chunk per entry, and 20 candidates.
-3. Drop entries kept from the companion or deleted since (a cheap ID check against the repository, which also removes them from memory), and entries outside the search's filters (one SQL query over the candidate IDs with the filters' date, category and tag conditions).
-4. Return at most 5 `{ entryId, similarity, start, length }`. The snippet is re-cut from the entry's current text.
+2. `topK` over the in-memory index, best chunk per entry, 20 candidates, no cutoff yet.
+3. Drop entries kept from the companion or deleted since (a cheap ID check against the repository, which also removes them from memory), and entries outside the search's filters (one SQL query over the candidate IDs with the filters' date, category and tag conditions). Keep the **10** closest.
+4. **Recheck** (SEM-5) with the chosen chat model, if it's ready, through `platform.ai.route(model, messages, schema, signal)` (no new Rust): `/api/chat`, not streaming, `format` = the schema, temperature 0. One user message, no system message, the candidates **least similar first** (tested slightly better than best first: no unrelated search showed anything):
 
-`SearchProvider` runs it alongside word search and shows the section when it returns. Its results never delay the word results.
+   ```text
+   Someone searches their journal for: "{q}"
+
+   Journal entries:
+
+   [1] {title}
+
+   {text}
+
+   [2] …            (up to 10, one blank line between entries)
+
+   Which of these entries are really about "{q}"? An entry can be about it without using the word. Leave out entries that are only loosely related. If none are, answer with an empty list. Answer with the numbers.
+   ```
+
+   Schema `{"type":"object","properties":{"entries":{"type":"array","items":{"type":"integer"}}},"required":["entries"]}`. `{text}` is the entry's best-matching chunk, cut to **600 characters** (about 1,500 tokens for 10; the test sent whole one- or two-sentence entries, so 78.4 measures real lengths and may lower it). An untitled entry uses its date as the title.
+
+   Reading the answer: drop numbers outside 1..n and repeats; put the rest back in similarity order; at most 5. An empty list means no meaning results.
+5. **Fallback** (no chat model ready, an error, a reply that doesn't fit the schema, or no answer by the 2 s limit, SEM-6): the candidates at or above the model's `floor` and within `margin` of the best, at most 5.
+6. Return `{ entryId, similarity, start, length, checked: boolean }[]`. The snippet is re-cut from the entry's current text.
+
+**Timing:** the 2 s limit covers the vector and the recheck together. At 2 s the recheck **isn't cancelled** (the chat model may be loading, about 7 s on an 8 GB card, and cancelling would repeat the load on every first search); its late answer is dropped and the fallback list shown. A **new search** (after the typing debounce) **does** cancel the previous recheck, so rechecks don't queue up.
+
+`SearchProvider` runs it alongside word search and shows the section when it returns, with *"Checking…"* until then. Its results never delay the word results, and once shown they don't change.
 
 ### 4.3 Indexer (`src/app/journalIndexer.ts`)
 
@@ -138,14 +171,14 @@ A module object created like the ask runner, in `main.tsx` (one per `Repositorie
 
 ### 4.4 Privacy (SEM-8, NFR-57)
 
-- `companionJournal` (V1.4.0 §4.5) becomes a small module exposing `excerpts(q)`, `meaningSearch(query, filters)` and `indexBatch()`. It stays the only code given the journal, search and chunk repositories, and it checks journal access first in each.
-- Tests: with access off, and separately with an entry kept, a full index run plus a search plus an ask through the fake platform record **no** `embed` or `chat` request containing that entry's words, and `journal_chunks` holds no rows for it.
+- `companionJournal` (V1.4.0 §4.5) becomes a small module exposing `excerpts(q)`, `meaningSearch(query, filters)` and `indexBatch()`. It stays the only code given the journal, search and chunk repositories, and it checks journal access first in each. **The recheck is built inside `meaningSearch`**, so the only journal text sent to the chat model from Search comes from here, after the kept and deleted entries are dropped.
+- Tests: with access off, and separately with an entry kept, a full index run plus a search plus an ask through the fake platform record **no** `embed`, `route` (recheck) or `chat` request containing that entry's words, and `journal_chunks` holds no rows for it.
 
 ### 4.5 Ask (SEM-7)
 
-`excerpts(q)`: the V1.4.0 word matches, plus, **only for `journal` questions whose route has `words`**, the meaning candidates for the question text (as §4.2, within the resolved period, with the same 2 s cap). Embedding a question loads a second model into Ollama, which on small graphics cards swaps the chat model out and back and costs seconds, so other question types don't do it.
+`excerpts(q)` (**no recheck** in Ask: the answer model reads the excerpts and can ignore loose ones, and it saves ~0.8 s per question): the V1.4.0 word matches, plus, **only for `journal` questions whose route has `words`**, the meaning candidates for the question text (as §4.2, within the resolved period, with the same 2 s cap). Embedding a question loads a second model into Ollama, which on small graphics cards swaps the chat model out and back and costs seconds, so other question types don't do it.
 
-They're merged by entry, ordered by the best of (similarity, or 1.0 for a word match in the title, or 0.8 in the body), ties newest first, and cut to 5. In practice nomic's similarities rarely exceed 0.8, so **word matches nearly always come first and meaning fills the rest**. A meaning excerpt is its chunk, cut by `excerptAround` (with no tokens, from the chunk start).
+They're merged by entry, ordered by the best of (similarity, or 1.0 for a word match in the title, or 0.8 in the body), ties newest first, and cut to 5. In practice embedding similarities rarely exceed 0.8 (mxbai's real matches are around 0.5–0.6), so **word matches nearly always come first and meaning fills the rest**. A meaning excerpt is its chunk, cut by `excerptAround` (with no tokens, from the chunk start).
 
 ### 4.6 Period summary line (AI-19)
 
@@ -180,7 +213,7 @@ Everything the app stores is under Tauri's `app_data_dir()` / `app_log_dir()` / 
 
 ```text
 Model          [ qwen2.5:3b (1.9 GB) ▾ ]                   [ Download a model ]
-Search model   [ nomic-embed-text (274 MB) ▾ ]             [ Download a search model ]
+Search model   [ mxbai-embed-large (669 MB) ▾ ]             [ Download a search model ]
                Search by meaning: 1,240 of 3,000 entries ready
                (or: Ready · Paused: journal access is off · Paused: Ollama isn't running)
 Journal        [x] Let the companion read my journal
@@ -214,10 +247,12 @@ Similar in meaning
 - **NFR-57** privacy tests (§4.4).
 - **Components:** Settings rows and progress, model pickers filtered by capability, *Clear search index*; the Search section (shown, hidden, deduplicated, filtered, "still learning"); Ask excerpts merged.
 - **Perf retry (NFR-58):** one shared helper in the perf tests' setup, used by every timing assertion: time the step three times and take the median; on a miss, do that once more; both medians are printed. Steps in `tests/screens.perf.test.tsx` timed only once today (e.g. the budgets Overview after a save: 649 ms against 600 once, 27–47 ms in 12 other runs; the expanded day with many linked goals: 473 ms against 300) move to it. No change to limits.
-- **Perf:** NFR-55 `topK` over 6,000 × 768 under 50 ms; NFR-56 typing and page opens during indexing.
-- **Manual** (needs Ollama): download `nomic-embed-text`, index the made-up journal, try three meaning searches, and turn journal access off and check the table is empty.
+- **Recheck:** prompt building (least similar first, 600-character cut, dates for untitled entries), answer parsing (out of range, repeats, empty), fallback on each failure and at 2 s, a late answer dropped, a new search cancelling the old recheck, no recheck without a ready chat model. Real models vary, so tests use the fake.
+- **Perf:** NFR-55 `topK` over 6,000 × 1,024 under 50 ms; NFR-56 typing and page opens during indexing.
+- **Manual** (needs Ollama): download `mxbai-embed-large`, index the made-up journal, try three meaning searches, and turn journal access off and check the table is empty.
 
 ## 7. Open questions
 
-- **Threshold 0.55** is a starting point. The developer reports the value that works on the made-up journal, with prefixes on, and the spec is updated.
+- **Floor 0.47 and margin 0.07** were tuned on the same small made-up set they were tested on. Expect weaker results on a real journal.
+- **Other chat models:** only qwen2.5:7b was tested for the recheck.
 - **Base64 text vectors** follow from `SqlDriver`'s parameter types. If the developers prefer adding binary parameters to the driver, that's fine: record it.
