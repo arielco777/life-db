@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
-import { aiState, type AiState } from './aiState';
+import { aiState, chatModels, type AiState } from './aiState';
 import { aiKeys } from './keys';
 import { useSetSetting, useSettingsState } from '@/features/settings/hooks';
 import type { AiModel } from '@/platform/PlatformService';
@@ -9,11 +9,14 @@ import { usePlatform } from '@/platform/PlatformProvider';
 /**
  * Whether the companion can answer (AI-2). Asks Ollama when a page using it opens and on
  * `checkAgain`, never on a timer, and not at all while the companion is off. When no model
- * was chosen yet, the first one Ollama has is chosen and saved.
+ * was chosen yet, the first chat model Ollama has is chosen and saved.
  */
 export function useAiStatus(): {
   state: AiState;
+  /** The chat models Ollama has. */
   models: AiModel[];
+  /** Ollama's version, once it answered. */
+  version: string | undefined;
   checking: boolean;
   checkAgain: () => void;
 } {
@@ -43,7 +46,8 @@ export function useAiStatus(): {
 
   return {
     state,
-    models: data?.models ?? [],
+    models: data ? chatModels(data) : [],
+    version: data?.version,
     checking: isFetching,
     checkAgain: () => void refetch(),
   };

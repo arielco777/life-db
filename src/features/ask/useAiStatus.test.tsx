@@ -7,7 +7,7 @@ import { RECOMMENDED_MODELS } from './models';
 import { useAiStatus } from './useAiStatus';
 import type { AiStatus } from '@/platform/PlatformService';
 
-const model = (name: string) => ({ name, sizeBytes: 1 });
+const model = (name: string) => ({ name, sizeBytes: 1, kind: 'chat' as const });
 const running = (version: string, ...names: string[]): AiStatus => ({
   running: true,
   version,
@@ -24,6 +24,16 @@ describe('aiState (AI-2, design §3.3)', () => {
     ['ready', running('0.5.0', 'b', 'a'), 'a', { kind: 'ready', model: 'a' }],
   ])('%s', (_name, status, chosen, expected) => {
     expect(aiState(status, chosen)).toEqual(expected);
+  });
+
+  it('never uses an embedding model, which cannot answer', () => {
+    const embed = { ...model('embed'), kind: 'embedding' as const };
+    const status = running('0.5.0', 'a');
+    expect(aiState({ ...status, models: [embed, ...status.models] }, '')).toEqual({
+      kind: 'ready',
+      model: 'a',
+    });
+    expect(aiState({ ...status, models: [embed] }, '')).toEqual({ kind: 'no_model' });
   });
 
   it.each([
