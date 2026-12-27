@@ -162,7 +162,7 @@ describe('migrations', () => {
     it('keeps every row and reference, and turns foreign keys back on', async () => {
       const driver = await populated();
       const [accounts, items, ...rest] = await dump(driver);
-      expect(await migrate(driver)).toEqual({ from: 7, to: 9 });
+      expect(await migrate(driver)).toEqual({ from: 7, to: 10 });
       const [accounts8, items8, ...rest8] = await dump(driver);
       expect(accounts8).toEqual(accounts!.map((a) => ({ ...a, apr_bps: null, monthly_payment_cents: null })));
       expect(items8).toEqual(items!.map((r) => ({ ...r, to_account_id: null })));

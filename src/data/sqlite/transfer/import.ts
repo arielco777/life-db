@@ -1,5 +1,6 @@
 import type { SqlParam, SqlStatement } from '../../driver';
 import { aiPrivacySweepStatements } from '../repositories/aiChats';
+import { clearChunksStatements } from '../repositories/journalChunks';
 import type { RepoContext } from '../context';
 import { isValidSetting } from '../repositories/settings';
 import { DomainError } from '@/domain/errors';
@@ -364,7 +365,9 @@ function deletions(table: ExportTable, rows: Row[]): SqlStatement[] {
 
 export async function applyImport(ctx: RepoContext, plan: ImportPlan): Promise<void> {
   const { file, mode } = plan;
-  const stmts: SqlStatement[] = [];
+  // SEM-3: an import clears search by meaning's index, to be rebuilt. First, so replacing
+  // can delete journal entries the index points to.
+  const stmts: SqlStatement[] = [...clearChunksStatements()];
   if (mode === 'replace') {
     // Emptying the search index first keeps the per-row delete triggers from scanning it.
     stmts.push({ sql: 'DELETE FROM search_index' });

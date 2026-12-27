@@ -21,6 +21,7 @@ const validators: { [K in keyof Settings]: (v: unknown) => boolean } = {
   'ai.journal_access': (v) => typeof v === 'boolean',
   'ai.chats_keep_days': (v) => v === 0 || v === 30 || v === 90 || v === 365,
   'ai.intro_seen': (v) => typeof v === 'boolean',
+  'ai.embed_model': (v) => typeof v === 'string' && v.length <= 200,
 };
 
 /** Whether `value` is allowed for setting `key` (also used by import, IMP-3). */

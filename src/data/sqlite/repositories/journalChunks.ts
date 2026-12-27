@@ -1,0 +1,151 @@
+import type { SqlStatement } from '../../driver';
+import type { RepoContext } from '../context';
+import { naturalId } from '@/domain/ids';
+import type { JournalChunkRepository, StoredChunk } from '@/domain/repositories';
+
+/** Entries that may be indexed (SEM-2): live, and not kept from the companion. */
+const INDEXABLE = 'j.deleted_at IS NULL AND j.keep_from_ai = 0';
+
+/**
+ * SEM-4: an entry's vectors and state row, gone at once. Used in the same transaction as
+ * deleting the entry or marking it *Keep from companion*. Without `entryId`, the whole index
+ * (an import, journal access turned off, Clear search index).
+ */
+export function clearChunksStatements(entryId?: string): SqlStatement[] {
+  return entryId
+    ? [
+        { sql: 'DELETE FROM journal_chunks WHERE entry_id = ?', params: [entryId] },
+        { sql: 'DELETE FROM journal_index_state WHERE entry_id = ?', params: [entryId] },
+      ]
+    : [{ sql: 'DELETE FROM journal_chunks' }, { sql: 'DELETE FROM journal_index_state' }];
+}
+
+interface ChunkRow {
+  id: string;
+  entry_id: string;
+  seq: number;
+  start: number;
+  length: number;
+  vector: string;
+  dims: number;
+}
+
+/** Search by meaning's index (V1.4.1 design §2.3). A cache: hard deletes, never exported. */
+export function createJournalChunkRepository(ctx: RepoContext): JournalChunkRepository {
+  const { db } = ctx;
+  return {
+    async forModel(model) {
+      const rows = await db.query<ChunkRow>(
+        `SELECT c.id, c.entry_id, c.seq, c.start, c.length, c.vector, c.dims
+           FROM journal_chunks c JOIN journal_entries j ON j.id = c.entry_id
+          WHERE c.model = ? AND ${INDEXABLE}
+          ORDER BY c.entry_id, c.seq`,
+        [model],
+      );
+      return rows.map((r): StoredChunk => ({
+        id: r.id,
+        entryId: r.entry_id,
+        seq: r.seq,
+        start: r.start,
+        length: r.length,
+        vector: r.vector,
+        dims: r.dims,
+      }));
+    },
+    async hashes(entryId, model) {
+      const rows = await db.query<{ seq: number; content_hash: string }>(
+        'SELECT seq, content_hash FROM journal_chunks WHERE entry_id = ? AND model = ?',
+        [entryId, model],
+      );
+      return new Map(rows.map((r) => [r.seq, r.content_hash]));
+    },
+    async replace(entryId, entryUpdatedAt, model, digest, chunks) {
+      const now = ctx.now();
+      // Every statement checks the entry is still indexable and unchanged since it was read.
+      const unchanged = `EXISTS (SELECT 1 FROM journal_entries j WHERE j.id = ? AND j.updated_at = ? AND ${INDEXABLE})`;
+      const guard = [entryId, entryUpdatedAt];
+      const stmts: SqlStatement[] = [
+        {
+          sql: `DELETE FROM journal_chunks WHERE entry_id = ? AND model = ? AND seq >= ? AND ${unchanged}`,
+          params: [entryId, model, chunks.length, ...guard],
+        },
+      ];
+      for (const c of chunks)
+        stmts.push({
+          // Unchanged chunks keep their row; changed ones are overwritten.
+          sql: `INSERT INTO journal_chunks
+                  (id, entry_id, seq, model, content_hash, start, length, vector, dims, created_at)
+                SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${unchanged}
+                ON CONFLICT(id) DO UPDATE SET
+                  content_hash = excluded.content_hash, start = excluded.start, length = excluded.length,
+                  vector = excluded.vector, dims = excluded.dims, created_at = excluded.created_at
+                WHERE journal_chunks.content_hash <> excluded.content_hash
+                   OR journal_chunks.start <> excluded.start OR journal_chunks.length <> excluded.length`,
+          params: [
+            naturalId('journal_chunk', entryId, String(c.seq), model),
+            entryId,
+            c.seq,
+            model,
+            c.contentHash,
+            c.start,
+            c.length,
+            c.vector,
+            c.dims,
+            now,
+            ...guard,
+          ],
+        });
+      stmts.push({
+        sql: `INSERT INTO journal_index_state (entry_id, model, model_digest, indexed_at)
+              SELECT ?, ?, ?, ? WHERE ${unchanged}
+              ON CONFLICT(entry_id, model) DO UPDATE SET
+                model_digest = excluded.model_digest, indexed_at = excluded.indexed_at`,
+        params: [entryId, model, digest, now, ...guard],
+      });
+      await db.transaction(stmts);
+    },
+    async removeEntry(entryId) {
+      await db.transaction(clearChunksStatements(entryId));
+    },
+    async removeAll() {
+      await db.transaction(clearChunksStatements());
+    },
+    async removeOtherModels(model, digest) {
+      await db.transaction([
+        {
+          sql: `DELETE FROM journal_chunks
+                 WHERE model <> ?
+                    OR entry_id IN (SELECT entry_id FROM journal_index_state
+                                     WHERE model = ? AND model_digest <> ?)`,
+          params: [model, model, digest],
+        },
+        {
+          sql: 'DELETE FROM journal_index_state WHERE model <> ? OR model_digest <> ?',
+          params: [model, digest],
+        },
+      ]);
+    },
+    async pending(model, limit) {
+      const rows = await db.query<{ id: string }>(
+        `SELECT j.id FROM journal_entries j
+           LEFT JOIN journal_index_state s ON s.entry_id = j.id AND s.model = ?
+          WHERE ${INDEXABLE} AND (s.entry_id IS NULL OR j.updated_at > s.indexed_at)
+          ORDER BY j.updated_at, j.id
+          LIMIT ?`,
+        [model, limit],
+      );
+      return rows.map((r) => r.id);
+    },
+    async count(model) {
+      const [row] = await db.query<{ total: number; ready: number }>(
+        `SELECT count(*) AS total,
+                count(CASE WHEN s.entry_id IS NOT NULL AND j.updated_at <= s.indexed_at THEN 1 END) AS ready
+           FROM journal_entries j
+           LEFT JOIN journal_index_state s ON s.entry_id = j.id AND s.model = ?
+          WHERE ${INDEXABLE}`,
+        [model],
+      );
+      return { ready: row?.ready ?? 0, total: row?.total ?? 0 };
+    },
+  };
+}

@@ -220,7 +220,7 @@ describe('progress history in export and import (task 39.3, format 3)', () => {
     const a = await setup('2026-12-01T10:00:00');
     const { goal, gone } = await seed(a);
     const file = await exportOf(a);
-    expect(file).toMatchObject({ format: 7, schemaVersion: 9 });
+    expect(file).toMatchObject({ format: 7, schemaVersion: 10 });
     const live = file.goalProgress.filter((p) => p.deletedAt === null);
     expect(live.sort((x, y) => ('date' in x && 'date' in y && x.date < y.date ? -1 : 1))).toEqual([
       expect.objectContaining({ goalId: goal.id, mode: 'numeric', date: '2026-12-01', value: 7 }),
