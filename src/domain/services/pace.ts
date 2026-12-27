@@ -39,6 +39,7 @@ export type PacedGoal = Pick<
   | 'progressManual'
   | 'progressCurrent'
   | 'progressTarget'
+  | 'accountBalanceCents'
   | 'startDate'
   | 'targetDate'
   | 'milestones'
@@ -59,6 +60,7 @@ export function goalTargetAmount(
 ): number | null {
   switch (goal.progressMode) {
     case 'numeric':
+    case 'account':
       return goal.progressTarget !== undefined && goal.progressTarget > 0 ? goal.progressTarget : null;
     case 'manual':
       return 100;
@@ -67,11 +69,19 @@ export function goalTargetAmount(
   }
 }
 
-/** What the goal measures today: current value, percentage, or completed milestones. */
+/**
+ * What the goal measures today: current value, percentage, completed milestones, or (savings
+ * goals, SAV-1) the linked accounts' balance in dollars.
+ */
 export function goalAmount(
-  goal: Pick<PacedGoal, 'progressMode' | 'progressCurrent' | 'progressManual' | 'milestones'>,
+  goal: Pick<
+    PacedGoal,
+    'progressMode' | 'progressCurrent' | 'progressManual' | 'milestones' | 'accountBalanceCents'
+  >,
 ): number {
   switch (goal.progressMode) {
+    case 'account':
+      return (goal.accountBalanceCents ?? 0) / 100;
     case 'numeric':
       return goal.progressCurrent ?? 0;
     case 'manual':
@@ -94,7 +104,9 @@ export interface AmountPoint {
  *   current mode, then today's amount. When the first point is on or before the goal
  *   start, the series starts there instead and nothing is assumed;
  * - milestones: 0 at the goal start, a step on each completion date, then today. Nothing
- *   is assumed: completion dates are real.
+ *   is assumed: completion dates are real;
+ * - account (SAV-3): the balance points from `accountGoalSeries`, which start at the goal
+ *   start with the real balance, so nothing is assumed.
  * Dates only go forward; points after today are ignored.
  */
 export function amountSeries(
@@ -119,6 +131,12 @@ export function amountSeries(
     const first = done[0] && done[0] < start ? done[0] : start;
     push({ date: minDate(first, today), amount: 0, assumed: false });
     done.forEach((date, i) => push({ date, amount: i + 1, assumed: false }));
+  } else if (goal.progressMode === 'account') {
+    const points = history
+      .filter((p) => p.mode === 'account' && p.date <= today)
+      .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    if (!points[0]) push({ date: minDate(start, today), amount: goalAmount(goal), assumed: true });
+    for (const p of points) push({ date: p.date, amount: p.value, assumed: false });
   } else {
     const mode = goal.progressMode;
     const points = history

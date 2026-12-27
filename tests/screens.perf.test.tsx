@@ -34,6 +34,9 @@ const BUDGET = {
   budgets: 300,
   budgetMonth: 200,
   budgetSave: 100,
+  netWorth: 300,
+  payoff: 50,
+  savingsGoalPage: 300,
 };
 /**
  * Shared CI runners are slower and noisier than a desktop, and these tests run React's
@@ -435,7 +438,7 @@ describe('screen performance on a multi-year dataset (NFR-1, task 9.6)', () => {
       const overviewReady = () => {
         expect(screen.getByRole('list', { name: 'Due now' })).toBeInTheDocument();
         expect(screen.getByRole('list', { name: 'Latest transactions' }).children).toHaveLength(10);
-        expect(screen.getByRole('table').textContent).toMatch(/Total\$/);
+        expect(screen.getByRole('table').textContent).toMatch(/Net worth−?\$/);
         expect(screen.getByRole('table').textContent).not.toContain('…');
       };
       // Warm-up visits: first render of the Money code paths.
@@ -562,6 +565,80 @@ describe('screen performance on a multi-year dataset (NFR-1, task 9.6)', () => {
       expect(tab).toBeLessThan(BUDGET.budgets * SLACK);
       expect(month).toBeLessThan(BUDGET.budgetMonth * SLACK);
       expect(save).toBeLessThan(BUDGET.budgetSave * SLACK);
+    } finally {
+      vi.useRealTimers();
+    }
+  }, 120_000);
+  it(`Net worth: the tab with all time < ${BUDGET.netWorth} ms, Pay more < ${BUDGET.payoff} ms, a savings goal's page < ${BUDGET.savingsGoalPage} ms (NFR-45)`, async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 7, 14, 12, 0) });
+    try {
+      const app = await openSeeded('/day/2026-08-13', {}, true);
+      await waitFor(() => expect(screen.getAllByRole('checkbox').length).toBeGreaterThan(0), SLOW);
+      const tabReady = () => {
+        // 8 years of month ends (the loans are the oldest accounts), and every loan's estimate.
+        expect(
+          screen
+            .getByRole('table', { name: 'Net worth at the end of each month' })
+            .querySelectorAll('tbody tr'),
+        ).toHaveLength(8 * 12 + 1);
+        expect(within(screen.getByRole('region', { name: 'Paying off' })).getAllByRole('link')).toHaveLength(
+          3,
+        );
+      };
+      // Warm-up visit.
+      await app.user.click(screen.getByRole('link', { name: /^Money/ }));
+      await app.user.click(await screen.findByRole('tab', { name: 'Net worth' }, SLOW));
+      await app.user.click(await screen.findByRole('radio', { name: 'All time' }, SLOW));
+      await waitFor(tabReady, SLOW);
+      await app.user.click(screen.getByRole('link', { name: 'Today' }));
+      await screen.findByRole('heading', { level: 1 }, SLOW);
+
+      // Money opens on the Overview; then the tab and All time.
+      await app.user.click(screen.getByRole('link', { name: /^Money/ }));
+      await screen.findByRole('tab', { name: 'Net worth' }, SLOW);
+      const netWorth = await timeUntil(async () => {
+        await app.user.click(screen.getByRole('tab', { name: 'Net worth' }));
+        await app.user.click(screen.getByRole('radio', { name: 'All time' }));
+      }, tabReady);
+
+      // Pay more on a loan: from the last key until the live region shows the new estimate.
+      await app.user.click(
+        within(screen.getByRole('region', { name: 'Paying off' })).getByRole('link', { name: 'Loan 3' }),
+      );
+      const more = await screen.findByLabelText('Pay more each month', {}, SLOW);
+      await app.user.type(more, '10');
+      const live = () => document.querySelector('.payoff-more')!.textContent;
+      await waitFor(() => expect(live()).toMatch(/sooner/), SLOW);
+      const before = live();
+      const payMore = await timeUntil(
+        () => app.user.type(more, '0'),
+        () => expect(live()).not.toBe(before),
+      );
+      // The debounce (150 ms) is a wait for typing to stop, not work; the update itself is measured.
+      const payMoreWork = payMore - 150;
+
+      // A savings goal's page, pace included.
+      await app.user.click(screen.getByRole('link', { name: /^Goals/ }));
+      await screen.findByRole('link', { name: 'Savings goal 3' }, SLOW);
+      const goalReady = () => {
+        expect(screen.getByRole('heading', { level: 1, name: 'Savings goal 3' })).toBeInTheDocument();
+        expect(screen.getByRole('region', { name: 'Pace' }).querySelector('.chart-frame')).not.toBeNull();
+      };
+      await app.user.click(screen.getByRole('link', { name: 'Savings goal 3' }));
+      await waitFor(goalReady, SLOW);
+      await app.user.click(screen.getByRole('link', { name: /^Goals/ }));
+      await screen.findByRole('link', { name: 'Savings goal 3' }, SLOW);
+      const goal = await timeUntil(
+        () => app.user.click(screen.getByRole('link', { name: 'Savings goal 3' })),
+        goalReady,
+      );
+
+      console.info(
+        `net worth: tab ${netWorth.toFixed(0)} ms, pay more ${payMoreWork.toFixed(0)} ms (+150 ms debounce), savings goal page ${goal.toFixed(0)} ms`,
+      );
+      expect(netWorth).toBeLessThan(BUDGET.netWorth * SLACK);
+      expect(payMoreWork).toBeLessThan(BUDGET.payoff * SLACK);
+      expect(goal).toBeLessThan(BUDGET.savingsGoalPage * SLACK);
     } finally {
       vi.useRealTimers();
     }

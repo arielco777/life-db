@@ -5,6 +5,7 @@ import { AccountPage } from './AccountPage';
 import { BudgetsTab } from './BudgetsTab';
 import { useAccounts } from './hooks';
 import { MonthsTab } from './MonthsTab';
+import { NetWorthTab } from './NetWorthTab';
 import { Overview } from './Overview';
 import { RecurringDialog } from './RecurringDialog';
 import { RecurringTab } from './RecurringTab';
@@ -13,12 +14,13 @@ import { TRANSACTION_PARAMS, TransactionsTab } from './TransactionsTab';
 import type { ISODate, RecurringItem, Transaction } from '@/domain/types';
 import { Tabs, type TabDef } from '@/ui/Tabs';
 
-type Tab = 'overview' | 'transactions' | 'recurring' | 'budgets' | 'months';
+type Tab = 'overview' | 'transactions' | 'recurring' | 'budgets' | 'networth' | 'months';
 const TABS: TabDef<Tab>[] = [
   { key: 'overview', label: 'Overview' },
   { key: 'transactions', label: 'Transactions' },
   { key: 'recurring', label: 'Recurring' },
   { key: 'budgets', label: 'Budgets' },
+  { key: 'networth', label: 'Net worth' },
   { key: 'months', label: 'Months' },
 ];
 
@@ -56,7 +58,7 @@ export function MoneyPage() {
       if (next === 'overview') out.delete('tab');
       else out.set('tab', next);
       // Each tab's own params (filters, the selected month) go when the tab changes.
-      if (next !== tab) for (const k of TRANSACTION_PARAMS) out.delete(k);
+      if (next !== tab) for (const k of [...TRANSACTION_PARAMS, 'range']) out.delete(k);
       return out;
     });
   const open = (transaction: Transaction) => setDialog({ kind: 'transaction', transaction });
@@ -106,6 +108,22 @@ export function MoneyPage() {
           )}
           {tab === 'budgets' && (
             <BudgetsTab selected={params.get('month') ?? undefined} onSelect={selectMonth} />
+          )}
+          {tab === 'networth' && (
+            <NetWorthTab
+              range={params.get('range') === 'all' ? 'all' : '12m'}
+              onRange={(r) =>
+                setParams(
+                  (p) => {
+                    const out = new URLSearchParams(p);
+                    if (r === 'all') out.set('range', 'all');
+                    else out.delete('range');
+                    return out;
+                  },
+                  { replace: true },
+                )
+              }
+            />
           )}
           {tab === 'recurring' && (
             <RecurringTab

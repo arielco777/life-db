@@ -18,7 +18,8 @@ export type NaturalIdKind =
   | 'duty_check'
   | 'goal_progress'
   | 'budget'
-  | 'budget_month';
+  | 'budget_month'
+  | 'goal_account';
 
 /**
  * Deterministic ID for records identified by what they link (FC-5), so two devices

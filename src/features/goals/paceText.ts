@@ -1,5 +1,6 @@
 import { diffDays } from '@/domain/services/dates';
 import { formatNumber } from '@/domain/services/format';
+import { formatAmount } from '@/domain/services/money';
 import {
   DEFAULT_GOAL_PACE_RULES,
   type BehindReason,
@@ -29,6 +30,9 @@ const MONTH_WORDING_AFTER_DAYS = 60;
 /** "1 every N weeks" up to here, then months. */
 const WEEKS_UP_TO = 8;
 
+/** Dollars as an amount: 6240 → "$6,240.00". */
+const dollars = (n: number) => formatAmount(Math.round(n * 100));
+
 /** "book" for one of "books"; other units as they are. */
 const singular = (unit: string) => (/[^s]s$/.test(unit) ? unit.slice(0, -1) : unit);
 
@@ -36,6 +40,8 @@ const singular = (unit: string) => (/[^s]s$/.test(unit) ? unit.slice(0, -1) : un
 function unitAfter(goal: WordedGoal, count: number): string {
   const one = count === 1;
   switch (goal.progressMode) {
+    case 'account':
+      return '';
     case 'manual':
       return '%';
     case 'milestones':
@@ -51,6 +57,7 @@ function unitAfter(goal: WordedGoal, count: number): string {
 /** "7 of 20 books", "60%", "3 of 8 milestones". */
 export function amountText(goal: WordedGoal, amount: number, target: number): string {
   if (goal.progressMode === 'manual') return `${formatNumber(amount, 0)}%`;
+  if (goal.progressMode === 'account') return `${dollars(amount)} of ${dollars(target)}`;
   return `${formatNumber(amount, 2)} of ${formatNumber(target, 2)}${unitAfter(goal, target)}`;
 }
 
@@ -59,6 +66,12 @@ export function amountText(goal: WordedGoal, amount: number, target: number): st
  * "1 book every 3 weeks", "1 milestone every 2 months".
  */
 export function rateText(goal: WordedGoal, perDay: number): string {
+  // Savings goals (SAV-2): "$12.30 a day", "$85.00 a week", "$420.00 a month".
+  if (goal.progressMode === 'account') {
+    if (perDay >= 10) return `${dollars(perDay)} a day`;
+    if (perDay * 7 >= 10) return `${dollars(perDay * 7)} a week`;
+    return `${dollars(perDay * 30)} a month`;
+  }
   const per = (n: number, span: string) => {
     const rounded = Number(n.toFixed(1));
     return `${formatNumber(rounded, 1)}${unitAfter(goal, rounded)} a ${span}`;

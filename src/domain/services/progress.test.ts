@@ -19,6 +19,7 @@ const goal = (over: Partial<Goal>): Goal => ({
   progressMode: 'milestones',
   sortOrder: 1,
   milestones: [],
+  accountIds: [],
   habitIds: [],
   months: [],
   tagIds: [],

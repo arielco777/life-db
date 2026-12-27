@@ -3,6 +3,7 @@ import { useGoalProgress } from './hooks';
 import { overdueText, paceParts } from './paceText';
 import { ProgressChart } from './ProgressChart';
 import { formatNumber } from '@/domain/services/format';
+import { formatAmount } from '@/domain/services/money';
 import {
   amountSeries,
   DEFAULT_GOAL_PACE_RULES,
@@ -24,6 +25,8 @@ export function goalValueText(goal: Pick<Goal, 'progressMode' | 'progressUnit'>,
       return `${formatNumber(v, 1)} milestone${v === 1 ? '' : 's'}`;
     case 'numeric':
       return `${formatNumber(v, 2)}${goal.progressUnit ? ` ${goal.progressUnit}` : ''}`;
+    case 'account':
+      return formatAmount(Math.round(v * 100));
   }
 }
 

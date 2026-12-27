@@ -73,6 +73,8 @@ export function useGoalActions() {
     Promise.all([
       qc.invalidateQueries({ queryKey: goalKeys.all }),
       qc.invalidateQueries({ queryKey: tagKeys.all }), // usage counts change with goal tags
+      // An account a savings goal counts is in use (MNY-5).
+      qc.invalidateQueries({ queryKey: ['money', 'usage'] }),
     ]);
   const opts = { onSettled: invalidate, onError: (e: unknown) => toast.error(e) };
 

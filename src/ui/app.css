@@ -2664,3 +2664,20 @@ button.tab.active {
     grid-column: 1 / -1;
   }
 }
+
+/* V1.3.2: savings goals and net worth. */
+.plain-fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.type-option.off {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+.nw-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: var(--space-4);
+}

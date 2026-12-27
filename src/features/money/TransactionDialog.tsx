@@ -43,7 +43,7 @@ function draftOfItem(item: RecurringItem, due: ISODate, today: ISODate): Draft {
     amount: formatPlainAmount(item.amountCents),
     date: due <= today ? due : today,
     accountId: item.accountId,
-    toAccountId: '',
+    toAccountId: item.toAccountId ?? '',
     categoryId: item.categoryId ?? '',
     description: item.name,
     note: '',
@@ -116,7 +116,7 @@ export function TransactionDialog({
         ...x,
         type,
         categoryId: type !== 'transfer' && cat?.kind === type ? x.categoryId : '',
-        recurringId: type !== 'transfer' && item?.type === type ? x.recurringId : '',
+        recurringId: item?.type === type ? x.recurringId : '',
         toAccountId: type === 'transfer' ? x.toAccountId : '',
       };
     });
@@ -127,7 +127,8 @@ export function TransactionDialog({
       !a.archivedAt ||
       a.id === transaction?.accountId ||
       a.id === transaction?.toAccountId ||
-      a.id === record?.item.accountId,
+      a.id === record?.item.accountId ||
+      a.id === record?.item.toAccountId,
   );
   const categoryChoices = categories.filter(
     (c) => c.kind === d.type && (!c.archivedAt || c.id === transaction?.categoryId),
@@ -167,7 +168,7 @@ export function TransactionDialog({
       accountId: d.accountId,
       toAccountId: transfer ? d.toAccountId : undefined,
       categoryId: transfer ? undefined : d.categoryId || undefined,
-      recurringId: transfer ? undefined : d.recurringId || undefined,
+      recurringId: d.recurringId || undefined,
       description: d.description.trim() || undefined,
       note: d.note.trim() || undefined,
     };
@@ -337,7 +338,7 @@ export function TransactionDialog({
             onChange={(e) => set('note', e.target.value)}
           />
         </Field>
-        {d.type !== 'transfer' && (
+        {(d.type !== 'transfer' || itemChoices.length > 0) && (
           <Field label="Recurring item" id={`${ids}-rec`} hint="optional">
             <select
               id={`${ids}-rec`}

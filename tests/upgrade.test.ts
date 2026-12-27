@@ -34,6 +34,9 @@ const SHIPPED_IN_1_2_3 = { 5: 'fcc884d374ba08461a772cf02ac8e84574f7b641679e4fb25
 /** Migration 6 as released in v1.3.0 (`git show v1.3.0:<file> | sha256sum`). */
 const SHIPPED_IN_1_3_0 = { 6: 'cc39ce8e6d2956d39b23ff557ce1ab482143c47c63225214a6d6f836c92ba25d' } as const;
 
+/** Migration 7 as released in v1.3.1 (`git show v1.3.1:<file> | sha256sum`). */
+const SHIPPED_IN_1_3_1 = { 7: '837b2d91f92e960b395ae9ac2271c96153fe9541df62b9065969e69fd6097e14' } as const;
+
 /** Every row of every table (or of `only`), for before/after comparison. */
 function snapshot(db: ReturnType<typeof createNodeDriver>['db'], only?: string[]) {
   const tables = (
@@ -58,8 +61,8 @@ function snapshot(db: ReturnType<typeof createNodeDriver>['db'], only?: string[]
 
 describe('upgrading a V1.0 database to V1.1 (task 15.2, DIST-3)', () => {
   it('leaves the migrations 1.0 shipped untouched', () => {
-    expect(LATEST_SCHEMA_VERSION).toBe(7);
-    expect(MIGRATIONS.map((m) => m.version)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(LATEST_SCHEMA_VERSION).toBe(8);
+    expect(MIGRATIONS.map((m) => m.version)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     for (const m of UP_TO_V1_5) {
       // Files are read as UTF-8 text; hashing the same bytes git stores.
       const sha = createHash('sha256').update(m.sql, 'utf8').digest('hex');
@@ -160,8 +163,22 @@ describe('upgrading a V1.1/V1.5 database to V1.6 (tasks 19.1, 20.1, 24.1, DIST-3
     const { driver, db, repos, clock } = await setup('2026-11-22T12:00:00', { migrations: UP_TO_V1_5 });
     const run = await repos.habits.create({ name: 'Run', type: 'duration', startDate: '2026-01-01' });
     await repos.entries.set(run.id, '2026-11-20', 30);
-    const goal = await repos.goals.create({ title: 'Run a 10k', habitIds: [run.id], months: ['2026-11'] });
-    await repos.goals.addMilestone(goal.id, { title: 'First 5k' });
+    // Goals written as V1.5 wrote them (today's repository reads newer tables).
+    const at = '2026-11-22T12:00:00.000Z';
+    db.prepare(
+      `INSERT INTO goals (id, title, priority, status, progress_mode, sort_order, created_at, updated_at)
+       VALUES ('g1', 'Run a 10k', 'medium', 'active', 'milestones', 1, ?, ?)`,
+    ).run(at, at);
+    db.prepare(
+      'INSERT INTO goal_habits (id, goal_id, habit_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+    ).run(naturalId('goal_habit', 'g1', run.id), 'g1', run.id, at, at);
+    db.prepare(
+      'INSERT INTO goal_months (id, goal_id, month, created_at, updated_at) VALUES (?, ?, ?, ?, ?)',
+    ).run(naturalId('goal_month', 'g1', '2026-11'), 'g1', '2026-11', at, at);
+    db.prepare(
+      `INSERT INTO goal_milestones (id, goal_id, title, sort_order, created_at, updated_at)
+       VALUES ('m1', 'g1', 'First 5k', 1, ?, ?)`,
+    ).run(at, at);
     await repos.events.create({ name: 'Trip to Lyon', startDate: '2026-07-01', endDate: '2026-07-05' });
     await repos.journal.create({ entryDate: '2026-11-21', body: 'Felt good' });
     await repos.settings.set('onboarding.completed', true);
@@ -174,8 +191,8 @@ describe('upgrading a V1.1/V1.5 database to V1.6 (tasks 19.1, 20.1, 24.1, DIST-3
     // V1.6 adds the duties tables and V2.2 goal_progress, with a backup first (NFR-3); nothing
     // else changes.
     const beforeMigrate = vi.fn();
-    expect(await migrate(driver, { clock, beforeMigrate })).toEqual({ from: 3, to: 7 });
-    expect(beforeMigrate).toHaveBeenCalledWith(3, 7);
+    expect(await migrate(driver, { clock, beforeMigrate })).toEqual({ from: 3, to: 8 });
+    expect(beforeMigrate).toHaveBeenCalledWith(3, 8);
     expect(snapshot(db, old)).toEqual({ ...before, schema_migrations: expect.any(Array) });
     expect(db.prepare('SELECT version FROM schema_migrations ORDER BY version').all()).toEqual([
       { version: 1 },
@@ -185,13 +202,14 @@ describe('upgrading a V1.1/V1.5 database to V1.6 (tasks 19.1, 20.1, 24.1, DIST-3
       { version: 5 },
       { version: 6 },
       { version: 7 },
+      { version: 8 },
     ]);
     expect(await repos.duties.list()).toEqual([]);
 
     // What reads the data since V1.5: an export (format 2, with empty duties), and the
     // preview of importing it.
     const file = parseExport(JSON.stringify(await repos.transfer.exportAll({ appVersion: '1.1.6' })));
-    expect(file).toMatchObject({ format: 5, schemaVersion: 7, duties: [], dutyChecks: [], goalProgress: [] });
+    expect(file).toMatchObject({ format: 6, schemaVersion: 8, duties: [], dutyChecks: [], goalProgress: [] });
     expect(file.goals.map((g) => 'title' in g && g.title)).toEqual(['Run a 10k']);
     const plan = await repos.transfer.plan(file, 'merge');
     for (const c of Object.values(plan.counts)) expect(c).toMatchObject({ add: 0, update: 0, remove: 0 });
@@ -289,8 +307,8 @@ describe('upgrading a 1.2.2 database to 1.2.3 (V2.2, task 42.1, DIST-3)', () => 
     // Startup in 1.2.3: back up, migrate 4 → 5, then the backfill.
     clock.advance(86_400_000);
     const beforeMigrate = vi.fn();
-    expect(await migrate(driver, { clock, beforeMigrate })).toEqual({ from: 4, to: 7 });
-    expect(beforeMigrate).toHaveBeenCalledWith(4, 7);
+    expect(await migrate(driver, { clock, beforeMigrate })).toEqual({ from: 4, to: 8 });
+    expect(beforeMigrate).toHaveBeenCalledWith(4, 8);
     expect(await backfillGoalProgress(driver, clock)).toBe(2);
 
     // Every row that was there is unchanged.
@@ -352,7 +370,10 @@ describe('upgrading a 1.2.6 database to 1.3.0 (V1.3.0, task 59.1, DIST-3)', () =
       categoryId: DEFAULT_CATEGORY_IDS.health,
     });
     await repos.entries.set(run.id, '2026-12-24', 30, 'easy');
-    await repos.goals.create({ title: 'Read 20 books', startDate: '2026-06-01' });
+    db.prepare(
+      `INSERT INTO goals (id, title, priority, status, progress_mode, start_date, sort_order, created_at, updated_at)
+       VALUES ('g1', 'Read 20 books', 'medium', 'active', 'milestones', '2026-06-01', 1, ?, ?)`,
+    ).run('2026-12-26T12:00:00.000Z', '2026-12-26T12:00:00.000Z');
     await repos.journal.create({ entryDate: '2026-12-25', title: 'Holiday', body: 'Quiet day' });
     await repos.events.create({ name: 'Trip', startDate: '2026-11-01', tagIds: [] });
     await repos.duties.saveDay('sat', [{ title: 'Mop' }], '2026-12-01');
@@ -369,8 +390,8 @@ describe('upgrading a 1.2.6 database to 1.3.0 (V1.3.0, task 59.1, DIST-3)', () =
     // Startup in 1.3.0: back up, then migrate 5 → 6.
     clock.advance(86_400_000);
     const beforeMigrate = vi.fn();
-    expect(await migrate(driver, { clock, beforeMigrate })).toEqual({ from: 5, to: 7 });
-    expect(beforeMigrate).toHaveBeenCalledWith(5, 7);
+    expect(await migrate(driver, { clock, beforeMigrate })).toEqual({ from: 5, to: 8 });
+    expect(beforeMigrate).toHaveBeenCalledWith(5, 8);
     expect(snapshot(db, old)).toEqual({ ...before, schema_migrations: expect.any(Array) });
     expect((await repos.moneyCategories.list()).map((c) => c.id)).toEqual(
       Object.values(DEFAULT_MONEY_CATEGORY_IDS),
@@ -391,7 +412,7 @@ describe('upgrading a 1.2.6 database to 1.3.0 (V1.3.0, task 59.1, DIST-3)', () =
     });
     expect((await repos.accounts.balances()).get(checking.id)).toBe(7500);
     const file = parseExport(JSON.stringify(await repos.transfer.exportAll({ appVersion: '1.3.0' })));
-    expect(file).toMatchObject({ format: 5, schemaVersion: 7 });
+    expect(file).toMatchObject({ format: 6, schemaVersion: 8 });
     expect(file.transactions).toHaveLength(1);
     expect(file.habitEntries).toHaveLength(1);
     expect(snapshot(db, old)).toEqual({ ...before, schema_migrations: expect.any(Array) });
@@ -412,11 +433,12 @@ describe('upgrading a 1.3.0 database to 1.3.1 (V1.3.1, task 62.1, DIST-3)', () =
     const run = await repos.habits.create({ name: 'Run', type: 'duration', startDate: '2026-01-01' });
     await repos.entries.set(run.id, '2026-12-24', 30);
     await repos.journal.create({ entryDate: '2026-12-25', body: 'Quiet day' });
-    const checking = await repos.accounts.create({
-      name: 'Checking',
-      kind: 'checking',
-      openingBalanceCents: 10000,
-    });
+    // An account as 1.3.0 wrote it (today's repository writes newer columns).
+    const checking = { id: 'a1' };
+    db.prepare(
+      `INSERT INTO accounts (id, name, kind, opening_balance_cents, opening_date, sort_order, created_at, updated_at)
+       VALUES ('a1', 'Checking', 'checking', 10000, '2026-12-01', 1, ?, ?)`,
+    ).run('2026-12-27T12:00:00.000Z', '2026-12-27T12:00:00.000Z');
     const coffee = await repos.moneyCategories.create({ name: 'Coffee', kind: 'expense' });
     await repos.transactions.create({
       type: 'expense',
@@ -436,19 +458,130 @@ describe('upgrading a 1.3.0 database to 1.3.1 (V1.3.1, task 62.1, DIST-3)', () =
     // Startup in 1.3.1: back up, then migrate 6 → 7.
     clock.advance(86_400_000);
     const beforeMigrate = vi.fn();
-    expect(await migrate(driver, { clock, beforeMigrate })).toEqual({ from: 6, to: 7 });
+    expect(await migrate(driver, { clock, beforeMigrate, migrations: MIGRATIONS.slice(0, 7) })).toEqual({
+      from: 6,
+      to: 7,
+    });
     expect(beforeMigrate).toHaveBeenCalledWith(6, 7);
     expect(snapshot(db, old)).toEqual({ ...before, schema_migrations: expect.any(Array) });
     expect(await repos.budgets.list()).toEqual([]);
 
-    // Budgets work on the upgraded database, count the old spending, and export (format 5).
+    // Budgets work on the upgraded database and count the old spending.
     await repos.budgets.set(coffee.id, '2026-12', 2000, false);
     expect(await repos.budgets.spent('2026-12', '2026-12')).toEqual([
       { categoryId: coffee.id, month: '2026-12', cents: 2500 },
     ]);
+    // Then on to the latest schema, and an export carries them.
+    await migrate(driver, { clock });
     const file = parseExport(JSON.stringify(await repos.transfer.exportAll({ appVersion: '1.3.1' })));
-    expect(file).toMatchObject({ format: 5, schemaVersion: 7 });
+    expect(file).toMatchObject({ format: 6, schemaVersion: 8 });
     expect(file.budgets).toHaveLength(1);
     expect(file.transactions).toHaveLength(1);
+  });
+});
+
+describe('upgrading a 1.3.1 database to 1.3.2 (V1.3.2, task 67.1, DIST-3, NFR-47)', () => {
+  it('leaves migration 7 as 1.3.1 shipped it', () => {
+    const m = MIGRATIONS.find((x) => x.version === 7)!;
+    expect(createHash('sha256').update(m.sql, 'utf8').digest('hex')).toBe(SHIPPED_IN_1_3_1[7]);
+  });
+
+  it('rebuilds accounts, recurring items and transactions with every row and reference kept', async () => {
+    // A 1.3.1 database (schema 7), written the way 1.3.1 wrote it.
+    const { driver, db, repos, clock } = await setup('2026-12-27T12:00:00', {
+      migrations: MIGRATIONS.slice(0, 7),
+    });
+    const at = '2026-12-27T12:00:00.000Z';
+    const account = db.prepare(
+      `INSERT INTO accounts (id, name, kind, opening_balance_cents, opening_date, sort_order, created_at, updated_at)
+       VALUES (?, ?, ?, ?, '2026-12-01', ?, ?, ?)`,
+    );
+    account.run('a1', 'Checking', 'checking', 300000, 1, at, at);
+    account.run('a2', 'Savings', 'savings', 500000, 2, at, at);
+    account.run('a3', 'Visa', 'credit_card', -124050, 3, at, at);
+    const rent = await repos.moneyCategories.create({ name: 'Rent', kind: 'expense' });
+    db.prepare(
+      `INSERT INTO recurring_items (id, name, type, amount_cents, account_id, category_id, frequency, first_date,
+                                    next_due, sort_order, created_at, updated_at)
+       VALUES ('r1', 'Rent', 'expense', 165000, 'a1', ?, 'monthly', '2026-01-01', '2027-01-01', 1, ?, ?)`,
+    ).run(rent.id, at, at);
+    await repos.transactions.create({
+      type: 'expense',
+      amountCents: 165000,
+      date: '2026-12-01',
+      accountId: 'a1',
+      categoryId: rent.id,
+      recurringId: 'r1',
+    });
+    await repos.transactions.create({
+      type: 'transfer',
+      amountCents: 20000,
+      date: '2026-12-15',
+      accountId: 'a1',
+      toAccountId: 'a2',
+    });
+    await repos.budgets.set(rent.id, '2026-12', 170000, true);
+    const old = (
+      db
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+        .all() as { name: string }[]
+    ).map((t) => t.name);
+    expect(old).not.toContain('goal_accounts');
+    const before = snapshot(db, old);
+    const balances = await repos.accounts.balances();
+
+    // Startup in 1.3.2: back up, then migrate 7 → 8 with foreign keys off for the rebuilds.
+    clock.advance(86_400_000);
+    const beforeMigrate = vi.fn();
+    expect(await migrate(driver, { clock, beforeMigrate })).toEqual({ from: 7, to: 8 });
+    expect(beforeMigrate).toHaveBeenCalledWith(7, 8);
+    // Every row is as it was; the rebuilt tables only gained empty columns.
+    // Snapshot rows are sorted JSON; the rebuilt tables add their new columns at the end.
+    const after = snapshot(db, old);
+    const rows = (t: string) => (after[t] as string[]).map((r) => JSON.parse(r) as Record<string, unknown>);
+    const without = (t: string, ...cols: string[]) =>
+      rows(t)
+        .map((r) => JSON.stringify(Object.fromEntries(Object.entries(r).filter(([k]) => !cols.includes(k)))))
+        .sort();
+    expect(rows('accounts').every((a) => a.apr_bps === null && a.monthly_payment_cents === null)).toBe(true);
+    expect(rows('recurring_items').every((r) => r.to_account_id === null)).toBe(true);
+    expect({
+      ...after,
+      accounts: without('accounts', 'apr_bps', 'monthly_payment_cents'),
+      recurring_items: without('recurring_items', 'to_account_id'),
+    }).toEqual({ ...before, schema_migrations: expect.any(Array) });
+    expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+    expect(db.prepare('PRAGMA foreign_keys').get()).toEqual({ foreign_keys: 1 });
+    expect(await repos.accounts.balances()).toEqual(balances);
+
+    // The new features work on the upgraded database, and an export carries them.
+    const loan = await repos.accounts.create({
+      name: 'Car loan',
+      kind: 'loan',
+      openingBalanceCents: -1240000,
+      aprBps: 650,
+      monthlyPaymentCents: 45000,
+    });
+    await repos.recurringItems.create({
+      name: 'Loan payment',
+      type: 'transfer',
+      amountCents: 45000,
+      accountId: 'a1',
+      toAccountId: loan.id,
+      frequency: 'monthly',
+      firstDate: '2027-01-05',
+    });
+    const goal = await repos.goals.create({
+      title: 'Emergency fund',
+      progressMode: 'account',
+      progressTarget: 10000,
+      accountIds: ['a2'],
+    });
+    expect(goal.accountBalanceCents).toBe(520000);
+    const file = parseExport(JSON.stringify(await repos.transfer.exportAll({ appVersion: '1.3.2' })));
+    expect(file).toMatchObject({ format: 6, schemaVersion: 8 });
+    expect(file.goalAccounts).toHaveLength(1);
+    expect(file.budgets).toHaveLength(1);
+    expect(file.transactions).toHaveLength(2);
   });
 });

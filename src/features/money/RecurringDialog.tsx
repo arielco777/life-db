@@ -3,7 +3,7 @@ import { useAccounts, useMoneyCategories, useRecurringActions, useRecurringUsage
 import { TYPE_LABELS } from './labels';
 import { AMOUNT_RANGE_MESSAGE, formatPlainAmount, parseAmount } from '@/domain/services/money';
 import { nextOnOrAfter, occurrence } from '@/domain/services/recurring';
-import type { Frequency, ISODate, MoneyCategoryKind, RecurringItem } from '@/domain/types';
+import type { Frequency, ISODate, RecurringItem, TransactionType } from '@/domain/types';
 import { useFormatDate, useToday } from '@/features/settings/hooks';
 import { ConfirmDialog } from '@/ui/ConfirmDialog';
 import { Field } from '@/ui/Field';
@@ -14,7 +14,7 @@ const FREQUENCIES: [Frequency, string][] = [
   ['monthly', 'Every month'],
   ['yearly', 'Every year'],
 ];
-const KINDS: MoneyCategoryKind[] = ['expense', 'income'];
+const KINDS: TransactionType[] = ['expense', 'income', 'transfer'];
 
 /**
  * The occurrences *Next due* can be set to (design §3.1): the two before today's default (when
@@ -34,11 +34,12 @@ export function nextDueChoices(
   return [...out].sort();
 }
 
-type Errors = Partial<Record<'name' | 'amount' | 'accountId' | 'firstDate', string>>;
+type Errors = Partial<Record<'name' | 'amount' | 'accountId' | 'toAccountId' | 'firstDate', string>>;
 
 /**
- * Add or edit a recurring item (MNY-15, MNY-16, design §4.5): name, type, usual amount,
- * account, category, schedule, *Next due* and note; in edit mode Stop/Resume and Delete.
+ * Add or edit a recurring item (MNY-15, MNY-16, MNY-20, design §4.5): name, type, usual amount,
+ * account (From and To for a transfer, which has no category), category, schedule, *Next due*
+ * and note; in edit mode Stop/Resume and Delete.
  */
 export function RecurringDialog({ item, onClose }: { item?: RecurringItem; onClose(): void }) {
   const ids = useId();
@@ -48,11 +49,14 @@ export function RecurringDialog({ item, onClose }: { item?: RecurringItem; onClo
   const categories = useMoneyCategories().data ?? [];
   const actions = useRecurringActions();
   const usage = useRecurringUsage(item?.id ?? '').data;
-  const live = accounts.filter((a) => !a.archivedAt || a.id === item?.accountId);
+  const live = accounts.filter(
+    (a) => !a.archivedAt || a.id === item?.accountId || a.id === item?.toAccountId,
+  );
   const [name, setName] = useState(item?.name ?? '');
-  const [type, setType] = useState<MoneyCategoryKind>(item?.type ?? 'expense');
+  const [type, setType] = useState<TransactionType>(item?.type ?? 'expense');
   const [amount, setAmount] = useState(item ? formatPlainAmount(item.amountCents) : '');
   const [accountId, setAccountId] = useState(item?.accountId ?? (live.length === 1 ? live[0]!.id : ''));
+  const [toAccountId, setToAccountId] = useState(item?.toAccountId ?? '');
   const [categoryId, setCategoryId] = useState(item?.categoryId ?? '');
   const [frequency, setFrequency] = useState<Frequency>(item?.frequency ?? 'monthly');
   const [firstDate, setFirstDate] = useState(item?.firstDate ?? today);
@@ -81,7 +85,10 @@ export function RecurringDialog({ item, onClose }: { item?: RecurringItem; onClo
     const cents = parseAmount(amount);
     if (!name.trim()) errs.name = 'Give the item a name, like Rent.';
     if (cents === null) errs.amount = AMOUNT_RANGE_MESSAGE;
-    if (!accountId) errs.accountId = 'Pick an account.';
+    const transfer = type === 'transfer';
+    if (!accountId) errs.accountId = transfer ? 'Pick the account it leaves.' : 'Pick an account.';
+    if (transfer && !toAccountId) errs.toAccountId = 'Pick the account it goes to.';
+    else if (transfer && toAccountId === accountId) errs.toAccountId = 'Pick two different accounts.';
     if (!validFirst) errs.firstDate = 'Pick the first date.';
     setErrors(errs);
     if (Object.keys(errs).length) {
@@ -95,7 +102,8 @@ export function RecurringDialog({ item, onClose }: { item?: RecurringItem; onClo
       type,
       amountCents: cents!,
       accountId,
-      categoryId: categoryId || undefined,
+      toAccountId: transfer ? toAccountId : undefined,
+      categoryId: (!transfer && categoryId) || undefined,
       frequency,
       firstDate,
       nextDue: due,
@@ -104,7 +112,12 @@ export function RecurringDialog({ item, onClose }: { item?: RecurringItem; onClo
       if (item)
         await actions.update.mutateAsync({
           id: item.id,
-          patch: { ...input, categoryId: input.categoryId ?? null, note: note.trim() || null },
+          patch: {
+            ...input,
+            toAccountId: input.toAccountId ?? null,
+            categoryId: input.categoryId ?? null,
+            note: note.trim() || null,
+          },
         });
       else await actions.create.mutateAsync({ ...input, note: note.trim() || undefined });
       onClose();
@@ -113,7 +126,7 @@ export function RecurringDialog({ item, onClose }: { item?: RecurringItem; onClo
     }
   };
 
-  const changeType = (next: MoneyCategoryKind) => {
+  const changeType = (next: TransactionType) => {
     setType(next);
     if (categories.find((c) => c.id === categoryId)?.kind !== next) setCategoryId('');
   };
@@ -148,7 +161,9 @@ export function RecurringDialog({ item, onClose }: { item?: RecurringItem; onClo
               autoFocus
               data-autofocus
               maxLength={80}
-              placeholder={type === 'income' ? 'e.g. Salary' : 'e.g. Rent'}
+              placeholder={
+                type === 'income' ? 'e.g. Salary' : type === 'transfer' ? 'e.g. Savings' : 'e.g. Rent'
+              }
               value={name}
               aria-invalid={!!errors.name}
               onChange={(e) => setName(e.target.value)}
@@ -165,7 +180,11 @@ export function RecurringDialog({ item, onClose }: { item?: RecurringItem; onClo
               onChange={(e) => setAmount(e.target.value)}
             />
           </Field>
-          <Field label="Account" id={`${ids}-account`} error={errors.accountId}>
+          <Field
+            label={type === 'transfer' ? 'From' : 'Account'}
+            id={`${ids}-account`}
+            error={errors.accountId}
+          >
             <select
               id={`${ids}-account`}
               value={accountId}
@@ -180,16 +199,34 @@ export function RecurringDialog({ item, onClose }: { item?: RecurringItem; onClo
               ))}
             </select>
           </Field>
-          <Field label="Category" id={`${ids}-cat`}>
-            <select id={`${ids}-cat`} value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
-              <option value="">Uncategorized</option>
-              {categoryChoices.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </Field>
+          {type === 'transfer' ? (
+            <Field label="To" id={`${ids}-to`} error={errors.toAccountId}>
+              <select
+                id={`${ids}-to`}
+                value={toAccountId}
+                aria-invalid={!!errors.toAccountId}
+                onChange={(e) => setToAccountId(e.target.value)}
+              >
+                <option value="">Choose…</option>
+                {live.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          ) : (
+            <Field label="Category" id={`${ids}-cat`}>
+              <select id={`${ids}-cat`} value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+                <option value="">Uncategorized</option>
+                {categoryChoices.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
           <Field label="Repeats" id={`${ids}-freq`}>
             <select
               id={`${ids}-freq`}

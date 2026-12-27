@@ -1,7 +1,8 @@
 import { useId, useState, type FormEvent } from 'react';
 import { useAccountActions } from './hooks';
+import { aprInput, parseApr } from './debtText';
 import { KIND_LABELS } from './labels';
-import { ACCOUNT_KINDS, type Account, type AccountKind, type Cents } from '@/domain/types';
+import { ACCOUNT_KINDS, isDebtKind, type Account, type AccountKind, type Cents } from '@/domain/types';
 import { formatPlainAmount, parseAmount } from '@/domain/services/money';
 import { useToday } from '@/features/settings/hooks';
 import { Field } from '@/ui/Field';
@@ -9,7 +10,7 @@ import { Modal } from '@/ui/Modal';
 
 const ZERO = /^\$?0*(?:\.0{0,2})?$/;
 
-/** A starting balance as typed: may be zero or (not for a credit card's amount owed) negative. */
+/** A starting balance as typed: may be zero or (not for a debt's amount owed) negative. */
 export function parseBalance(text: string): Cents | null {
   const t = text.trim().replace(/^[−-]/, '');
   const negative = t !== text.trim();
@@ -18,12 +19,15 @@ export function parseBalance(text: string): Cents | null {
   return cents === null ? null : negative ? -cents : cents;
 }
 
-/** The balance field shows what's owed for a credit card (stored negative), the balance otherwise. */
-const shown = (kind: AccountKind, stored: Cents) => (kind === 'credit_card' ? -stored : stored);
+/** The balance field shows what's owed for a debt (stored negative), the balance otherwise. */
+const shown = (kind: AccountKind, stored: Cents) => (isDebtKind(kind) ? -stored : stored);
 
-type Errors = Partial<Record<'name' | 'balance' | 'date', string>>;
+type Errors = Partial<Record<'name' | 'balance' | 'date' | 'apr' | 'payment', string>>;
 
-/** Add or edit an account (MNY-3, design §4.7). */
+/**
+ * Add or edit an account (MNY-3, design §4.7). Debts (credit card, loan, mortgage) ask for the
+ * amount owed, and have an optional APR and monthly payment (DEBT-1, DEBT-2).
+ */
 export function AccountDialog({ account, onClose }: { account?: Account; onClose(): void }) {
   const ids = useId();
   const today = useToday();
@@ -35,15 +39,18 @@ export function AccountDialog({ account, onClose }: { account?: Account; onClose
   );
   const [date, setDate] = useState(account?.openingDate ?? today);
   const [note, setNote] = useState(account?.note ?? '');
+  const [apr, setApr] = useState(account?.aprBps !== undefined ? aprInput(account.aprBps) : '');
+  const [payment, setPayment] = useState(
+    account?.monthlyPaymentCents !== undefined ? formatPlainAmount(account.monthlyPaymentCents) : '',
+  );
   const [errors, setErrors] = useState<Errors>({});
   const busy = actions.create.isPending || actions.update.isPending;
-  const owed = kind === 'credit_card';
+  const owed = isDebtKind(kind);
 
-  /** Changing to or from a credit card keeps the stored balance and relabels it (design §4.7). */
+  /** Changing to or from a debt keeps the stored balance and relabels it (design §4.7). */
   const changeKind = (next: AccountKind) => {
     const value = parseBalance(balance);
-    if (value !== null && value !== 0 && (next === 'credit_card') !== owed)
-      setBalance(formatPlainAmount(-value));
+    if (value !== null && value !== 0 && isDebtKind(next) !== owed) setBalance(formatPlainAmount(-value));
     setKind(next);
   };
 
@@ -57,6 +64,10 @@ export function AccountDialog({ account, onClose }: { account?: Account; onClose
         ? 'Enter the amount owed, like 1,240.50, or 0.'
         : 'Enter a starting balance, like 3,204.18, −80 or 0.';
     if (!date) errs.date = 'Pick the date the balance applies from.';
+    const aprBps = owed && apr.trim() ? parseApr(apr) : undefined;
+    if (aprBps === null) errs.apr = 'Enter an APR from 0 to 99.99, like 6.5.';
+    const paymentCents = owed && payment.trim() ? parseAmount(payment) : undefined;
+    if (paymentCents === null) errs.payment = 'Enter a monthly payment, like 450, or leave it empty.';
     setErrors(errs);
     if (Object.keys(errs).length) {
       requestAnimationFrame(() =>
@@ -72,8 +83,22 @@ export function AccountDialog({ account, onClose }: { account?: Account; onClose
     };
     try {
       if (account)
-        await actions.update.mutateAsync({ id: account.id, patch: { ...input, note: note.trim() || null } });
-      else await actions.create.mutateAsync({ ...input, note: note.trim() || undefined });
+        await actions.update.mutateAsync({
+          id: account.id,
+          patch: {
+            ...input,
+            note: note.trim() || null,
+            aprBps: aprBps ?? null,
+            monthlyPaymentCents: paymentCents ?? null,
+          },
+        });
+      else
+        await actions.create.mutateAsync({
+          ...input,
+          note: note.trim() || undefined,
+          aprBps: aprBps ?? undefined,
+          monthlyPaymentCents: paymentCents ?? undefined,
+        });
       onClose();
     } catch {
       // The toast told why; keep what was typed.
@@ -137,6 +162,32 @@ export function AccountDialog({ account, onClose }: { account?: Account; onClose
               onChange={(e) => setDate(e.target.value)}
             />
           </Field>
+          {owed && (
+            <>
+              <Field label="APR (%)" id={`${ids}-apr`} hint="optional" error={errors.apr}>
+                <input
+                  id={`${ids}-apr`}
+                  inputMode="decimal"
+                  autoComplete="off"
+                  placeholder="e.g. 6.5"
+                  value={apr}
+                  aria-invalid={!!errors.apr}
+                  onChange={(e) => setApr(e.target.value)}
+                />
+              </Field>
+              <Field label="Monthly payment" id={`${ids}-payment`} hint="optional" error={errors.payment}>
+                <input
+                  id={`${ids}-payment`}
+                  inputMode="decimal"
+                  autoComplete="off"
+                  placeholder="$0.00"
+                  value={payment}
+                  aria-invalid={!!errors.payment}
+                  onChange={(e) => setPayment(e.target.value)}
+                />
+              </Field>
+            </>
+          )}
         </div>
         <Field label="Note" id={`${ids}-note`} hint="optional">
           <textarea

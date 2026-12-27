@@ -239,6 +239,14 @@ describe('committed (BUD-8)', () => {
       item({ id: 'salary', type: 'income', nextDue: '2026-12-30', firstDate: '2026-01-30' }),
       item({ id: 'stopped', nextDue: '2026-12-29', firstDate: '2026-01-29', stoppedAt: 'n' }),
       item({ id: 'gone', nextDue: '2026-12-29', firstDate: '2026-01-29', deletedAt: 'n' }),
+      // MNY-21: a recurring transfer moves money between accounts; it's never committed.
+      item({
+        id: 'loan',
+        type: 'transfer',
+        toAccountId: 'b',
+        nextDue: '2026-12-20',
+        firstDate: '2026-01-20',
+      }),
     ];
     // Gym: Dec 16, 23 and 30.
     expect(committed('2026-12', '2026-12-14', total, items)).toEqual({

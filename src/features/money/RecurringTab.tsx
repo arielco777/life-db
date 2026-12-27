@@ -1,7 +1,7 @@
 import { useAccounts, useMoneyCategories, useRecurringActions, useRecurringItems } from './hooks';
 import { formatAmount } from '@/domain/services/money';
 import { monthlyEquivalent, scheduleText } from '@/domain/services/recurring';
-import type { MoneyCategoryKind, RecurringItem } from '@/domain/types';
+import type { RecurringItem, TransactionType } from '@/domain/types';
 import { useFormatDate } from '@/features/settings/hooks';
 
 /** "about $2,310 a month": the sum's monthly amount, rounded to the dollar for display (MNY-16). */
@@ -15,15 +15,15 @@ export const NO_ITEMS =
   'No recurring items yet. Add rent, bills and subscriptions to see them apart from other spending.';
 
 /**
- * The Recurring tab (MNY-16, design §4.5): monthly sums, a table per type, stopped items
- * folded. Selecting a name opens the recurring dialog.
+ * The Recurring tab (MNY-16, MNY-21, design §4.5): monthly sums, a table per type (transfers
+ * last), stopped items folded. Selecting a name opens the recurring dialog.
  */
 export function RecurringTab({ onAdd, onOpen }: { onAdd(): void; onOpen(item: RecurringItem): void }) {
   const items = useRecurringItems();
   const all = (items.data ?? []).filter((i) => !i.deletedAt);
   const live = all.filter((i) => !i.stoppedAt);
   const stopped = all.filter((i) => i.stoppedAt);
-  const of = (type: MoneyCategoryKind) => live.filter((i) => i.type === type);
+  const of = (type: TransactionType) => live.filter((i) => i.type === type);
 
   return (
     <>
@@ -39,6 +39,11 @@ export function RecurringTab({ onAdd, onOpen }: { onAdd(): void; onOpen(item: Re
               <strong>Recurring income: {aboutMonthly(of('income'))}</strong>
             </p>
           )}
+          {of('transfer').length > 0 && (
+            <p className="money-sum">
+              <strong>Recurring transfers: {aboutMonthly(of('transfer'))}</strong>
+            </p>
+          )}
         </div>
         <button type="button" className="secondary" onClick={onAdd}>
           + Add recurring item
@@ -47,6 +52,7 @@ export function RecurringTab({ onAdd, onOpen }: { onAdd(): void; onOpen(item: Re
       {items.data && all.length === 0 && <p className="muted">{NO_ITEMS}</p>}
       {of('expense').length > 0 && <ItemTable title="Expenses" items={of('expense')} onOpen={onOpen} />}
       {of('income').length > 0 && <ItemTable title="Income" items={of('income')} onOpen={onOpen} />}
+      {of('transfer').length > 0 && <ItemTable title="Transfers" items={of('transfer')} onOpen={onOpen} />}
       {stopped.length > 0 && (
         <details className="archived">
           <summary>Stopped ({stopped.length})</summary>
@@ -115,8 +121,18 @@ function ItemTable({
                 </td>
                 <td className="num">{formatAmount(i.amountCents)}</td>
                 <td>{scheduleText(i)}</td>
-                <td>{accounts.get(i.accountId) ?? ''}</td>
-                <td>{i.categoryId ? (categories.get(i.categoryId) ?? '') : 'Uncategorized'}</td>
+                <td>
+                  {i.type === 'transfer'
+                    ? `${accounts.get(i.accountId) ?? ''} → ${accounts.get(i.toAccountId ?? '') ?? ''}`
+                    : (accounts.get(i.accountId) ?? '')}
+                </td>
+                <td>
+                  {i.type === 'transfer'
+                    ? '—'
+                    : i.categoryId
+                      ? (categories.get(i.categoryId) ?? '')
+                      : 'Uncategorized'}
+                </td>
                 <td>{stopped ? 'stopped' : fmt(i.nextDue, false)}</td>
                 {!stopped && (
                   <td className="row-actions">

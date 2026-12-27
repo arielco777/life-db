@@ -1,4 +1,4 @@
-import { useDueList, useRecurringActions } from './hooks';
+import { useAccounts, useDueList, useRecurringActions } from './hooks';
 import { StaleOccurrenceError } from '@/domain/errors';
 import { formatAmount } from '@/domain/services/money';
 import type { DueEntry } from '@/domain/services/recurring';
@@ -8,13 +8,15 @@ import { useToast } from '@/ui/Toast';
 
 /**
  * The Due list on the Overview (MNY-17, design §4.2): items due today or earlier with Record
- * and Skip, then those coming up in the next 7 days with Record. Hidden when both are empty.
+ * and Skip, then those coming up in the next 7 days with Record. A transfer shows its accounts:
+ * "Savings · $500.00 · Checking → Savings · due Jan 1" (MNY-20). Hidden when both are empty.
  */
 export function DueList({ onRecord }: { onRecord(item: RecurringItem, due: ISODate): void }) {
   const { overdue, comingUp } = useDueList();
   const fmt = useFormatDate();
   const toast = useToast();
   const { skip } = useRecurringActions();
+  const accounts = new Map((useAccounts().data ?? []).map((a) => [a.id, a.name]));
   if (overdue.length === 0 && comingUp.length === 0) return null;
 
   const doSkip = (e: DueEntry<RecurringItem>) =>
@@ -30,6 +32,8 @@ export function DueList({ onRecord }: { onRecord(item: RecurringItem, due: ISODa
     <li key={e.item.id} className="list-row due-row">
       <span className="grow">
         <strong>{e.item.name}</strong> · {formatAmount(e.item.amountCents)} ·{' '}
+        {e.item.type === 'transfer' &&
+          `${accounts.get(e.item.accountId) ?? ''} → ${accounts.get(e.item.toAccountId ?? '') ?? ''} · `}
         {late ? `due ${fmt(e.due, false)}` : fmt(e.due, false)}
         {e.moreDue > 0 && <span className="muted"> · +{e.moreDue} more due</span>}
       </span>

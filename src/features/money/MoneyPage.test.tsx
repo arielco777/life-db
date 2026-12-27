@@ -135,7 +135,7 @@ describe('Money page (Phase 56)', () => {
     // Checking: 1,000 + 2,400 − 500 − 100 = 2,800. Visa: owed 200 + 54.20 − 100 = 154.20.
     expect(within(rowOf('Checking')).getByText('$2,800.00')).toBeInTheDocument();
     expect(within(rowOf('Visa')).getByText('$154.20 owed')).toBeInTheDocument();
-    expect(within(accountsTable()).getByRole('row', { name: /Total/ })).toHaveTextContent('$2,645.80');
+    expect(within(accountsTable()).getByRole('row', { name: /Net worth/ })).toHaveTextContent('$2,645.80');
 
     const month = screen.getByRole('region', { name: 'August 2026' });
     expect(month).toHaveTextContent('Income$0.00');
@@ -320,7 +320,7 @@ describe('Account page (MNY-5)', () => {
     const del = screen.getByRole('button', { name: 'Delete' });
     await waitFor(() => expect(del).toBeDisabled());
     expect(del).toHaveAccessibleDescription(
-      'Accounts in use by transactions or recurring items can be archived instead.',
+      'Accounts in use by transactions, recurring items or goals can be archived instead.',
     );
     expect((await axe.run(container)).violations).toEqual([]);
 

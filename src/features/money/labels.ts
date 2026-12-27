@@ -1,4 +1,11 @@
-import type { AccountKind, Cents, ISOMonth, Transaction, TransactionType } from '@/domain/types';
+import {
+  isDebtKind,
+  type AccountKind,
+  type Cents,
+  type ISOMonth,
+  type Transaction,
+  type TransactionType,
+} from '@/domain/types';
 import { formatAmount } from '@/domain/services/money';
 
 export const KIND_LABELS: Record<AccountKind, string> = {
@@ -6,6 +13,8 @@ export const KIND_LABELS: Record<AccountKind, string> = {
   checking: 'Checking',
   savings: 'Savings',
   credit_card: 'Credit card',
+  loan: 'Loan',
+  mortgage: 'Mortgage',
 };
 
 export const TYPE_LABELS: Record<TransactionType, string> = {
@@ -15,12 +24,12 @@ export const TYPE_LABELS: Record<TransactionType, string> = {
 };
 
 /**
- * MNY-4: a credit card shows what's owed ("$1,240.50 owed"); any other balance below zero
- * shows with a minus. Told apart by words and signs, never by color alone.
+ * MNY-4, DEBT-1: a debt (credit card, loan, mortgage) shows what's owed ("$1,240.50 owed");
+ * any other balance below zero shows with a minus. Told apart by words and signs, never by
+ * color alone.
  */
 export function balanceText(kind: AccountKind, cents: Cents): string {
-  if (kind === 'credit_card')
-    return cents <= 0 ? `${formatAmount(-cents)} owed` : `${formatAmount(cents)} credit`;
+  if (isDebtKind(kind)) return cents <= 0 ? `${formatAmount(-cents)} owed` : `${formatAmount(cents)} credit`;
   return formatAmount(cents);
 }
 
