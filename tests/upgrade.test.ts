@@ -31,6 +31,9 @@ const SHIPPED_IN_1_1_6 = { 4: '3968d7d502a11ad581df0e8f4ef1e7883f6175823772eb59b
 /** Migration 5 as released in v1.2.3 (`git show v1.2.3:<file> | sha256sum`). */
 const SHIPPED_IN_1_2_3 = { 5: 'fcc884d374ba08461a772cf02ac8e84574f7b641679e4fb25cd18a2d969822ef' } as const;
 
+/** Migration 6 as released in v1.3.0 (`git show v1.3.0:<file> | sha256sum`). */
+const SHIPPED_IN_1_3_0 = { 6: 'cc39ce8e6d2956d39b23ff557ce1ab482143c47c63225214a6d6f836c92ba25d' } as const;
+
 /** Every row of every table (or of `only`), for before/after comparison. */
 function snapshot(db: ReturnType<typeof createNodeDriver>['db'], only?: string[]) {
   const tables = (
@@ -392,5 +395,60 @@ describe('upgrading a 1.2.6 database to 1.3.0 (V1.3.0, task 59.1, DIST-3)', () =
     expect(file.transactions).toHaveLength(1);
     expect(file.habitEntries).toHaveLength(1);
     expect(snapshot(db, old)).toEqual({ ...before, schema_migrations: expect.any(Array) });
+  });
+});
+
+describe('upgrading a 1.3.0 database to 1.3.1 (V1.3.1, task 62.1, DIST-3)', () => {
+  it('leaves migration 6 as 1.3.0 shipped it', () => {
+    const m = MIGRATIONS.find((x) => x.version === 6)!;
+    expect(createHash('sha256').update(m.sql, 'utf8').digest('hex')).toBe(SHIPPED_IN_1_3_0[6]);
+  });
+
+  it('adds the empty budget tables and changes none of the existing rows', async () => {
+    // A 1.3.0 database (schema 6), with Money and a little of everything else.
+    const { driver, db, repos, clock } = await setup('2026-12-27T12:00:00', {
+      migrations: MIGRATIONS.slice(0, 6),
+    });
+    const run = await repos.habits.create({ name: 'Run', type: 'duration', startDate: '2026-01-01' });
+    await repos.entries.set(run.id, '2026-12-24', 30);
+    await repos.journal.create({ entryDate: '2026-12-25', body: 'Quiet day' });
+    const checking = await repos.accounts.create({
+      name: 'Checking',
+      kind: 'checking',
+      openingBalanceCents: 10000,
+    });
+    const coffee = await repos.moneyCategories.create({ name: 'Coffee', kind: 'expense' });
+    await repos.transactions.create({
+      type: 'expense',
+      amountCents: 2500,
+      date: '2026-12-20',
+      accountId: checking.id,
+      categoryId: coffee.id,
+    });
+    const old = (
+      db
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+        .all() as { name: string }[]
+    ).map((t) => t.name);
+    expect(old).not.toContain('budgets');
+    const before = snapshot(db, old);
+
+    // Startup in 1.3.1: back up, then migrate 6 → 7.
+    clock.advance(86_400_000);
+    const beforeMigrate = vi.fn();
+    expect(await migrate(driver, { clock, beforeMigrate })).toEqual({ from: 6, to: 7 });
+    expect(beforeMigrate).toHaveBeenCalledWith(6, 7);
+    expect(snapshot(db, old)).toEqual({ ...before, schema_migrations: expect.any(Array) });
+    expect(await repos.budgets.list()).toEqual([]);
+
+    // Budgets work on the upgraded database, count the old spending, and export (format 5).
+    await repos.budgets.set(coffee.id, '2026-12', 2000, false);
+    expect(await repos.budgets.spent('2026-12', '2026-12')).toEqual([
+      { categoryId: coffee.id, month: '2026-12', cents: 2500 },
+    ]);
+    const file = parseExport(JSON.stringify(await repos.transfer.exportAll({ appVersion: '1.3.1' })));
+    expect(file).toMatchObject({ format: 5, schemaVersion: 7 });
+    expect(file.budgets).toHaveLength(1);
+    expect(file.transactions).toHaveLength(1);
   });
 });
