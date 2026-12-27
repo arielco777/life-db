@@ -20,10 +20,10 @@ V1.3.2 ships as **app version 1.3.2** through the updater. It has a data migrati
 
 ## Phase 63 — Data
 
-- [ ] 63.1 `migrate.ts` `foreignKeysOff` flag: pragma off before the transaction, `foreign_key_check` inside, on again after, whatever happens. Tests, including a failing migration. [NFR-47, DIST-3]
-- [ ] 63.2 `0008_savings_debt.sql`: rebuild `accounts` (loan, mortgage, `apr_bps`, `monthly_payment_cents`) and `recurring_items` (transfer, `to_account_id`); `goal_accounts`. Migration test 7 → 8 on a populated database. [DEBT-1, DEBT-2, MNY-20, SAV-1, NFR-47]
-- [ ] 63.3 Types, zod schemas, repositories: debt fields, recurring transfer record, `monthEnds`, `dailyChanges`, goal account links mapped to `'account'`, usage counting goals, no GOAL-8 points for account goals. Repository tests. [MNY-20, DEBT-2, NET-3, SAV-1, SAV-3, MNY-5]
-- [ ] 63.4 Export format 6, `upgradeFormat5To6`, merge remaps. Tests. [MNY-22, EXP-1, IMP-2]
+- [x] 63.1 `migrate.ts` `foreignKeysOff` flag: pragma off before the transaction, `foreign_key_check` inside, on again after, whatever happens. Tests, including a failing migration. [NFR-47, DIST-3]
+- [x] 63.2 `0008_savings_debt.sql`: rebuild `accounts` (loan, mortgage, `apr_bps`, `monthly_payment_cents`) and `recurring_items` (transfer, `to_account_id`); `goal_accounts`. Migration test 7 → 8 on a populated database. [DEBT-1, DEBT-2, MNY-20, SAV-1, NFR-47] *(Also rebuilds `transactions`: its check forbade a transfer with a `recurring_id`, so a recorded recurring transfer couldn't keep its link.)*
+- [x] 63.3 Types, zod schemas, repositories: debt fields, recurring transfer record, `monthEnds`, `dailyChanges`, goal account links mapped to `'account'`, usage counting goals, no GOAL-8 points for account goals. Repository tests. [MNY-20, DEBT-2, NET-3, SAV-1, SAV-3, MNY-5]
+- [x] 63.4 Export format 6, `upgradeFormat5To6`, merge remaps. Tests. [MNY-22, EXP-1, IMP-2]
 
 **✅ Done when:** a 1.3.1 database migrates to schema 8 with every row and reference kept, and a failed migration leaves it at 7.
 
@@ -31,10 +31,10 @@ V1.3.2 ships as **app version 1.3.2** through the updater. It has a data migrati
 
 ## Phase 64 — Rules
 
-- [ ] 64.1 `payoff.ts`: `payoff`, `withExtra`, payment source with recurring transfers. Unit tests to the cent. [DEBT-2..4, NFR-46]
-- [ ] 64.2 `netWorth.ts`: `netWorthByMonth`, `changes`. Unit tests. [NET-1, NET-3, NFR-46]
-- [ ] 64.3 `accountGoal.ts` and the `'account'` branch of `amountSeries`; pace for account goals. Unit tests. [SAV-1..3, NFR-46]
-- [ ] 64.4 Recurring transfers excluded from spending, income and committed; monthly equivalent for transfers. Unit tests. [MNY-21]
+- [x] 64.1 `payoff.ts`: `payoff`, `withExtra`, payment source with recurring transfers. Unit tests to the cent. [DEBT-2..4, NFR-46]
+- [x] 64.2 `netWorth.ts`: `netWorthByMonth`, `changes`. Unit tests. [NET-1, NET-3, NFR-46]
+- [x] 64.3 `accountGoal.ts` and the `'account'` branch of `amountSeries`; pace for account goals. Unit tests. [SAV-1..3, NFR-46]
+- [x] 64.4 Recurring transfers excluded from spending, income and committed; monthly equivalent for transfers. Unit tests. [MNY-21]
 
 **✅ Done when:** every rule in design §3 has a passing unit test.
 

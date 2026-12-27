@@ -1,5 +1,8 @@
 import type { SqlParam, SqlStatement } from '../../driver';
 import { n, placeholders, u, type RepoContext } from '../context';
+import { MOVES } from './accounts';
+import { accountGoalSeries } from '@/domain/services/accountGoal';
+import { addDays } from '@/domain/services/dates';
 import { clearTagsStatement, loadTagIds, setTagsStatements } from './tags';
 import { DomainError } from '@/domain/errors';
 import { naturalId, newId } from '@/domain/ids';
@@ -54,8 +57,13 @@ interface Links {
   habitIds: UUID[];
   months: ISOMonth[];
   tagIds: UUID[];
+  accountIds: UUID[];
 }
 
+/**
+ * An account-balance goal (SAV-1) is stored as a numeric goal in `$` with live goal_accounts
+ * rows (V1.3.2 design §2.1): the domain sees `progressMode: 'account'`.
+ */
 const toGoal = (r: GoalRow, links: Links): Goal => ({
   id: r.id,
   title: r.title,
@@ -63,7 +71,7 @@ const toGoal = (r: GoalRow, links: Links): Goal => ({
   categoryId: u(r.category_id),
   priority: r.priority,
   status: r.status,
-  progressMode: r.progress_mode,
+  progressMode: r.progress_mode === 'numeric' && links.accountIds.length > 0 ? 'account' : r.progress_mode,
   progressManual: u(r.progress_manual),
   progressCurrent: u(r.progress_current),
   progressTarget: u(r.progress_target),
@@ -105,6 +113,7 @@ function validate(input: NewGoal) {
     priority: g.priority ?? 'medium',
     status: g.status ?? 'active',
     progressMode: g.progressMode ?? 'milestones',
+    accountIds: g.progressMode === 'account' ? [...new Set(g.accountIds ?? [])] : [],
   };
 }
 
@@ -114,11 +123,11 @@ const columnValues = (g: ValidGoal, completedAt: string | undefined): SqlParam[]
   n(g.categoryId),
   g.priority,
   g.status,
-  g.progressMode,
+  g.progressMode === 'account' ? 'numeric' : g.progressMode,
   n(g.progressManual),
   n(g.progressCurrent),
   n(g.progressTarget),
-  n(g.progressUnit),
+  g.progressMode === 'account' ? '$' : n(g.progressUnit),
   n(g.startDate),
   n(g.targetDate),
   n(completedAt),
@@ -138,7 +147,28 @@ const asInput = (g: Goal): NewGoal => ({
   progressUnit: g.progressUnit,
   startDate: g.startDate,
   targetDate: g.targetDate,
+  accountIds: g.accountIds,
 });
+
+/** Statements making the goal's live linked accounts exactly `accountIds` (SAV-1, natural IDs). */
+function setAccountsStatements(now: string, goalId: UUID, accountIds: readonly UUID[]): SqlStatement[] {
+  const ids = [...new Set(accountIds)];
+  return [
+    {
+      sql: `UPDATE goal_accounts SET deleted_at = ?, updated_at = ?
+            WHERE goal_id = ? AND deleted_at IS NULL
+            ${ids.length ? `AND account_id NOT IN (${placeholders(ids.length)})` : ''}`,
+      params: [now, now, goalId, ...ids],
+    },
+    ...ids.map((accountId) => ({
+      sql: `INSERT INTO goal_accounts (id, goal_id, account_id, created_at, updated_at, deleted_at)
+            VALUES (?, ?, ?, ?, ?, NULL)
+            ON CONFLICT(id) DO UPDATE SET deleted_at = NULL, updated_at = excluded.updated_at
+            WHERE goal_accounts.deleted_at IS NOT NULL`,
+      params: [naturalId('goal_account', goalId, accountId), goalId, accountId, now, now],
+    })),
+  ];
+}
 
 /** Statements making the goal's live linked habits exactly `habitIds` (FC-5 natural IDs). */
 function setHabitsStatements(now: string, goalId: UUID, habitIds: readonly UUID[]): SqlStatement[] {
@@ -230,6 +260,25 @@ const toPoint = (r: ProgressRow): GoalProgressPoint => ({
   value: r.value,
 });
 
+/** SAV-1: a savings goal's accounts must be live asset accounts (archived ones it already counts stay). */
+async function requireAssetAccounts(
+  ctx: RepoContext,
+  accountIds: readonly UUID[],
+  kept: readonly UUID[] = [],
+) {
+  const ids = [...new Set(accountIds)];
+  if (!ids.length) return;
+  const rows = await ctx.db.query<{ id: string; kind: string; archived_at: string | null }>(
+    `SELECT id, kind, archived_at FROM accounts WHERE deleted_at IS NULL AND id IN (${placeholders(ids.length)})`,
+    ids,
+  );
+  const ok = rows.filter(
+    (r) => ['cash', 'checking', 'savings'].includes(r.kind) && (!r.archived_at || kept.includes(r.id)),
+  );
+  if (ok.length !== ids.length)
+    throw new DomainError('validation', 'accountIds: Pick cash, checking or savings accounts');
+}
+
 /** Rejects habit IDs that don't exist (or are deleted), so links never dangle. */
 async function requireHabits(ctx: RepoContext, habitIds: readonly UUID[]) {
   const ids = [...new Set(habitIds)];
@@ -244,17 +293,56 @@ async function requireHabits(ctx: RepoContext, habitIds: readonly UUID[]) {
 export function createGoalRepository(ctx: RepoContext): GoalRepository {
   const { db } = ctx;
 
+  /** MNY-4 balances of the given accounts (savings goals' amounts, SAV-1), in one query. */
+  const accountBalances = async (accountIds: UUID[]): Promise<Map<UUID, number>> => {
+    const ids = [...new Set(accountIds)];
+    if (ids.length === 0) return new Map();
+    const rows = await db.query<{ id: string; balance: number }>(
+      `WITH ${MOVES}
+       SELECT a.id, a.opening_balance_cents + coalesce(sum(m.delta), 0) AS balance
+         FROM accounts a LEFT JOIN moves m ON m.account = a.id AND m.date >= a.opening_date
+        WHERE a.id IN (${placeholders(ids.length)})
+        GROUP BY a.id`,
+      ids,
+    );
+    return new Map(rows.map((r) => [r.id, r.balance]));
+  };
+
+  /**
+   * SAV-3: savings goals' balance series, from the day before they were created (or their
+   * start date) so pace's window always has a real starting point.
+   */
+  const accountSeries = async (goals: Goal[]): Promise<GoalProgressPoint[]> => {
+    const saving = goals.filter((g) => g.progressMode === 'account');
+    if (saving.length === 0) return [];
+    const today = await ctx.today();
+    const out: GoalProgressPoint[] = [];
+    for (const g of saving) {
+      const start = g.startDate ?? addDays(g.createdAt.slice(0, 10), -1);
+      const changes = await db.query<{ date: string; cents: number }>(
+        `WITH ${MOVES}
+         SELECT m.date, sum(m.delta) AS cents
+           FROM moves m JOIN accounts a ON a.id = m.account AND m.date >= a.opening_date
+          WHERE m.date > ? AND m.account IN (${placeholders(g.accountIds.length)})
+          GROUP BY m.date`,
+        [start, ...g.accountIds],
+      );
+      out.push(...accountGoalSeries(g.id, g.accountBalanceCents ?? 0, changes, start, today));
+    }
+    return out;
+  };
+
   /** Loads milestones, habit links, months and tags for many goals with one query each. */
   const hydrate = async (rows: GoalRow[]): Promise<Goal[]> => {
     if (rows.length === 0) return [];
     const ids = rows.map((r) => r.id);
     const links = new Map<UUID, Links>(
-      ids.map((id) => [id, { milestones: [], habitIds: [], months: [], tagIds: [] }]),
+      ids.map((id) => [id, { milestones: [], habitIds: [], months: [], tagIds: [], accountIds: [] }]),
     );
     for (let i = 0; i < ids.length; i += 500) {
       const chunk = ids.slice(i, i + 500);
       const inChunk = `IN (${placeholders(chunk.length)})`;
-      const [milestones, habits, months] = await Promise.all([
+      const [milestones, habits, months, accounts] = await Promise.all([
         db.query<MilestoneRow>(
           `SELECT * FROM goal_milestones WHERE deleted_at IS NULL AND goal_id ${inChunk}
            ORDER BY sort_order, created_at`,
@@ -272,13 +360,28 @@ export function createGoalRepository(ctx: RepoContext): GoalRepository {
            ORDER BY month`,
           chunk,
         ),
+        db.query<{ goal_id: string; account_id: string }>(
+          `SELECT ga.goal_id, ga.account_id FROM goal_accounts ga
+           JOIN accounts a ON a.id = ga.account_id AND a.deleted_at IS NULL
+           WHERE ga.deleted_at IS NULL AND ga.goal_id ${inChunk}
+           ORDER BY a.sort_order, a.name`,
+          chunk,
+        ),
       ]);
+      for (const a of accounts) links.get(a.goal_id)?.accountIds.push(a.account_id);
       for (const m of milestones) links.get(m.goal_id)?.milestones.push(toMilestone(m));
       for (const h of habits) links.get(h.goal_id)?.habitIds.push(h.habit_id);
       for (const m of months) links.get(m.goal_id)?.months.push(m.month);
     }
     const tags = await loadTagIds(ctx, 'goal', ids);
-    return rows.map((r) => toGoal(r, { ...links.get(r.id)!, tagIds: tags.get(r.id) ?? [] }));
+    const balances = await accountBalances([...links.values()].flatMap((l) => l.accountIds));
+    return rows.map((r) => {
+      const l = links.get(r.id)!;
+      const goal = toGoal(r, { ...l, tagIds: tags.get(r.id) ?? [] });
+      if (goal.progressMode === 'account')
+        goal.accountBalanceCents = l.accountIds.reduce((sum, a) => sum + (balances.get(a) ?? 0), 0);
+      return goal;
+    });
   };
 
   const get = async (id: UUID) => {
@@ -347,6 +450,7 @@ export function createGoalRepository(ctx: RepoContext): GoalRepository {
     async create(input) {
       const g = validate(input);
       await requireHabits(ctx, g.habitIds ?? []);
+      await requireAssetAccounts(ctx, g.accountIds);
       const today = await ctx.today();
       const completedAt = g.status === 'completed' ? today : undefined;
       const id = newId();
@@ -362,6 +466,7 @@ export function createGoalRepository(ctx: RepoContext): GoalRepository {
         ...setTagsStatements(now, 'goal', id, g.tagIds ?? []),
         ...(g.habitIds?.length ? setHabitsStatements(now, id, g.habitIds) : []),
         ...(g.months?.length ? setMonthsStatements(now, id, g.months) : []),
+        ...(g.accountIds.length ? setAccountsStatements(now, id, g.accountIds) : []),
         ...(point ? [progressStatement(now, id, point.mode, today, point.value)] : []),
       ]);
       return (await get(id))!;
@@ -372,6 +477,7 @@ export function createGoalRepository(ctx: RepoContext): GoalRepository {
       for (const [k, v] of Object.entries(patch)) if (v !== undefined) merged[k] = v === null ? undefined : v;
       const g = validate(merged as unknown as NewGoal);
       if (patch.habitIds) await requireHabits(ctx, patch.habitIds);
+      await requireAssetAccounts(ctx, g.accountIds, current.accountIds);
       const point = changedProgress(current, g);
       const today =
         point || (g.status === 'completed' && current.status !== 'completed') ? await ctx.today() : '';
@@ -386,6 +492,8 @@ export function createGoalRepository(ctx: RepoContext): GoalRepository {
         ...(patch.tagIds !== undefined ? setTagsStatements(now, 'goal', id, patch.tagIds ?? []) : []),
         ...(patch.habitIds !== undefined ? setHabitsStatements(now, id, patch.habitIds ?? []) : []),
         ...(patch.months !== undefined ? setMonthsStatements(now, id, patch.months ?? []) : []),
+        // Leaving account mode unlinks its accounts; the numeric fields stay for switching back.
+        ...setAccountsStatements(now, id, g.accountIds),
         ...(point ? [progressStatement(now, id, point.mode, today, point.value)] : []),
       ]);
       return (await get(id))!;
@@ -401,6 +509,7 @@ export function createGoalRepository(ctx: RepoContext): GoalRepository {
         soft('goal_habits'),
         soft('goal_months'),
         soft('goal_progress'),
+        soft('goal_accounts'),
         clearTagsStatement(now, 'goal', id),
         {
           sql: 'UPDATE goals SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL',
@@ -485,6 +594,10 @@ export function createGoalRepository(ctx: RepoContext): GoalRepository {
     },
 
     async progressHistory(goalId, mode) {
+      if (mode === 'account') {
+        const g = await get(goalId);
+        return g ? accountSeries([g]) : [];
+      }
       const rows = await db.query<ProgressRow>(
         `SELECT goal_id, mode, date, value FROM goal_progress
          WHERE goal_id = ? AND mode = ? AND deleted_at IS NULL ORDER BY date`,
@@ -504,6 +617,14 @@ export function createGoalRepository(ctx: RepoContext): GoalRepository {
           chunk,
         );
         out.push(...rows.map(toPoint));
+        const accountGoals = await hydrate(
+          await db.query<GoalRow>(
+            `SELECT g.* FROM goals g WHERE g.deleted_at IS NULL AND g.id IN (${placeholders(chunk.length)})
+               AND EXISTS (SELECT 1 FROM goal_accounts ga WHERE ga.goal_id = g.id AND ga.deleted_at IS NULL)`,
+            chunk,
+          ),
+        );
+        out.push(...(await accountSeries(accountGoals)));
       }
       return out;
     },

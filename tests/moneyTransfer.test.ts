@@ -77,7 +77,7 @@ describe('Money in export and import (format 4, now 5)', () => {
     const a = await setup();
     const { latte, gym, checking } = await seed(a);
     const file = await exportOf(a);
-    expect(file).toMatchObject({ format: 5, schemaVersion: 7 });
+    expect(file).toMatchObject({ format: 6, schemaVersion: 8 });
     expect(file.accounts).toHaveLength(2);
     expect(file.moneyCategories).toHaveLength(14);
     expect(file.recurringItems).toHaveLength(2);
@@ -104,6 +104,7 @@ describe('Money in export and import (format 4, now 5)', () => {
       'createdAt',
       'deletedAt',
       'id',
+      'toAccountId',
       'updatedAt',
     ]);
 
@@ -136,7 +137,7 @@ describe('Money in export and import (format 4, now 5)', () => {
 
     const file = parseExport(v126);
     expect(file).toMatchObject({
-      format: 5,
+      format: 6,
       accounts: [],
       moneyCategories: [],
       recurringItems: [],

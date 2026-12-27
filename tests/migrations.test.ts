@@ -120,11 +120,116 @@ describe('migrations', () => {
     await driver.execute(
       "INSERT INTO accounts (id, name, kind, opening_balance_cents, opening_date, created_at, updated_at) VALUES ('a1', 'Cash', 'cash', 500, '2026-01-01', 'n', 'n')",
     );
-    expect(await migrate(driver)).toEqual({ from: 6, to: 7 });
+    expect(await migrate(driver, { migrations: MIGRATIONS.filter((m) => m.version <= 7) })).toEqual({
+      from: 6,
+      to: 7,
+    });
     expect(await driver.query('SELECT id, name FROM accounts')).toEqual([{ id: 'a1', name: 'Cash' }]);
     expect(await driver.query('SELECT count(*) AS n FROM money_categories')).toEqual([{ n: 13 }]);
     for (const t of ['budgets', 'budget_months'])
       expect(await driver.query(`SELECT count(*) AS n FROM ${t}`)).toEqual([{ n: 0 }]);
+  });
+
+  describe('7 → 8 rebuilds accounts and recurring items with foreign keys off (V1.3.2, tasks 63.1, 63.2)', () => {
+    const upTo7 = MIGRATIONS.filter((m) => m.version <= 7);
+    const fkOn = async (driver: ReturnType<typeof createNodeDriver>) =>
+      (await driver.query<{ foreign_keys: number }>('PRAGMA foreign_keys'))[0]!.foreign_keys;
+
+    /** A schema 7 database with accounts, a recurring item, transactions and a budget. */
+    async function populated() {
+      const driver = createNodeDriver();
+      await migrate(driver, { migrations: upTo7 });
+      const s = (sql: string) => driver.execute(sql);
+      await s(
+        "INSERT INTO accounts (id, name, kind, opening_balance_cents, opening_date, sort_order, archived_at, created_at, updated_at) VALUES ('a1', 'Checking', 'checking', 1000, '2026-01-01', 1, NULL, 'c', 'u'), ('a2', 'Visa', 'credit_card', -500, '2026-02-01', 2, 'x', 'c', 'u')",
+      );
+      await s(
+        "INSERT INTO recurring_items (id, name, type, amount_cents, account_id, category_id, frequency, first_date, next_due, created_at, updated_at) VALUES ('r1', 'Rent', 'expense', 900, 'a1', '0190a6e0-0000-7000-8001-000000000003', 'monthly', '2026-01-01', '2026-09-01', 'c', 'u')",
+      );
+      await s(
+        "INSERT INTO transactions (id, type, amount_cents, date, account_id, to_account_id, recurring_id, created_at, updated_at) VALUES ('t1', 'expense', 900, '2026-08-01', 'a1', NULL, 'r1', 'c', 'u'), ('t2', 'transfer', 300, '2026-08-02', 'a1', 'a2', NULL, 'c', 'u')",
+      );
+      await s("INSERT INTO budgets (id, category_id, created_at, updated_at) VALUES ('b1', NULL, 'c', 'u')");
+      return driver;
+    }
+    const dump = (driver: ReturnType<typeof createNodeDriver>) =>
+      Promise.all(
+        ['accounts', 'recurring_items', 'transactions', 'budgets'].map((t) =>
+          driver.query(`SELECT * FROM ${t} ORDER BY id`),
+        ),
+      );
+
+    it('keeps every row and reference, and turns foreign keys back on', async () => {
+      const driver = await populated();
+      const [accounts, items, ...rest] = await dump(driver);
+      expect(await migrate(driver)).toEqual({ from: 7, to: 8 });
+      const [accounts8, items8, ...rest8] = await dump(driver);
+      expect(accounts8).toEqual(accounts!.map((a) => ({ ...a, apr_bps: null, monthly_payment_cents: null })));
+      expect(items8).toEqual(items!.map((r) => ({ ...r, to_account_id: null })));
+      expect(rest8).toEqual(rest);
+      expect(await driver.query('PRAGMA foreign_key_check')).toEqual([]);
+      expect(await fkOn(driver)).toBe(1);
+      expect(await driver.query('SELECT count(*) AS n FROM goal_accounts')).toEqual([{ n: 0 }]);
+      // The new constraints hold, and references still point into the rebuilt tables.
+      await expect(
+        driver.execute(
+          "INSERT INTO accounts (id, name, kind, opening_balance_cents, opening_date, apr_bps, created_at, updated_at) VALUES ('a3', 'Cash', 'cash', 0, '2026-01-01', 500, 'c', 'u')",
+        ),
+      ).rejects.toThrow(/CHECK/);
+      await driver.execute(
+        "INSERT INTO accounts (id, name, kind, opening_balance_cents, opening_date, apr_bps, monthly_payment_cents, created_at, updated_at) VALUES ('a4', 'Car loan', 'loan', -1240000, '2026-01-01', 650, 45000, 'c', 'u')",
+      );
+      await expect(
+        driver.execute(
+          "INSERT INTO recurring_items (id, name, type, amount_cents, account_id, frequency, first_date, next_due, created_at, updated_at) VALUES ('r2', 'Loan', 'transfer', 45000, 'a1', 'monthly', '2026-01-01', '2026-09-01', 'c', 'u')",
+        ),
+      ).rejects.toThrow(/CHECK/);
+      await driver.execute(
+        "INSERT INTO recurring_items (id, name, type, amount_cents, account_id, to_account_id, frequency, first_date, next_due, created_at, updated_at) VALUES ('r2', 'Loan', 'transfer', 45000, 'a1', 'a4', 'monthly', '2026-01-01', '2026-09-01', 'c', 'u')",
+      );
+      await expect(
+        driver.execute(
+          "INSERT INTO transactions (id, type, amount_cents, date, account_id, created_at, updated_at) VALUES ('t9', 'expense', 1, '2026-08-01', 'missing', 'c', 'u')",
+        ),
+      ).rejects.toThrow(/FOREIGN KEY/);
+    });
+
+    it('a failing step leaves schema 7, every row, and foreign keys on', async () => {
+      const driver = await populated();
+      const before = await dump(driver);
+      const broken = {
+        version: 8,
+        name: 'broken',
+        foreignKeysOff: true,
+        sql: 'CREATE TABLE accounts_new (id TEXT); DROP TABLE accounts; SELECT no_such_function();',
+      };
+      await expect(migrate(driver, { migrations: [...upTo7, broken] })).rejects.toThrow(/no_such_function/);
+      expect(await currentSchemaVersion(driver)).toBe(7);
+      expect(await dump(driver)).toEqual(before);
+      expect(await fkOn(driver)).toBe(1);
+    });
+
+    it('a step that leaves a reference pointing nowhere is undone', async () => {
+      const driver = await populated();
+      const before = await dump(driver);
+      const dangling = {
+        version: 8,
+        name: 'dangling',
+        foreignKeysOff: true,
+        sql: "DELETE FROM accounts WHERE id = 'a2';",
+      };
+      await expect(migrate(driver, { migrations: [...upTo7, dangling] })).rejects.toThrow(
+        'pointing to missing ones',
+      );
+      expect(await currentSchemaVersion(driver)).toBe(7);
+      expect(await dump(driver)).toEqual(before);
+      expect(await fkOn(driver)).toBe(1);
+    });
+
+    it('reads the flag from the file', () => {
+      expect(MIGRATIONS.find((m) => m.version === 8)?.foreignKeysOff).toBe(true);
+      expect(MIGRATIONS.filter((m) => m.foreignKeysOff).map((m) => m.version)).toEqual([8]);
+    });
   });
 
   it('enforce foreign keys', async () => {

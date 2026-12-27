@@ -294,7 +294,7 @@ function tombstoneFill(table: ExportTable, r: Row): Record<string, unknown> {
     case 'recurringItems':
       return {
         name: '-',
-        type: 'expense',
+        type: r.toAccountId ? 'transfer' : 'expense',
         amountCents: 1,
         frequency: 'monthly',
         firstDate: day,

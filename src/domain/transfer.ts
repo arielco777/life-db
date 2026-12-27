@@ -3,15 +3,16 @@ import { isoDate, isoMonth } from './schemas';
 import type { Settings } from './types';
 
 /**
- * The Life DB export file, format 5 (V1.5 design §2.1, EXP-1; duties added in V1.6, DUTY-14;
- * goal progress history in V2.2, GOAL-8; Money in V1.3.0, MNY-13; budgets in V1.3.1, BUD-13). It mirrors the tables, one
+ * The Life DB export file, format 6 (V1.5 design §2.1, EXP-1; duties added in V1.6, DUTY-14;
+ * goal progress history in V2.2, GOAL-8; Money in V1.3.0, MNY-13; budgets in V1.3.1, BUD-13;
+ * debts, recurring transfers and savings goals' accounts in V1.3.2, MNY-22). It mirrors the tables, one
  * array per table with columns in camelCase, so it is lossless and import is plain inserts.
  * Defined once here: export output is typed by it and import parses with it.
  *
  * Deleted rows are **tombstones**: id, timestamps and their reference columns (required
  * foreign keys and natural-ID parts), never names, text, values or notes.
  */
-export const EXPORT_FORMAT = 5;
+export const EXPORT_FORMAT = 6;
 export const EXPORT_APP = 'life-db';
 
 const timestamp = z
@@ -191,12 +192,14 @@ export const EXPORT_TABLES = {
     sql: 'accounts',
     columns: {
       name: text,
-      kind: z.enum(['cash', 'checking', 'savings', 'credit_card']),
+      kind: z.enum(['cash', 'checking', 'savings', 'credit_card', 'loan', 'mortgage']),
       openingBalanceCents: int,
       openingDate: isoDate,
       note: nullable(text),
       sortOrder: int,
       archivedAt: nullable(timestamp),
+      aprBps: nullable(int.min(0).max(9999)),
+      monthlyPaymentCents: nullable(cents),
     },
     refs: [],
     booleans: [],
@@ -217,9 +220,10 @@ export const EXPORT_TABLES = {
     sql: 'recurring_items',
     columns: {
       name: text,
-      type: z.enum(['expense', 'income']),
+      type: z.enum(['expense', 'income', 'transfer']),
       amountCents: cents,
       accountId: id,
+      toAccountId: nullable(id),
       categoryId: nullable(id),
       frequency: z.enum(['weekly', 'monthly', 'yearly']),
       firstDate: isoDate,
@@ -228,7 +232,7 @@ export const EXPORT_TABLES = {
       stoppedAt: nullable(timestamp),
       sortOrder: int,
     },
-    refs: ['accountId', 'categoryId'],
+    refs: ['accountId', 'toAccountId', 'categoryId'],
     booleans: [],
   }),
   transactions: spec({
@@ -245,6 +249,12 @@ export const EXPORT_TABLES = {
       note: nullable(text),
     },
     refs: ['accountId', 'toAccountId', 'categoryId', 'recurringId'],
+    booleans: [],
+  }),
+  goalAccounts: spec({
+    sql: 'goal_accounts',
+    columns: { goalId: id, accountId: id },
+    refs: ['goalId', 'accountId'],
     booleans: [],
   }),
   budgets: spec({
@@ -292,6 +302,7 @@ const S = {
   moneyCategories: rowSchemas(EXPORT_TABLES.moneyCategories),
   recurringItems: rowSchemas(EXPORT_TABLES.recurringItems),
   transactions: rowSchemas(EXPORT_TABLES.transactions),
+  goalAccounts: rowSchemas(EXPORT_TABLES.goalAccounts),
   budgets: rowSchemas(EXPORT_TABLES.budgets),
   budgetMonths: rowSchemas(EXPORT_TABLES.budgetMonths),
 };
@@ -347,6 +358,7 @@ export const exportFileSchema = z.object({
   moneyCategories: z.array(S.moneyCategories.row),
   recurringItems: z.array(S.recurringItems.row),
   transactions: z.array(S.transactions.row),
+  goalAccounts: z.array(S.goalAccounts.row),
   budgets: z.array(S.budgets.row),
   budgetMonths: z.array(S.budgetMonths.row),
 });
@@ -387,6 +399,25 @@ export function upgradeFormat3To4(raw: Record<string, unknown>): Record<string, 
 /** Format 4 (V1.3.0) → 5 (V1.3.1): no budgets (design §2.3). */
 export function upgradeFormat4To5(raw: Record<string, unknown>): Record<string, unknown> {
   return { ...raw, format: 5, budgets: raw.budgets ?? [], budgetMonths: raw.budgetMonths ?? [] };
+}
+
+/**
+ * Format 5 (V1.3.1) → 6 (V1.3.2): no savings goal accounts, no debt rates or payments, and
+ * no recurring transfers (design §2.3).
+ */
+export function upgradeFormat5To6(raw: Record<string, unknown>): Record<string, unknown> {
+  const rows = (key: string) => (Array.isArray(raw[key]) ? (raw[key] as Record<string, unknown>[]) : []);
+  return {
+    ...raw,
+    format: 6,
+    accounts: rows('accounts').map((a) =>
+      a.deletedAt
+        ? a
+        : { ...a, aprBps: a.aprBps ?? null, monthlyPaymentCents: a.monthlyPaymentCents ?? null },
+    ),
+    recurringItems: rows('recurringItems').map((r) => ({ ...r, toAccountId: r.toAccountId ?? null })),
+    goalAccounts: raw.goalAccounts ?? [],
+  };
 }
 
 export type ExportRow<T extends ExportTable> = ExportFile[T][number];

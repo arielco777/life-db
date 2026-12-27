@@ -22,4 +22,5 @@ export const MODE_LABELS: Record<ProgressMode, { label: string; hint: string }> 
   milestones: { label: 'Milestones', hint: 'Progress is the share of milestones done' },
   manual: { label: 'Percentage', hint: 'You set how far along you are' },
   numeric: { label: 'Count', hint: 'A number toward a target, e.g. 7 of 20 books' },
+  account: { label: 'Account balance', hint: 'The balance of accounts in Money toward a target amount' },
 };

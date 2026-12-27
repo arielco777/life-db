@@ -140,7 +140,7 @@ function where(f: TransactionFilters): { sql: string; params: SqlParam[] } {
     parts.push('category_id = ?');
     params.push(f.categoryId);
   }
-  if (f.spending === 'recurring') parts.push('recurring_id IS NOT NULL');
+  if (f.spending === 'recurring') parts.push("recurring_id IS NOT NULL AND type <> 'transfer'");
   if (f.spending === 'other') parts.push("recurring_id IS NULL AND type <> 'transfer'");
   const text = f.text?.trim();
   if (text) {

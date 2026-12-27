@@ -128,8 +128,11 @@ export const GOAL_STATUSES: readonly GoalStatus[] = [
   'abandoned',
 ];
 
-/** GOAL-4: how a goal's progress is measured. */
-export type ProgressMode = 'milestones' | 'manual' | 'numeric';
+/**
+ * GOAL-4: how a goal's progress is measured. `account` (V1.3.2, SAV-1): the balance of linked
+ * accounts against a target in dollars.
+ */
+export type ProgressMode = 'milestones' | 'manual' | 'numeric' | 'account';
 
 export interface Milestone {
   id: UUID;
@@ -169,17 +172,24 @@ export interface Goal {
   /** Months this is a "monthly goal" for, `YYYY-MM`, ascending (GOAL-6). */
   months: ISOMonth[];
   tagIds: UUID[];
+  /** `account` mode: the accounts whose balances it counts (SAV-1); empty otherwise. */
+  accountIds: UUID[];
+  /** `account` mode: those accounts' total balance when the goal was read (SAV-1). */
+  accountBalanceCents?: Cents;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }
 
-/** A numeric or manual goal's amount on the day it changed (GOAL-8). */
+/**
+ * A numeric or manual goal's amount on the day it changed (GOAL-8). `account` points are never
+ * stored: they're a savings goal's balance, worked out from its accounts (SAV-3).
+ */
 export interface GoalProgressPoint {
   goalId: UUID;
-  mode: 'numeric' | 'manual';
+  mode: 'numeric' | 'manual' | 'account';
   /** Logical date of the change (SET-4). */
   date: ISODate;
-  /** Numeric: the current value; manual: the percentage, 0–100. */
+  /** Numeric: the current value; manual: the percentage, 0–100; account: dollars. */
   value: number;
 }
 
@@ -206,8 +216,18 @@ export interface DutyCheck {
 
 /** An amount in whole cents, an integer; never a float of dollars (NFR-39). */
 export type Cents = number;
-export type AccountKind = 'cash' | 'checking' | 'savings' | 'credit_card';
-export const ACCOUNT_KINDS: readonly AccountKind[] = ['cash', 'checking', 'savings', 'credit_card'];
+export type AccountKind = 'cash' | 'checking' | 'savings' | 'credit_card' | 'loan' | 'mortgage';
+export const ACCOUNT_KINDS: readonly AccountKind[] = [
+  'cash',
+  'checking',
+  'savings',
+  'credit_card',
+  'loan',
+  'mortgage',
+];
+/** Accounts that hold what's owed (DEBT-1): their balance is below zero while owing. */
+export const DEBT_KINDS: readonly AccountKind[] = ['credit_card', 'loan', 'mortgage'];
+export const isDebtKind = (kind: AccountKind): boolean => DEBT_KINDS.includes(kind);
 export type TransactionType = 'expense' | 'income' | 'transfer';
 export type MoneyCategoryKind = 'expense' | 'income';
 export type Frequency = 'weekly' | 'monthly' | 'yearly';
@@ -223,6 +243,10 @@ export interface Account {
   note?: string;
   sortOrder: number;
   archivedAt?: Timestamp;
+  /** Debts only (DEBT-2): yearly interest in basis points, 23.99% = 2399. */
+  aprBps?: number;
+  /** Debts only (DEBT-2): what's paid in each month, for estimates. */
+  monthlyPaymentCents?: Cents;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }
@@ -243,10 +267,14 @@ export interface MoneyCategory {
 export interface RecurringItem {
   id: UUID;
   name: string;
-  type: MoneyCategoryKind;
+  /** Transfers since V1.3.2 (MNY-20). */
+  type: TransactionType;
   /** The usual amount. */
   amountCents: Cents;
+  /** A transfer's from account. */
   accountId: UUID;
+  /** Transfers only: the account it goes to. */
+  toAccountId?: UUID;
   categoryId?: UUID;
   frequency: Frequency;
   /** The anchor: occurrence 0. */
