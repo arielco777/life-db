@@ -62,7 +62,7 @@ Each choice has a **Port**, filled in with the program's usual one and changeabl
 
 Ollama keeps its own statuses (version, *too old*, cloud models).
 
-**AI-23 Models from other programs.** The Model list SHALL show the models the program offers, without sizes when it doesn't give them. There's no download for other programs. Instead: *"Load or download models in LM Studio."* The recommended models (V1.4.0 design §3.4) are shown as a hint ("Life DB works best with Qwen2.5 7B Instruct or Ministral 3 8B"). Chat and search models are told apart where the program says which is which, and otherwise by name (design §3.3).
+**AI-23 Models from other programs.** The Model list SHALL show the models the program offers, without sizes when it doesn't give them. There's no download for other programs. Instead: *"Load or download models in LM Studio."* The recommended models (V1.4.0 design §3.4) are shown as a hint ("Life DB works best with Qwen2.5 7B Instruct"). Chat and search models are told apart where the program says which is which, and otherwise by name (design §3.3).
 
 **AI-24 Search by meaning.** The search model (SEM-1) SHALL work through any AI program that offers embeddings. Its task prefixes and threshold come from the recommended search model when its name matches (e.g. LM Studio's `text-embedding-nomic-embed-text-v1.5`). When the program can't embed, the search model list is empty with *"LM Studio isn't offering a search model. Load an embedding model in LM Studio."*
 

@@ -78,7 +78,7 @@ Port         [ 1234 ]   on this computer (127.0.0.1)          [ Look for AI prog
 Access key   [ •••••• ]  Optional. Only if you started the program with one.
 Status       ● LM Studio is running with qwen2.5-7b-instruct.    [ Check again ]
 Model        [ qwen2.5-7b-instruct ▾ ]   Load or download models in LM Studio.
-             Life DB works best with Qwen2.5 7B Instruct or Ministral 3 8B.
+             Life DB works best with Qwen2.5 7B Instruct.
 Search model [ text-embedding-nomic-embed-text-v1.5 ▾ ]
 ```
 
