@@ -41,6 +41,8 @@ export interface JournalIndexer {
   start(): void;
   /** Stops for good: nothing more is sent or written. */
   close(): void;
+  /** Resolves once no check or batch is running (timers may be waiting). For tests. */
+  whenIdle(): Promise<void>;
 }
 
 export interface IndexerTiming {
@@ -105,6 +107,17 @@ export function createJournalIndexer({
   let checking: Promise<void> | null = null;
   let checkAgain = false;
   const stops: (() => void)[] = [];
+  let busy = 0;
+  let idleWaiters: (() => void)[] = [];
+  /** Counts work in flight, for `whenIdle`. */
+  const tracked = async <T>(work: () => Promise<T>): Promise<T> => {
+    busy++;
+    try {
+      return await work();
+    } finally {
+      if (--busy === 0) for (const w of idleWaiters.splice(0)) w();
+    }
+  };
 
   const publish = (next: IndexerSnapshot) => {
     const same = (Object.keys(next) as (keyof IndexerSnapshot)[]).every((k) => next[k] === snapshot[k]);
@@ -133,7 +146,8 @@ export function createJournalIndexer({
   };
 
   /** One batch, then the next after a gap, until nothing is pending. */
-  const step = async (m: IndexModel, settings: Settings) => {
+  const step = (m: IndexModel, settings: Settings) => tracked(() => runStep(m, settings));
+  const runStep = async (m: IndexModel, settings: Settings) => {
     if (closed || running !== m) return;
     const signal = (controller = new AbortController()).signal;
     try {
@@ -208,7 +222,7 @@ export function createJournalIndexer({
       checkAgain = true;
       return checking;
     }
-    checking = (async () => {
+    checking = tracked(async () => {
       try {
         do {
           checkAgain = false;
@@ -220,7 +234,7 @@ export function createJournalIndexer({
       } finally {
         checking = null;
       }
-    })();
+    });
     return checking;
   };
 
@@ -275,5 +289,6 @@ export function createJournalIndexer({
       void check();
     },
     close,
+    whenIdle: () => (busy === 0 ? Promise.resolve() : new Promise<void>((r) => idleWaiters.push(r))),
   };
 }

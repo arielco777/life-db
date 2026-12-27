@@ -13,9 +13,11 @@ const MODEL = 'mxbai-embed-large:latest';
 const TIMING: IndexerTiming = { batch: 2, gapMs: 250, wakeMs: 30_000, retryMs: 60_000 };
 const ON: Partial<Settings> = { 'ai.enabled': true, 'ai.journal_access': true, 'ai.embed_model': MODEL };
 
-/** Lets promises and the database settle; timers move only when a test says so. */
+let open: JournalIndexer[] = [];
+/** Waits until every indexer has finished what it's doing; timers move only when a test says so. */
 const settle = async () => {
-  for (let i = 0; i < 300; i++) await new Promise((r) => setImmediate(r));
+  await Promise.resolve();
+  await Promise.all(open.map((i) => i.whenIdle()));
 };
 
 async function world(settings: Partial<Settings> = ON, entries = 3) {
@@ -48,7 +50,6 @@ async function world(settings: Partial<Settings> = ON, entries = 3) {
   return { ...ctx, platform, indexer, ids, count, setSetting, queryClient };
 }
 
-let open: JournalIndexer[] = [];
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   open = [];
