@@ -66,7 +66,7 @@ V1.4.0 ships as **app version 1.4.0** through the updater. It has a data migrati
 ## Phase 74 — Ask page
 
 - [ ] 74.1 `/ask` route and the Review group's Ask link; chat list (sidebar or dropdown), new chat with example questions, rename, delete. [AI-5, AI-8, NAV-9]
-- [ ] 74.2 `createAskRunner` (module object in `App`, `useSyncExternalStore`, `onAppClose`): steps, streaming, Stop, saving, clarify buttons, follow-ups, errors with *Try again*. [AI-6, AI-7, AI-9, AI-13]
+- [x] 74.2 `createAskRunner` (module object in `App`, `useSyncExternalStore`, `onAppClose`): steps, streaming, Stop, saving, clarify buttons, follow-ups, errors with *Try again*. [AI-6, AI-7, AI-9, AI-13] *(Created once per open database in `main.tsx` and kept in a cache keyed by the repositories, beside the query client. Saved answers keep facts in `sources` and journal excerpts only in `excerpts`, so clearing reaches every copy. The route prompt carries no tag names, because a tag can name what a kept entry is about. Clarify messages save their route and choices, so a button carries on without routing again. A stop before any word saves an empty *Stopped* reply. The NFR-52 tests run through the fake model.)*
 - [ ] 74.3 Answer rendering: citation links, *Based on*, the footer line; the first-use note. [AI-4, AI-12]
 - [ ] 74.4 Component tests and axe with the fake model. [NFR-53, NFR-54]
 

@@ -1,0 +1,344 @@
+import { QueryClient } from '@tanstack/react-query';
+import { fakePlatform } from './fakePlatform';
+import { setup } from './helpers';
+import {
+  CANT_ANSWER_TEXT,
+  chatTitle,
+  createAskRunner,
+  ERROR_TEXT,
+  JOURNAL_OFF_TEXT,
+  NO_JOURNAL_MATCH_TEXT,
+  type AskStep,
+} from '@/app/askRunner';
+import { flushBeforeClose } from '@/app/closeGuard';
+import { eachDay } from '@/domain/services/dates';
+import { AiError } from '@/platform/PlatformService';
+
+const TODAY = '2026-08-14';
+const MODEL = 'llama3.2:3b';
+const route = (r: object) => JSON.stringify(r);
+
+async function world({ journalAccess = false } = {}) {
+  const ctx = await setup(`${TODAY}T12:00:00`);
+  const { repos } = ctx;
+  await repos.settings.set('ai.enabled', true);
+  await repos.settings.set('ai.model', MODEL);
+  await repos.settings.set('ai.journal_access', journalAccess);
+  const sleep = await repos.habits.create({
+    name: 'Sleep',
+    type: 'number',
+    unit: 'h',
+    startDate: '2026-06-01',
+  });
+  await repos.habits.create({ name: 'Sleep quality', type: 'rating', startDate: '2026-06-01' });
+  for (const d of eachDay({ from: '2026-06-01', to: TODAY }))
+    await repos.entries.set(sleep.id, d, d < '2026-07-16' ? 7 : 6);
+  const tag = await repos.tags.getOrCreate('moving');
+  const move = await repos.journal.create({
+    entryDate: '2026-08-02',
+    title: 'Boxes everywhere',
+    body: 'We moved into the flat on Larkspur Street today.',
+    tagIds: [tag.id],
+  });
+  const platform = fakePlatform();
+  const queryClient = new QueryClient();
+  const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+  const runner = createAskRunner({
+    repos,
+    ai: platform.ai,
+    queryClient,
+    now: () => new Date(`${TODAY}T12:00:00`),
+  });
+  const steps: (AskStep | null)[] = [];
+  runner.subscribe(() => {
+    const step = runner.getSnapshot().run?.step ?? null;
+    if (steps.at(-1) !== step) steps.push(step);
+  });
+  /** Resolves when the current run has ended. */
+  const settled = () =>
+    new Promise<void>((done) => {
+      if (!runner.getSnapshot().run) return done();
+      const stop = runner.subscribe(() => {
+        if (!runner.getSnapshot().run) {
+          stop();
+          done();
+        }
+      });
+    });
+  const messages = async (chatId: string) => (await repos.aiChats.get(chatId))!.messages;
+  const requestText = () => JSON.stringify(platform.aiRequests);
+  afterEach(() => runner.dispose());
+  return {
+    ...ctx,
+    platform,
+    queryClient,
+    invalidate,
+    runner,
+    steps,
+    settled,
+    messages,
+    requestText,
+    sleep,
+    move,
+  };
+}
+
+describe('ask runner (task 74.2, AI-6..13)', () => {
+  it('answers a question: steps, facts as numbered sources, citations cleaned, saved with route and model', async () => {
+    const w = await world();
+    w.platform.aiRoutes.push(route({ type: 'habit', habits: ['sleep'] }));
+    w.platform.aiAnswers.push('You slept 6 h a night lately [1], down from 7 h [1, 9].');
+    const chatId = await w.runner.ask(null, '  How has my sleep been? ');
+    expect(w.runner.getSnapshot().run).toMatchObject({ chatId, question: 'How has my sleep been?' });
+    await w.settled();
+
+    expect(w.steps).toEqual(['understanding', 'looking', 'writing', null]);
+    const [q, a] = await w.messages(chatId);
+    expect(q).toMatchObject({ role: 'user', content: 'How has my sleep been?' });
+    expect(a).toMatchObject({
+      role: 'assistant',
+      kind: 'text',
+      status: 'done',
+      content: 'You slept 6 h a night lately [1], down from 7 h [1].',
+      model: MODEL,
+      route: { type: 'habit', habits: ['sleep'] },
+      excerpts: [],
+    });
+    expect(a!.sources[0]).toEqual({
+      n: 1,
+      text: 'Sleep: averaged 6 h from Jul 16, 2026 to Aug 14, 2026 (30 logged days); 7 h in the 30 days before.',
+      link: `/habits/${w.sleep.id}#history`,
+    });
+    expect((await w.repos.aiChats.list())[0]!.title).toBe('How has my sleep been?');
+    expect(w.invalidate).toHaveBeenLastCalledWith({ queryKey: ['ai', 'chats'] });
+    // The answer prompt has the numbered facts; the route prompt the names.
+    const [routed, chat] = w.platform.aiRequests;
+    expect(routed!.op).toBe('route');
+    expect(routed!.messages[0]!.content).toContain('Habits: Sleep, Sleep quality');
+    expect(chat!.messages[0]!.content).toContain('[1] Sleep: averaged 6 h');
+  });
+
+  it('asks which record is meant, and answers once a button is chosen', async () => {
+    const w = await world();
+    w.platform.aiRoutes.push(route({ type: 'habit', habits: ['slee'] }));
+    const chatId = await w.runner.ask(null, 'How is my slee?');
+    await w.settled();
+    const clarify = (await w.messages(chatId))[1]!;
+    expect(clarify).toMatchObject({
+      kind: 'clarify',
+      content: 'Which habit do you mean: Sleep or Sleep quality?',
+      options: [{ label: 'Sleep' }, { label: 'Sleep quality' }],
+    });
+    expect(w.platform.aiRequests.map((r) => r.op)).toEqual(['route']);
+
+    w.platform.aiAnswers.push('Averaged 6 h [1].');
+    await w.runner.choose(chatId, clarify.id, clarify.options[0]!);
+    const after = await w.messages(chatId);
+    expect(after.slice(2).map((m) => [m.role, m.content])).toEqual([
+      ['user', 'Sleep'],
+      ['assistant', 'Averaged 6 h [1].'],
+    ]);
+    // No second route: the choice carries on from the saved one.
+    expect(w.platform.aiRequests.map((r) => r.op)).toEqual(['route', 'chat']);
+    expect(after[3]!.sources[0]!.link).toBe(`/habits/${w.sleep.id}#history`);
+  });
+
+  it('retries a route once with the error, then says it didn’t understand', async () => {
+    const w = await world();
+    w.platform.aiRoutes.push('Sure!', route({ type: 'none' }));
+    const chatId = await w.runner.ask(null, 'What is the weather?');
+    await w.settled();
+    expect(w.platform.aiRequests[1]!.messages.at(-1)!.content).toContain('The reply was not valid JSON.');
+    expect((await w.messages(chatId))[1]).toMatchObject({ kind: 'notice', content: CANT_ANSWER_TEXT });
+
+    w.platform.aiRoutes.push('nope', '{"type":"weather"}');
+    await w.runner.ask(chatId, 'Again?');
+    await w.settled();
+    expect((await w.messages(chatId)).at(-1)).toMatchObject({
+      kind: 'error',
+      status: 'error',
+      content: ERROR_TEXT.not_understood,
+    });
+  });
+
+  it('stops: the part written so far is saved as stopped', async () => {
+    const w = await world();
+    w.platform.aiRoutes.push(route({ type: 'habit', habits: ['Sleep'] }));
+    w.platform.aiAnswers.push('You slept less lately and then much more words follow here.');
+    const stop = w.runner.subscribe(() => {
+      if (w.runner.getSnapshot().run?.text.startsWith('You slept')) w.runner.stop();
+    });
+    const chatId = await w.runner.ask(null, 'Sleep?');
+    await w.settled();
+    stop();
+    const a = (await w.messages(chatId))[1]!;
+    expect(a.status).toBe('stopped');
+    expect(a.content.startsWith('You slept')).toBe(true);
+    expect(a.content.length).toBeLessThan(
+      'You slept less lately and then much more words follow here.'.length,
+    );
+  });
+
+  it('a stop before any word is written still saves a stopped reply', async () => {
+    const w = await world();
+    w.platform.aiRoutes.push(route({ type: 'habit', habits: ['Sleep'] }));
+    const stop = w.runner.subscribe(() => {
+      if (w.runner.getSnapshot().run?.step === 'looking') w.runner.stop();
+    });
+    const chatId = await w.runner.ask(null, 'Sleep?');
+    await w.settled();
+    stop();
+    expect((await w.messages(chatId))[1]).toMatchObject({ kind: 'text', status: 'stopped', content: '' });
+    expect(w.platform.aiRequests.map((r) => r.op)).toEqual(['route']);
+  });
+
+  it('shows AI-13’s errors, and Try again answers after the failed message without repeating the question', async () => {
+    const w = await world();
+    w.platform.aiError = new AiError('unreachable', 'Ollama can’t be reached');
+    const chatId = await w.runner.ask(null, 'How has my sleep been?');
+    await w.settled();
+    const failed = (await w.messages(chatId))[1]!;
+    expect(failed).toMatchObject({ kind: 'error', content: ERROR_TEXT.unreachable });
+
+    w.platform.aiRoutes.push(route({ type: 'habit', habits: ['Sleep'] }));
+    w.platform.aiError = null;
+    w.platform.aiAnswers.push('Fine [1].');
+    await w.runner.retry(chatId, failed.id);
+    expect((await w.messages(chatId)).map((m) => [m.role, m.kind])).toEqual([
+      ['user', 'text'],
+      ['assistant', 'error'],
+      ['assistant', 'text'],
+    ]);
+
+    w.platform.aiRoutes.push(route({ type: 'habit', habits: ['Sleep'] }));
+    w.platform.aiAnswers.push('x');
+    vi.mocked(w.platform.ai.chat).mockRejectedValueOnce(new AiError('timeout'));
+    await w.runner.ask(chatId, 'And now?');
+    await w.settled();
+    expect((await w.messages(chatId)).at(-1)!.content).toBe(ERROR_TEXT.timeout);
+  });
+
+  it('uses earlier exchanges with their routes for a follow-up (AI-7)', async () => {
+    const w = await world();
+    w.platform.aiRoutes.push(
+      route({ type: 'habit', habits: ['Sleep'] }),
+      route({ type: 'habit', habits: ['Sleep'] }),
+    );
+    w.platform.aiAnswers.push('Down a bit [1].', 'Same [1].');
+    const chatId = await w.runner.ask(null, 'How is my sleep?');
+    await w.settled();
+    await w.runner.ask(chatId, 'What about last year?');
+    await w.settled();
+    const second = w.platform.aiRequests[2]!.messages.map((m) => m.content);
+    expect(second).toContain('How is my sleep?');
+    expect(second).toContain(
+      '{"type":"habit","habits":["Sleep"],"goals":[],"categories":[],"accounts":[],"words":[]}',
+    );
+    expect(second.at(-1)).toBe('What about last year?');
+  });
+
+  it('answers one question at a time, and refuses empty ones', async () => {
+    const w = await world();
+    w.platform.aiRoutes.push(route({ type: 'none' }));
+    const chatId = await w.runner.ask(null, 'Hello');
+    await expect(w.runner.ask(chatId, 'Again')).rejects.toThrow('already being answered');
+    await w.settled();
+    await expect(w.runner.ask(chatId, '   ')).rejects.toThrow('Empty question');
+    expect((await w.messages(chatId)).filter((m) => m.role === 'user')).toHaveLength(1);
+  });
+
+  it('ends quietly when the chat is deleted mid-answer', async () => {
+    const w = await world();
+    w.platform.aiRoutes.push(route({ type: 'habit', habits: ['Sleep'] }));
+    w.platform.aiAnswers.push('A long answer that goes on and on.');
+    const error = vi.spyOn(console, 'error');
+    let removed = false;
+    w.runner.subscribe(() => {
+      const run = w.runner.getSnapshot().run;
+      if (run?.text && !removed) {
+        removed = true;
+        void w.repos.aiChats.removeAll();
+      }
+    });
+    await w.runner.ask(null, 'Sleep?');
+    await w.settled();
+    expect(error).not.toHaveBeenCalled();
+    expect(await w.repos.aiChats.list()).toEqual([]);
+  });
+
+  it('closing the app stops the answer and saves it as stopped', async () => {
+    const w = await world();
+    w.platform.aiRoutes.push(route({ type: 'habit', habits: ['Sleep'] }));
+    w.platform.aiAnswers.push('Words that keep coming for quite a while yet.');
+    let closing: Promise<{ ok: boolean }> | null = null;
+    w.runner.subscribe(() => {
+      if (w.runner.getSnapshot().run?.text && !closing) closing = flushBeforeClose();
+    });
+    const chatId = await w.runner.ask(null, 'Sleep?');
+    await w.settled();
+    expect(await closing).toEqual({ ok: true });
+    expect((await w.messages(chatId))[1]!.status).toBe('stopped');
+  });
+
+  it('cuts long questions for the chat title', () => {
+    expect(chatTitle('x'.repeat(80))).toBe(`${'x'.repeat(59)}…`);
+    expect(chatTitle('  Two   words ')).toBe('Two words');
+  });
+});
+
+describe('journal privacy through a whole ask (NFR-52, AI-14..16)', () => {
+  const WORDS = ['Larkspur', 'Boxes everywhere', 'moving'];
+  const sent = (text: string) => WORDS.filter((x) => text.includes(x));
+
+  it('with journal access off, no journal text, title or tag reaches any request', async () => {
+    const w = await world({ journalAccess: false });
+    w.platform.aiRoutes.push(
+      route({ type: 'journal', words: ['moved'] }),
+      route({ type: 'habit', habits: ['Sleep'], words: ['moved'] }),
+    );
+    w.platform.aiAnswers.push('Fine [1].');
+    const chatId = await w.runner.ask(null, 'When did I write about the move?');
+    await w.settled();
+    expect((await w.messages(chatId))[1]).toMatchObject({ kind: 'notice', content: JOURNAL_OFF_TEXT });
+    await w.runner.ask(chatId, 'And my sleep since we moved?');
+    await w.settled();
+    expect(w.platform.aiRequests.map((r) => r.op)).toEqual(['route', 'route', 'chat']);
+    expect(sent(w.requestText())).toEqual([]);
+  });
+
+  it('with access on, an entry kept from the companion never reaches a request', async () => {
+    const w = await world({ journalAccess: true });
+    await w.repos.journal.setKeepFromAi(w.move.id, true);
+    w.platform.aiRoutes.push(route({ type: 'journal', words: ['moved'] }));
+    const chatId = await w.runner.ask(null, 'When did I write about the move?');
+    await w.settled();
+    expect((await w.messages(chatId))[1]).toMatchObject({ kind: 'notice', content: NO_JOURNAL_MATCH_TEXT });
+    expect(sent(w.requestText())).toEqual([]);
+  });
+
+  it('saves excerpts only as excerpts, so keep and delete clear every copy of the text', async () => {
+    for (const clear of ['keep', 'delete'] as const) {
+      const w = await world({ journalAccess: true });
+      w.platform.aiRoutes.push(route({ type: 'journal', words: ['moved'] }));
+      w.platform.aiAnswers.push('You moved on Aug 2 [1].');
+      const chatId = await w.runner.ask(null, 'When did I write about the move?');
+      await w.settled();
+      expect(sent(w.requestText())).toContain('Larkspur'); // access on: it was sent
+
+      const answer = (await w.messages(chatId))[1]!;
+      expect(answer.sources).toEqual([]);
+      expect(answer.excerpts).toMatchObject([
+        { n: 1, entryId: w.move.id, title: 'Boxes everywhere', available: true },
+      ]);
+      expect(answer.content).toBe('You moved on Aug 2 [1].');
+
+      if (clear === 'keep') await w.repos.journal.setKeepFromAi(w.move.id, true);
+      else await w.repos.journal.remove(w.move.id);
+      const row = JSON.stringify(w.db.prepare('SELECT * FROM ai_messages WHERE id = ?').get(answer.id));
+      const excerpt = JSON.stringify(w.db.prepare('SELECT * FROM ai_message_excerpts').all());
+      expect(sent(row), clear).toEqual([]);
+      expect(sent(excerpt), clear).toEqual([]);
+      expect((await w.messages(chatId))[1]!.excerpts[0]!.available).toBe(false);
+    }
+  });
+});
