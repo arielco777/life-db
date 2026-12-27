@@ -119,7 +119,7 @@ withExtra(owed, aprBps, payment, extra, from) → { base, faster, monthsSooner, 
 ```
 
 - Monthly loop in integer cents: `interest = round(owed × aprBps / 120000)`; `owed = owed + interest − payment`; the last payment is only what's left. Months counted from next month (`from` + 1). Interest totals the monthly interest.
-- `never` when `payment ≤ round(owed × aprBps / 120000)`; `minimumCents` is that interest + 1 cent, shown as "more than $X".
+- `never` when `payment ≤ round(owed × aprBps / 120000)`; `minimumCents` is that interest itself, shown as "Pay more than $X a month" (DEBT-3's wording: any payment above it works).
 - Payment source (DEBT-2): `account.monthlyPaymentCents ?? sum(monthlyEquivalent of live transfer items into it)`, with the source returned for the "using your recurring transfer" note.
 
 ### 3.2 `netWorth.ts` (NET-1..3)
@@ -166,7 +166,7 @@ Net worth $48,210.00 · assets $72,400.00 · owed $24,190.00
 Assets                               Debts
   Checking        $3,204.18            Visa           $1,240.50 owed
   Savings        $69,195.82            Car loan      $12,400.00 owed
-Debts                                                 Total owed $24,190.00
+Paying off                                            Total owed $24,190.00
   Car loan   $12,400.00  6.5%   $450.00   Mar 2031   →
   Visa        $1,240.50  23.99% —         add a payment →
   Debt-free by March 2031  (shown only when every debt has an estimate)

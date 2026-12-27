@@ -83,7 +83,7 @@ Without an APR or a payment, the page says which is missing, with a link to edit
 
 **DEBT-4 Pay more.** Under the estimate, **Pay more each month** takes an extra amount and shows the new payoff date, how many months sooner, and the interest saved: "Paid off by **August 2029**, 19 months sooner, saving about **$1,104.00** in interest." It changes nothing saved.
 
-**DEBT-5 Debts list.** The Net worth tab (NET-2) SHALL list the debts with money owed, largest first, each with what's owed, APR, payment, payoff date, and a link to its account page, then the **total owed** and "**Debt-free by** <the latest payoff date>" when every debt has an estimate.
+**DEBT-5 Debts list.** The Net worth tab (NET-2) SHALL list, under a **Paying off** heading (so it doesn't repeat the *Debts* group of accounts), the debts with money owed, largest first, each with what's owed, APR, payment, payoff date, and a link to its account page, then the **total owed** and "**Debt-free by** <the latest payoff date>" when every debt has an estimate.
 
 ### 4.4 Net worth
 
