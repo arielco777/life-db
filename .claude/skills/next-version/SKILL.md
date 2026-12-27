@@ -111,7 +111,7 @@ Write one, as was done for V1.5, V1.6 and V1.7. **Ask before you write.** Specs 
    - **Design:** overview with the layer sketch; data model and migration (the schema version goes up by one), with export format changes (`docs/v1.5/design.md` §2.1); rules; UI with ASCII layouts; testing; open questions.
    - **Tasks:** release plan with the app version (step 2's mapping); phases numbered on from the last spec's, each with checkboxes, requirement IDs and a *Done when*; a release phase; a requirement coverage table.
    - Update the item's roadmap block if the scope changed, and point it at `docs/vX`.
-4. Branch `docs/vX-<slug>-spec`, check formatting with prettier, then commit, push and open a PR into `dev`. **Stop there.** Code starts only after the user merges the spec.
+4. Branch `docs/vX-<slug>-spec`, check formatting with prettier, then commit, push and open a PR into `dev`. **Stop there.** Code starts only after the user merges the spec. If a separate developer session will build it, message it so it can review the spec against the code first (`docs/WORKFLOW.md`).
 
 ## 6. Report
 
