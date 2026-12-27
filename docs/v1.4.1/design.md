@@ -147,11 +147,11 @@ interface JournalChunkRepository {
    Which of these entries are really about "{q}"? An entry can be about it without using the word. Leave out entries that are only loosely related. If none are, answer with an empty list. Answer with the numbers.
    ```
 
-   Schema `{"type":"object","properties":{"entries":{"type":"array","items":{"type":"integer"}}},"required":["entries"]}`. `{text}` is the entry's best-matching chunk, cut to **200 characters** (about 500 tokens for 10). Measured in #221 (qwen2.5:7b, 8 GB card, ten entries padded to about 900 characters): 600 took about 3.5 s, past the 2 s limit nearly every time, and 200 about 1.5 s, with the same results (17 right / 4 wrong at 600, 17 / 3 at 200, over 14 searches). An untitled entry uses its date as the title.
+   Schema `{"type":"object","properties":{"entries":{"type":"array","items":{"type":"integer"}}},"required":["entries"]}`. `{text}` is the entry's best-matching chunk, cut to **200 characters** (about 640 tokens for the whole request). Measured in #221 (qwen2.5:7b, 8 GB card, ten entries padded to about 900 characters): 600 took about 3.5 s, past the 2 s limit nearly every time, and 200 about 1.5 s, with about the same results (17 right / 4 wrong at 600, 17 / 3 at 200, over 14 searches). An untitled entry uses its date as the title.
 
    Reading the answer: drop numbers outside 1..n and repeats; put the rest back in similarity order; at most 5. An empty list means no meaning results.
 
-   **Known limit:** when what matters comes late in a long entry, the recheck drops most right entries at any cut, even with the whole text sent (5–6 right / 0 wrong, against 17 / 19 with no recheck). That test used artificial filler, so real journals may do better; 78.4 looks at it again. It errs toward showing fewer entries, not wrong ones.
+   **Known limit:** when what matters comes late in a long entry, the recheck drops most right entries at any cut, even with the whole text sent (5–6 right / 0 wrong, against 17 / 19 with no recheck). That test used artificial filler, so real journals may do better; 78.4 looks at it again. In that test it showed fewer entries, not wrong ones.
 5. **Fallback** (no chat model ready, an error, a reply that doesn't fit the schema, or no answer by the 2 s limit, SEM-6): the candidates at or above the model's `floor` and within `margin` of the best, at most 5.
 6. Return `{ entryId, similarity, start, length, checked: boolean }[]`. The snippet is re-cut from the entry's current text.
 
