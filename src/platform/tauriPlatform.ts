@@ -7,6 +7,7 @@ import { relaunch } from '@tauri-apps/plugin-process';
 import { check } from '@tauri-apps/plugin-updater';
 import {
   AiError,
+  type AiConnection,
   type AiErrorKind,
   type AiService,
   type AiStatus,
@@ -14,6 +15,7 @@ import {
   type AvailableUpdate,
   type DataInfo,
   type ExportReadOutcome,
+  type FoundAiProgram,
   type LockCheck,
   type LockKind,
   type PlatformService,
@@ -67,15 +69,10 @@ async function streamAi<M, R>(
 }
 
 /** Runs an AI command with one whole reply. Aborting rejects at once and cancels the request. */
-async function abortable<R>(
-  command: string,
-  args: Record<string, unknown>,
-  signal?: AbortSignal,
-): Promise<R> {
-  if (signal?.aborted) throw new AiError('cancelled');
+async function abortable<R>(command: string, args: Record<string, unknown>, signal: AbortSignal): Promise<R> {
+  if (signal.aborted) throw new AiError('cancelled');
   const requestId = crypto.randomUUID();
   const reply = callAi(invoke<R>(command, { ...args, requestId }));
-  if (!signal) return reply;
   let onAbort = () => {};
   const aborted = new Promise<never>((_, reject) => {
     onAbort = () => {
@@ -94,47 +91,92 @@ async function abortable<R>(
 /** Texts sent to the search model at a time, so one request stays short. */
 const EMBED_GROUP = 16;
 
+/** Sent with every AI command: Rust keeps no settings. */
+let connection: AiConnection = { program: 'ollama', port: 11434, apiKey: '' };
+/** The requests running on `connection`, to cancel when it changes. */
+const onConnection = new Set<AbortController>();
+
+/** Runs a request that ends when `signal` aborts or the connection changes. */
+async function connected<T>(
+  signal: AbortSignal | undefined,
+  request: (signal: AbortSignal, connection: AiConnection) => Promise<T>,
+): Promise<T> {
+  if (signal?.aborted) throw new AiError('cancelled');
+  const either = new AbortController();
+  const abort = () => either.abort();
+  signal?.addEventListener('abort', abort);
+  onConnection.add(either);
+  try {
+    return await request(either.signal, connection);
+  } finally {
+    signal?.removeEventListener('abort', abort);
+    onConnection.delete(either);
+  }
+}
+
 const ai: AiService = {
-  status: () => callAi(invoke<AiStatus>('ai_status')),
+  setConnection: (next) => {
+    const moved = next.program !== connection.program || next.port !== connection.port;
+    connection = { program: next.program, port: next.port, apiKey: next.apiKey };
+    if (moved) for (const request of [...onConnection]) request.abort();
+  },
+  status: () => callAi(invoke<AiStatus>('ai_status', { connection })),
+  check: (model, signal) =>
+    connected(signal, async (either, to) =>
+      to.program === 'ollama'
+        ? 'ok'
+        : (await abortable<boolean>('ai_check', { connection: to, model }, either))
+          ? 'ok'
+          : 'no_structured',
+    ),
+  findPrograms: () => callAi(invoke<FoundAiProgram[]>('ai_find_programs')),
   pull: (model, onProgress, signal) =>
-    streamAi<{ completed: number; total: number }, void>(
-      'ai_pull',
-      { model },
-      ({ completed, total }) => onProgress(total ? Math.min(completed / total, 1) : null),
-      signal,
+    connected(signal, (either, to) =>
+      streamAi<{ completed: number; total: number }, void>(
+        'ai_pull',
+        { connection: to, model },
+        ({ completed, total }) => onProgress(total ? Math.min(completed / total, 1) : null),
+        either,
+      ),
     ),
   route: (model, messages, schema, signal) =>
-    abortable<string>('ai_route', { model, messages, schema }, signal),
-  chat: async (model, messages, onToken, signal) => {
-    let received = 0;
-    let onReceived = () => {};
-    const sent = await streamAi<string, number>(
-      'ai_chat',
-      { model, messages },
-      (token) => {
-        received++;
-        onToken(token);
-        onReceived();
-      },
-      signal,
-    );
-    // The command's result can overtake the last tokens (see ai_chat).
-    if (received < sent)
-      await new Promise<void>((resolve, reject) => {
-        onReceived = () => {
-          if (received >= sent) resolve();
-        };
-        signal.addEventListener('abort', () => reject(new AiError('cancelled')), { once: true });
-      });
-  },
-  embed: async (model, inputs, signal) => {
-    const vectors: number[][] = [];
-    for (let i = 0; i < inputs.length; i += EMBED_GROUP) {
-      const group = inputs.slice(i, i + EMBED_GROUP);
-      vectors.push(...(await abortable<number[][]>('ai_embed', { model, inputs: group }, signal)));
-    }
-    return vectors;
-  },
+    connected(signal, (either, to) =>
+      abortable<string>('ai_route', { connection: to, model, messages, schema }, either),
+    ),
+  chat: (model, messages, onToken, caller) =>
+    connected(caller, async (signal, to) => {
+      let received = 0;
+      let onReceived = () => {};
+      const sent = await streamAi<string, number>(
+        'ai_chat',
+        { connection: to, model, messages },
+        (token) => {
+          received++;
+          onToken(token);
+          onReceived();
+        },
+        signal,
+      );
+      // The command's result can overtake the last tokens (see ai_chat).
+      if (received < sent)
+        await new Promise<void>((resolve, reject) => {
+          onReceived = () => {
+            if (received >= sent) resolve();
+          };
+          signal.addEventListener('abort', () => reject(new AiError('cancelled')), { once: true });
+        });
+    }),
+  embed: (model, inputs, caller) =>
+    connected(caller, async (signal, to) => {
+      const vectors: number[][] = [];
+      for (let i = 0; i < inputs.length; i += EMBED_GROUP) {
+        const group = inputs.slice(i, i + EMBED_GROUP);
+        vectors.push(
+          ...(await abortable<number[][]>('ai_embed', { connection: to, model, inputs: group }, signal)),
+        );
+      }
+      return vectors;
+    }),
 };
 
 const isTestCopy = () => call(invoke<boolean>('app_is_test_copy'));
