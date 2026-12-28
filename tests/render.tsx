@@ -7,6 +7,8 @@ import { fakePlatform, type FakePlatform } from './fakePlatform';
 import { setup } from './helpers';
 import { createAskRunner, type AskRunner } from '@/app/askRunner';
 import { AskRunnerProvider } from '@/app/AskRunnerProvider';
+import { createJournalIndexer, type JournalIndexer } from '@/app/journalIndexer';
+import { JournalIndexerProvider } from '@/app/JournalIndexerProvider';
 import { createQueryClient } from '@/app/queryClient';
 import { RepositoryProvider } from '@/app/RepositoryProvider';
 import { PlatformProvider } from '@/platform/PlatformProvider';
@@ -27,25 +29,39 @@ export async function renderWithApp(
     route = '/',
     platform = fakePlatform(),
     runner: given,
-  }: { route?: string; platform?: FakePlatform; runner?: AskRunner } = {},
+    indexer: givenIndexer,
+    startIndexer = false,
+  }: {
+    route?: string;
+    platform?: FakePlatform;
+    runner?: AskRunner;
+    /** A hand-made indexer; otherwise the real one, over the fake platform. */
+    indexer?: JournalIndexer;
+    /** Start the real indexer (off by default, so other tests see no index work). */
+    startIndexer?: boolean;
+  } = {},
 ) {
   const ctx = await setup();
   const element = typeof ui === 'function' ? await ui(ctx) : ui;
   const queryClient = createQueryClient();
   const user = userEvent.setup();
   const runner = given ?? createAskRunner({ repos: ctx.repos, ai: platform.ai, queryClient });
+  const indexer = givenIndexer ?? createJournalIndexer({ repos: ctx.repos, ai: platform.ai, queryClient });
+  if (startIndexer) indexer.start();
   const result = render(
     <RepositoryProvider repos={ctx.repos}>
       <PlatformProvider platform={platform}>
         <QueryClientProvider client={queryClient}>
           <AskRunnerProvider runner={runner}>
-            <ToastProvider>
-              <MemoryRouter initialEntries={[route]}>{element}</MemoryRouter>
-            </ToastProvider>
+            <JournalIndexerProvider indexer={indexer}>
+              <ToastProvider>
+                <MemoryRouter initialEntries={[route]}>{element}</MemoryRouter>
+              </ToastProvider>
+            </JournalIndexerProvider>
           </AskRunnerProvider>
         </QueryClientProvider>
       </PlatformProvider>
     </RepositoryProvider>,
   );
-  return { ...ctx, ...result, user, queryClient, platform, runner };
+  return { ...ctx, ...result, user, queryClient, platform, runner, indexer };
 }

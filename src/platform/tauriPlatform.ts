@@ -66,6 +66,34 @@ async function streamAi<M, R>(
   }
 }
 
+/** Runs an AI command with one whole reply. Aborting rejects at once and cancels the request. */
+async function abortable<R>(
+  command: string,
+  args: Record<string, unknown>,
+  signal?: AbortSignal,
+): Promise<R> {
+  if (signal?.aborted) throw new AiError('cancelled');
+  const requestId = crypto.randomUUID();
+  const reply = callAi(invoke<R>(command, { ...args, requestId }));
+  if (!signal) return reply;
+  let onAbort = () => {};
+  const aborted = new Promise<never>((_, reject) => {
+    onAbort = () => {
+      void invoke('ai_cancel', { requestId }).catch(() => {});
+      reject(new AiError('cancelled'));
+    };
+    signal.addEventListener('abort', onAbort);
+  });
+  try {
+    return await Promise.race([reply, aborted]);
+  } finally {
+    signal.removeEventListener('abort', onAbort);
+  }
+}
+
+/** Texts sent to the search model at a time, so one request stays short. */
+const EMBED_GROUP = 16;
+
 const ai: AiService = {
   status: () => callAi(invoke<AiStatus>('ai_status')),
   pull: (model, onProgress, signal) =>
@@ -75,25 +103,8 @@ const ai: AiService = {
       ({ completed, total }) => onProgress(total ? Math.min(completed / total, 1) : null),
       signal,
     ),
-  route: async (model, messages, schema, signal) => {
-    if (signal?.aborted) throw new AiError('cancelled');
-    const requestId = crypto.randomUUID();
-    const reply = callAi(invoke<string>('ai_route', { model, messages, schema, requestId }));
-    if (!signal) return reply;
-    let onAbort = () => {};
-    const aborted = new Promise<never>((_, reject) => {
-      onAbort = () => {
-        void invoke('ai_cancel', { requestId }).catch(() => {});
-        reject(new AiError('cancelled'));
-      };
-      signal.addEventListener('abort', onAbort);
-    });
-    try {
-      return await Promise.race([reply, aborted]);
-    } finally {
-      signal.removeEventListener('abort', onAbort);
-    }
-  },
+  route: (model, messages, schema, signal) =>
+    abortable<string>('ai_route', { model, messages, schema }, signal),
   chat: async (model, messages, onToken, signal) => {
     let received = 0;
     let onReceived = () => {};
@@ -116,7 +127,17 @@ const ai: AiService = {
         signal.addEventListener('abort', () => reject(new AiError('cancelled')), { once: true });
       });
   },
+  embed: async (model, inputs, signal) => {
+    const vectors: number[][] = [];
+    for (let i = 0; i < inputs.length; i += EMBED_GROUP) {
+      const group = inputs.slice(i, i + EMBED_GROUP);
+      vectors.push(...(await abortable<number[][]>('ai_embed', { model, inputs: group }, signal)));
+    }
+    return vectors;
+  },
 };
+
+const isTestCopy = () => call(invoke<boolean>('app_is_test_copy'));
 
 /** Desktop PlatformService over Tauri plugins and the Rust `db_*` commands. */
 export const tauriPlatform: PlatformService = {
@@ -157,7 +178,10 @@ export const tauriPlatform: PlatformService = {
   replaceRecoveryKey: (proof) => call(invoke<LockCheck>('lock_replace_recovery', { proof })),
   disableLock: (proof) => call(invoke<LockCheck>('lock_disable', { proof })),
   lockNow: () => call(invoke<void>('lock_now')),
+  isTestCopy,
   checkForUpdate: async (): Promise<AvailableUpdate | null> => {
+    // The test copy has no updater (DIST-7).
+    if (await isTestCopy().catch(() => false)) return null;
     const update = await call(check());
     if (!update) return null;
     return {

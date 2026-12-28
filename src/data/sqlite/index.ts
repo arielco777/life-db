@@ -8,6 +8,7 @@ import { createDutyRepository } from './repositories/duties';
 import { createGoalRepository } from './repositories/goals';
 import { createHabitEntryRepository } from './repositories/entries';
 import { createHabitRepository } from './repositories/habits';
+import { createJournalChunkRepository } from './repositories/journalChunks';
 import { createJournalRepository } from './repositories/journal';
 import { createLifeEventRepository } from './repositories/lifeEvents';
 import { createMoneyCategoryRepository } from './repositories/moneyCategories';
@@ -51,5 +52,6 @@ export function createRepositories(driver: SqlDriver, clock: Clock = systemClock
     transactions: createTransactionRepository(ctx),
     budgets: createBudgetRepository(ctx),
     aiChats: createAiChatRepository(ctx),
+    journalChunks: createJournalChunkRepository(ctx),
   };
 }

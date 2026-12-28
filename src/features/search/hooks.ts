@@ -7,7 +7,13 @@ import {
   type SearchResults,
   type SearchType,
 } from '@/domain/repositories';
-import { toFtsQuery } from '@/domain/services/searchQuery';
+import { useIndexerSnapshot } from '@/app/JournalIndexerProvider';
+import { entryText } from '@/domain/services/ai/chunks';
+import { excerptAround, toFtsQuery } from '@/domain/services/searchQuery';
+import type { ISODate, UUID } from '@/domain/types';
+import { meaningSearch } from '@/features/ask/companionJournal';
+import { useSettings } from '@/features/settings/hooks';
+import { usePlatform } from '@/platform/PlatformProvider';
 
 /** How long typing must pause before searching (SRCH-5, design §6.7). */
 export const SEARCH_DEBOUNCE_MS = 150;
@@ -82,4 +88,84 @@ export function useMorePages(
     if (data) (out[type] ??= []).push(data);
   });
   return out;
+}
+
+/** One entry found by meaning, ready to show (SEM-5). */
+export interface MeaningItem {
+  id: UUID;
+  title?: string;
+  date: ISODate;
+  /** The start of its most similar part, as the entry reads now. */
+  snippet: string;
+}
+
+/** How much of the matching part a result shows. */
+const MEANING_SNIPPET_CHARS = 140;
+
+/**
+ * Journal entries similar in meaning to what's typed (SEM-5, SEM-6): only when the companion,
+ * journal access and a search model are on and part of the index is built, and never while
+ * browsing. Entries the word search already lists aren't repeated (`shown`). A new search,
+ * or a setting turned off, cancels the one before: the query's key changes, and TanStack
+ * aborts a fetch nobody watches any more. Within 2 s (`meaningSearch` keeps the limit).
+ */
+export function useMeaningSearch(q: string, filters: SearchFilters, shown: ReadonlySet<UUID>) {
+  const repos = useRepositories();
+  const { ai } = usePlatform();
+  const settings = useSettings();
+  const index = useIndexerSnapshot();
+  const allowed =
+    settings['ai.enabled'] &&
+    settings['ai.journal_access'] &&
+    !!settings['ai.embed_model'] &&
+    (index.state === 'indexing' || index.state === 'ready' || index.state === 'failed') &&
+    index.ready > 0;
+  const enabled =
+    allowed && toFtsQuery(q) !== null && (!filters.types?.length || filters.types.includes('journal_entry'));
+  const result = useQuery({
+    queryKey: [
+      'search',
+      'meaning',
+      q,
+      filters,
+      enabled,
+      settings['ai.embed_model'],
+      settings['ai.model'],
+    ] as const,
+    queryFn: async ({ signal }): Promise<MeaningItem[]> => {
+      const found = await meaningSearch(repos, ai, settings, q, filters, signal, { recheck: true });
+      const items: MeaningItem[] = [];
+      for (const m of found) {
+        const entry = await repos.journal.get(m.entryId);
+        if (!entry || entry.keepFromAi) continue;
+        const text = entryText(entry.title, entry.body);
+        let part = text.slice(m.start, m.start + m.length);
+        // The first part starts with the title, which the result shows already.
+        const heading = entryText(entry.title, '');
+        if (m.start === 0 && entry.title && part.startsWith(heading)) part = part.slice(heading.length);
+        items.push({
+          id: entry.id,
+          ...(entry.title ? { title: entry.title } : {}),
+          date: entry.entryDate,
+          snippet: excerptAround(part, [], MEANING_SNIPPET_CHARS),
+        });
+      }
+      return items;
+    },
+    enabled,
+    // A failed search shows nothing more; running it again would only repeat the wait.
+    retry: false,
+    // Once shown, the section doesn't change (design §4.2).
+    staleTime: 30_000,
+    gcTime: 30_000,
+  });
+  const items = (result.data ?? []).filter((i) => !shown.has(i.id));
+  return {
+    enabled,
+    checking: enabled && result.isPending,
+    items,
+    /** While the index is being built, how far it is, for "(still learning your journal: 40%)". */
+    learning:
+      index.state === 'indexing' && index.total > 0 ? Math.floor((index.ready / index.total) * 100) : null,
+  };
 }

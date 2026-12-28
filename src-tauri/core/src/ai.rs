@@ -97,6 +97,8 @@ pub struct AiModel {
     pub name: String,
     pub size_bytes: u64,
     pub kind: AiModelKind,
+    /// Changes when Ollama updates the model under the same name.
+    pub digest: String,
 }
 
 /// What `ai_status` tells the frontend (AI-2).
@@ -121,6 +123,8 @@ struct Timeouts {
     status: Duration,
     /// Whole request.
     route: Duration,
+    /// Whole request, including loading the model.
+    embed: Duration,
     /// Between two reads, so a slow but steady stream is fine.
     read: Duration,
 }
@@ -128,6 +132,7 @@ struct Timeouts {
 const TIMEOUTS: Timeouts = Timeouts {
     status: Duration::from_secs(3),
     route: Duration::from_secs(60),
+    embed: Duration::from_secs(60),
     read: Duration::from_secs(120),
 };
 
@@ -196,6 +201,8 @@ impl AiClient {
             name: String,
             #[serde(default)]
             size: u64,
+            #[serde(default)]
+            digest: String,
             /// Set when Ollama runs the model on another computer.
             remote_host: Option<String>,
             /// Left out by older versions of Ollama.
@@ -237,6 +244,7 @@ impl AiClient {
                         kind: model_kind(&t.name, &t.details.family, &t.capabilities)?,
                         name: t.name,
                         size_bytes: t.size,
+                        digest: t.digest,
                     })
                 })
                 .collect(),
@@ -328,6 +336,32 @@ impl AiClient {
             if line.done { Step::Done } else { Step::Next }
         })
         .await
+    }
+
+    /// Turns each text into a vector, in the same order (SEM-1). All have the same length.
+    pub async fn embed(&self, model: &str, inputs: &[String]) -> AiResult<Vec<Vec<f32>>> {
+        #[derive(Deserialize)]
+        struct Reply {
+            embeddings: Vec<Vec<f32>>,
+        }
+
+        local_only(model)?;
+        let sent = self
+            .post("/api/embed", &json!({ "model": model, "input": inputs }))?
+            .timeout(self.timeouts.embed)
+            .send()
+            .await?;
+        let vectors = checked(sent).await?.json::<Reply>().await?.embeddings;
+        let dims = vectors.first().map_or(0, Vec::len);
+        let usable = |v: &Vec<f32>| v.len() == dims && v.iter().all(|x| x.is_finite());
+        // A vector stored for the wrong text would make search find the wrong entry.
+        if vectors.len() != inputs.len() || (dims == 0 && !inputs.is_empty()) {
+            return Err(AiError::unexpected());
+        }
+        if !vectors.iter().all(usable) {
+            return Err(AiError::unexpected());
+        }
+        Ok(vectors)
     }
 
     /// Posts `body` and hands every line of the reply to `on_line` until it says it's done.
@@ -539,6 +573,7 @@ mod tests {
     const FAST: Timeouts = Timeouts {
         status: Duration::from_millis(300),
         route: Duration::from_millis(300),
+        embed: Duration::from_millis(300),
         read: Duration::from_millis(300),
     };
 
@@ -672,7 +707,7 @@ mod tests {
             json!({
                 "running": true,
                 "version": "0.5.4",
-                "models": [{ "name": "qwen2.5:3b", "sizeBytes": 1929912432u64, "kind": "chat" }],
+                "models": [{ "name": "qwen2.5:3b", "sizeBytes": 1929912432u64, "kind": "chat", "digest": "x" }],
             })
         );
         assert_eq!(rx.recv().unwrap().0, "GET /api/version HTTP/1.1");
@@ -744,6 +779,8 @@ mod tests {
         for m in ["gemma4:cloud", "gpt-oss:120b-cloud", "x/y:CLOUD"] {
             assert!(block_on(client.pull(m, |_| true)).is_err());
             assert!(block_on(client.route(m, &question(), &json!({}))).is_err());
+            let e = block_on(client.embed(m, &["text".into()])).unwrap_err();
+            assert_eq!(e.message, "the model must run on this computer");
             let e = block_on(client.chat(m, &question(), |_| true)).unwrap_err();
             // Refused here, not by a server that's gone.
             assert_eq!(e.message, "the model must run on this computer");
@@ -843,6 +880,62 @@ mod tests {
         assert_eq!(body["format"], schema);
         assert_eq!(body["stream"], json!(false));
         assert_eq!(body["options"], json!({ "temperature": 0 }));
+    }
+
+    #[test]
+    fn embed_returns_a_vector_for_each_text() {
+        let (client, rx) = mock(vec![reply(
+            "200 OK",
+            vec![br#"{"model":"e","embeddings":[[0.5,-1],[0.25,2]],"total_duration":1}"#],
+        )]);
+        let texts = ["Slept badly".to_string(), "Caf\u{e9}".to_string()];
+        assert_eq!(
+            block_on(client.embed("e", &texts)).unwrap(),
+            [[0.5, -1.0], [0.25, 2.0]]
+        );
+        let (line, body) = rx.recv().unwrap();
+        assert_eq!(line, "POST /api/embed HTTP/1.1");
+        assert_eq!(
+            serde_json::from_str::<Json>(&body).unwrap(),
+            json!({ "model": "e", "input": texts })
+        );
+    }
+
+    #[test]
+    fn embed_refuses_vectors_that_do_not_fit_the_texts() {
+        let replies: [&[u8]; 6] = [
+            br#"{"embeddings":[[1,2]]}"#,
+            br#"{"embeddings":[[1,2],[1,2],[1,2]]}"#,
+            br#"{"embeddings":[[1,2],[1]]}"#,
+            br#"{"embeddings":[[],[]]}"#,
+            br#"{"embeddings":[[1,2],[1,1e99]]}"#,
+            br#"{"message":"hi"}"#,
+        ];
+        let count = replies.len();
+        let (client, _rx) = mock(
+            replies
+                .into_iter()
+                .map(|r| reply("200 OK", vec![r]))
+                .collect(),
+        );
+        for i in 0..count {
+            let e = block_on(client.embed("e", &["a".into(), "b".into()])).unwrap_err();
+            assert_eq!(e.kind, AiErrorKind::Http, "reply {i}");
+        }
+    }
+
+    #[test]
+    fn embed_times_out_and_tells_a_missing_model() {
+        let (client, _rx) = mock(vec![
+            stall(b""),
+            reply(
+                "404 Not Found",
+                vec![br#"{"error":"model \"e\" not found, try pulling it first"}"#],
+            ),
+        ]);
+        let run = || block_on(client.embed("e", &["a".into()])).unwrap_err();
+        assert_eq!(run().kind, AiErrorKind::Timeout);
+        assert_eq!(run().kind, AiErrorKind::ModelMissing);
     }
 
     #[test]

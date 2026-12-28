@@ -11,6 +11,7 @@ import type { ISODate, JournalEntry, UUID } from '@/domain/types';
 import { aiKeys } from '@/features/ask/keys';
 import { tagKeys } from '@/features/tags/hooks';
 import { useToast } from '@/ui/Toast';
+import { journalChanged } from '@/app/journalChanges';
 
 export const journalKeys = {
   all: ['journal'] as const,
@@ -70,6 +71,8 @@ export function useJournalEntry(id: UUID | undefined) {
  */
 export function journalSaved(qc: QueryClient, entry: JournalEntry, tagsChanged = false) {
   qc.setQueryData(journalKeys.detail(entry.id), entry);
+  // Search by meaning re-indexes it 30 s after the last change (SEM-3).
+  journalChanged();
   return Promise.all([
     qc.invalidateQueries({
       queryKey: journalKeys.all,
@@ -102,12 +105,15 @@ export function useDeleteJournalEntry() {
   return useMutation({
     mutationFn: (id: UUID) => journal.remove(id),
     onError: (e) => toast.error(e),
-    onSuccess: () =>
-      Promise.all([
+    onSuccess: () => {
+      // Search by meaning forgets it at once (SEM-4).
+      journalChanged();
+      return Promise.all([
         qc.invalidateQueries({ queryKey: journalKeys.all, predicate: (q) => q.queryKey[1] !== 'detail' }),
         qc.invalidateQueries({ queryKey: tagKeys.all }),
         // Its excerpts are gone from saved chats (AI-16).
         qc.invalidateQueries({ queryKey: aiKeys.chats }),
-      ]),
+      ]);
+    },
   });
 }

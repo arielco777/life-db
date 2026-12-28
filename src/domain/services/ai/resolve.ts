@@ -266,3 +266,24 @@ export function focusRoute(route: RouteResult, texts: readonly string[]): RouteR
     accounts: pick('accounts'),
   };
 }
+
+/** Any mention of a time, also ones `periodFromText` can't read ("Aug 5–9", "on Monday"). */
+const TIME =
+  /\d|\b(?:today|tonight|yesterday|days?|weeks?|weekends?|months?|years?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|spring|summer|autumn|winter|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec|january|february|march|april|june|july|august|september|october|november|december)\b/i;
+
+/**
+ * A question about the journal that the model took for one about a period, changes or
+ * connections ("Times I felt overwhelmed"). The prompt allows `words` only for the journal, so
+ * words without a time in the question give it away. A question about changes or connections
+ * that names a habit stays ("Does coffee affect my sleep?"). The period was the model's guess,
+ * so it goes. `habits` are all the user's habit names.
+ */
+export function journalRoute(route: RouteResult, question: string, habits: readonly string[]): RouteResult {
+  if (!route.words.some((w) => w.trim()) || TIME.test(question)) return route;
+  const aboutHabit = habits.some((name) => mentions([question], name));
+  const mistaken =
+    route.type === 'period' ||
+    ((route.type === 'what_changed' || route.type === 'connections') && !aboutHabit);
+  if (!mistaken) return route;
+  return { type: 'journal', habits: [], goals: [], categories: [], accounts: [], words: route.words };
+}

@@ -785,7 +785,7 @@ Updates patch
 └── Retry a due update check when back online (docs/v1.3.3)
         │
         ▼
-V1.4.0
+V1.4.0 · released 1.4.0 (2026-12-27)
 Local AI Companion: Ask
 │
 ├── Settings → AI: Ollama on this computer, models, journal access (off by default)

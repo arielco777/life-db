@@ -43,7 +43,7 @@ describe('duties in export and import (Phase 23, DUTY-14)', () => {
     const a = await setup('2026-12-12T10:00:00');
     const { gone } = await seedDuties(a);
     const file = await exportOf(a);
-    expect(file).toMatchObject({ format: 7, schemaVersion: 9 });
+    expect(file).toMatchObject({ format: 7, schemaVersion: 10 });
     expect(file.duties).toHaveLength(4);
     expect(file.dutyChecks).toHaveLength(3);
     // The deleted duty is a tombstone: no title (V1.5 §2.1).

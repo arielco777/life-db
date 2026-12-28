@@ -118,6 +118,64 @@ describe('ask runner (task 74.2, AI-6..13)', () => {
     expect(chat!.messages[0]!.content).toContain('[1] Sleep: averaged 6 h');
   });
 
+  it('starts a period answer with its own line, and tells the model it is shown (AI-19)', async () => {
+    const w = await world();
+    const line = 'Aug 8, 2026 – Aug 9, 2026: Sleep averaged 6 h [1].';
+    w.platform.aiRoutes.push(route({ type: 'period' }));
+    w.platform.aiAnswers.push('\n\nA steady weekend [1].');
+    const shown: string[] = [];
+    w.runner.subscribe(() => shown.push(w.runner.getSnapshot().run?.text ?? ''));
+    const chatId = await w.runner.ask(null, 'What did I do last weekend?');
+    await w.settled();
+    const a = (await w.messages(chatId))[1]!;
+    expect(a).toMatchObject({ content: `${line}\n\nA steady weekend [1].`, status: 'done' });
+    expect(a.sources[0]!.text).toMatch(/^Sleep: averaged 6 h from Aug 8, 2026 to Aug 9, 2026/);
+    // On screen before the model has written anything.
+    expect(shown.find(Boolean)).toBe(line);
+    expect(w.platform.aiRequests.at(-1)!.messages.at(-1)!.content).toContain(line);
+  });
+
+  it('keeps the line when a period answer is stopped before the model writes', async () => {
+    const w = await world();
+    w.platform.aiRoutes.push(route({ type: 'period' }));
+    w.platform.ai.chat.mockImplementationOnce(async () => {
+      w.runner.stop();
+      throw new AiError('cancelled');
+    });
+    const chatId = await w.runner.ask(null, 'What did I do last weekend?');
+    await w.settled();
+    expect((await w.messages(chatId))[1]).toMatchObject({
+      content: 'Aug 8, 2026 – Aug 9, 2026: Sleep averaged 6 h [1].',
+      status: 'stopped',
+    });
+  });
+
+  it('has no line for a period without figures, or for other questions', async () => {
+    const w = await world();
+    w.platform.aiRoutes.push(route({ type: 'period' }), route({ type: 'habit', habits: ['Sleep'] }));
+    w.platform.aiAnswers.push('Nothing was logged [1].', 'About 6 h [1].');
+    const chatId = await w.runner.ask(null, 'What did I do in May?');
+    await w.settled();
+    await w.runner.ask(chatId, 'How is my sleep?');
+    await w.settled();
+    expect((await w.messages(chatId)).filter((m) => m.role === 'assistant').map((m) => m.content)).toEqual([
+      'Nothing was logged [1].',
+      'About 6 h [1].',
+    ]);
+    expect(w.requestText()).not.toContain('already see');
+  });
+
+  it('looks in the journal when the model takes a feeling for a period', async () => {
+    const w = await world({ journalAccess: true });
+    w.platform.aiRoutes.push(route({ type: 'period', words: ['moved'], period: { kind: 'all' } }));
+    w.platform.aiAnswers.push('You moved on Aug 2 [1].');
+    const chatId = await w.runner.ask(null, 'Times I felt moved');
+    await w.settled();
+    const a = (await w.messages(chatId))[1]!;
+    expect(a).toMatchObject({ content: 'You moved on Aug 2 [1].', sources: [], route: { type: 'journal' } });
+    expect(a.excerpts.map((x) => x.entryId)).toEqual([w.move.id]);
+  });
+
   it('asks which record is meant, and answers once a button is chosen', async () => {
     const w = await world();
     w.platform.aiRoutes.push(route({ type: 'habit', habits: ['slee'] }));

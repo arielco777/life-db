@@ -64,6 +64,8 @@ export interface ResultItem {
   snippet?: string;
 }
 export interface ResultGroup {
+  /** Set when two groups share a type: *Similar in meaning* beside Journal. */
+  id?: string;
   type: SearchType;
   label: string;
   noun: string;

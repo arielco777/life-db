@@ -1,6 +1,7 @@
 import type { SqlParam, SqlStatement } from '../../driver';
 import { n, u, type RepoContext } from '../context';
 import { clearTagsStatement, loadTagIds, setTagsStatements } from './tags';
+import { clearChunksStatements } from './journalChunks';
 import { DomainError } from '@/domain/errors';
 import { newId } from '@/domain/ids';
 import type { JournalRepository, NewJournalEntry } from '@/domain/repositories';
@@ -184,7 +185,8 @@ export function createJournalRepository(ctx: RepoContext): JournalRepository {
           sql: 'UPDATE journal_entries SET keep_from_ai = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL',
           params: [on ? 1 : 0, now, id],
         },
-        ...(on ? [clearExcerptsStatement(now, id)] : []),
+        // SEM-4: its excerpts in chats, and its search vectors, go at once.
+        ...(on ? [clearExcerptsStatement(now, id), ...clearChunksStatements(id)] : []),
       ]);
     },
     async remove(id) {
@@ -192,6 +194,7 @@ export function createJournalRepository(ctx: RepoContext): JournalRepository {
       await db.transaction([
         clearTagsStatement(now, 'journal_entry', id),
         clearExcerptsStatement(now, id),
+        ...clearChunksStatements(id),
         {
           sql: 'UPDATE journal_entries SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL',
           params: [now, now, id],

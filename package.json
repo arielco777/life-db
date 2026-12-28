@@ -1,13 +1,15 @@
 {
   "name": "life-db",
   "private": true,
-  "version": "1.4.0",
+  "version": "1.4.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "tauri": "tauri",
+    "tauri:test": "tauri dev --config src-tauri/tauri.test.conf.json",
+    "tauri:test:build": "tauri build --debug --no-bundle --config src-tauri/tauri.test.conf.json",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:perf": "vitest run --mode perf",

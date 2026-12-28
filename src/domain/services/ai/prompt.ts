@@ -72,7 +72,7 @@ export function routeSystemMessage(today: ISODate, names: RouteNames): string {
     '- "goals": progress and pace of goals. Example: "Am I on track with my goals?" → {"type":"goals","habits":[],"goals":[],"categories":[],"accounts":[],"words":[]}',
     '- "money": spending, income, budgets, accounts, net worth. Example: "Where did my money go last month?" → {"type":"money","habits":[],"goals":[],"categories":[],"accounts":[],"words":[],"period":{"kind":"range","from":"<last month’s first day>","to":"<last month’s last day>"}}',
     '- "period": what the user did on a day or in a period. Example: "What did I do last weekend?" → {"type":"period","habits":[],"goals":[],"categories":[],"accounts":[],"words":[],"period":{"kind":"range","from":"<Saturday>","to":"<Sunday>"}}',
-    '- "journal": what the user wrote. Example: "When did I write about the move?" → {"type":"journal","habits":[],"goals":[],"categories":[],"accounts":[],"words":["move"]}',
+    '- "journal": what the user wrote, and when they felt, thought or experienced something. Example: "When did I feel anxious?" → {"type":"journal","habits":[],"goals":[],"categories":[],"accounts":[],"words":["anxious"]}. Example: "When did I write about the move?" → {"type":"journal","habits":[],"goals":[],"categories":[],"accounts":[],"words":["move"]}',
     '- "none": anything else.',
     '',
     'Only put a name in a list when the question itself names it. Most questions name one thing or nothing: then the other lists stay empty. Use names exactly as listed below.',
@@ -161,12 +161,16 @@ export function numberedSources(facts: readonly string[], excerpts: readonly Pro
   ];
 }
 
-/** The answer prompt (design §4.4): rules and sources, the last exchanges, then the question. */
+/**
+ * The answer prompt (design §4.4): rules and sources, the last exchanges, then the question.
+ * `shown` is a line the user already sees above the answer (AI-19), so it isn't repeated.
+ */
 export function answerMessages(
   facts: readonly string[],
   excerpts: readonly PromptExcerpt[],
   history: readonly Exchange[],
   question: string,
+  shown?: string,
 ): AiChatMessage[] {
   const sources = numberedSources(facts, excerpts);
   const messages: AiChatMessage[] = [
@@ -176,6 +180,10 @@ export function answerMessages(
     messages.push({ role: 'user', content: x.question });
     messages.push({ role: 'assistant', content: x.answer });
   }
-  messages.push({ role: 'user', content: question });
+  // With the question rather than the rules: small models follow it better there.
+  const note = shown
+    ? `\n\n(The user can already see this above your answer: “${shown}” Don’t repeat those figures or dates. In one or two sentences, say what else the sources show, or what stands out.)`
+    : '';
+  messages.push({ role: 'user', content: question + note });
   return messages;
 }
