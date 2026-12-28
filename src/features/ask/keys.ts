@@ -1,5 +1,10 @@
+import type { AiProgram } from '@/domain/types';
+
 export const aiKeys = {
+  /** Every status query starts with this. */
   status: ['ai', 'status'] as const,
+  /** One program's status: a switch never shows the old program's (V1.4.2 design §2). */
+  statusFor: (program: AiProgram, port: number) => ['ai', 'status', program, port] as const,
   /** Every query over saved chats starts with this. */
   chats: ['ai', 'chats'] as const,
 };
