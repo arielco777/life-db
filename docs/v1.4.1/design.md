@@ -203,6 +203,14 @@ Measured in #226 (14 made-up questions, 60 made-up entries; right / wrong entrie
 
 As before, a period read from the question wins over the model's. Tests: each phrase on a weekday and on a weekend day, a future date moving back a year or a month, and the unchanged cases.
 
+### 4.8 Feeling questions are journal questions (AI-10)
+
+Built in #230, after "When did I feel overwhelmed?" was answered as a period question.
+
+- **Route prompt:** the `journal` type also covers when the user felt, thought or experienced something, not only what they wrote.
+- **Correction in resolve** (V1.4.0 design §4.2): if the model picks `period`, `what_changed` or `connections` but gives `words`, and the question mentions no time (`periodFromText` finds nothing), the question is treated as `journal`. For `what_changed` and `connections`, only when the question names no habit either.
+- **Known limits:** some journal questions, such as "When did I last see an old friend?" or "The day I got lost", are still sorted as `period`.
+
 ## 4b. Test copy (DIST-7)
 
 Everything the app stores is under Tauri's `app_data_dir()` / `app_log_dir()` / the webview's data folder, which all follow the **identifier**. The device key is in the OS keyring under service `life-db`, account `device-key` (`src-tauri/src/lib.rs`). So the test copy needs a different identifier and a different keyring service; nothing else moves.
