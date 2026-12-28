@@ -82,9 +82,25 @@ The status query key (`aiKeys.status`, today `['ai','status']`) and Search's mea
 
 The route, recheck and check schemas are parsed by `serde_json`, which isn't built with `preserve_order`, so their keys reach the model in alphabetical order. Turn on `serde_json`'s **`preserve_order`** feature, for Ollama and the OpenAI backend alike (raw JSON wouldn't help: the schema already arrives in `ai_route` as a `serde_json` value). The feature applies to all JSON in the app's Rust code, database rows included, so the full Rust and TS test suites are the check, plus a Rust test that a schema's key order survives. Then run the developers' routing test questions (including the V1.4.1 date and feeling questions) on Ollama with `qwen2.5:7b`, with made-up data, and record the result in the PR. The developers' earlier test: "What did I do last weekend?" got the period *all* in alphabetical order and Dec 26–27 in the written order; question types were right 16 of 22 times either way.
 
+### 3.6 The model's dates for ranges (AI-28)
+
+A range word alone isn't enough: "Did I wake up **early** last week?", "Did I stay up **till** late yesterday?", "What did I move **from** savings **to** checking last month?" and "the difference **between** my mood and my energy this month" must keep Life DB's exact reading. And the model isn't always better: for "last month" it answered "last 30 days". So the word must be **attached to a time**.
+
+A **time** is a date, a month, season or weekday name, a year, or today, yesterday, or this / last week, month, year or weekend. Inside `leavesPeriodToModel` only, "May" and "March" count only after in, during, of, since, for or a range word ("between March and May"), before a year, or as part of a date, so not as verbs; `periodFromText` itself is unchanged.
+
+`leavesPeriodToModel(text)` in `periodText.ts` is true for:
+1. `since`, `until`, `till`, `before` or `after`, then a time ("since August 5", "after June"), with an optional "the" or "on" between. "Since I moved in August" stays as today.
+2. `between` + time + `and` + time; `from` + time + `to` / `until` / `till` + time; or a dash between dates ("Aug 5–9").
+3. Two or more different dates or month names.
+4. A part, then a month, season or year: "first / second / third / last week of", "first / second half of", "start / beginning / middle / end of", or "early / mid / late" directly before it ("late June", "mid-August").
+
+**Which of the model's answers count** (`askRunner.ts`): only a `range` with real dates, in order, not starting after today. For `last_days`, `all`, no period or a bad range, `periodFromText`'s reading is used as before (the whole month).
+
+Tests: each of the four questions in AI-28 with a good model range; each with the model giving `all`, `last_days`, no period or a bad range (falls back); the five sentences above keeping Life DB's reading; "may" and "march" as verbs not counting as months; a time on its own still winning. The date questions are run again on Ollama, with new ones added, and recorded in the PR.
+
 ## 4. Front end
 
-- `AiService` gains `connection` on every call (or a `setConnection` called when settings change; the developer's choice, recorded in the sync). `AiService` gains `check(model)` (§3.2). `AiStatus` gains `program`, and `state` gains `needs_key`, `loading`, `checking` and `no_structured`.
+- `AiService` gains **`setConnection`**, called when the settings change (chosen by the developers over passing the connection on every call). `AiService` gains `check(model)` (§3.2). `AiStatus` doesn't get `program` (the caller knows it from the settings); it gains optional flags `needsKey` and `loading` (#238). The status shown in Settings and Ask also covers *checking* and *can't give structured answers* (§3.2).
 - `useAiStatus`/`aiState`: statuses and texts by program (AI-22). Ollama keeps *too old* and cloud-model checks. Downloads (`pull`) and `RECOMMENDED_MODELS` downloads only for Ollama; for others, the hint line (AI-23).
 - **Program names in texts (AI-22):** "Ollama" in user-facing text becomes the chosen program's name in `askRunner`'s errors, `AiStatusNote`, the indexer's pause reasons and About. The pause reason `ollama_not_running` is renamed `program_not_running` (and `waitingOnOllama` in `journalIndexer.ts` to `waitingOnProgram`); Settings shows *"Paused: llama.cpp isn't running"*. `DownloadModelDialog` stays Ollama only. Rust error messages name the program too.
 - **Settings → AI** (`AiPage.tsx`):

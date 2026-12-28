@@ -27,6 +27,8 @@ Two tracks, as before:
 - [ ] 80.2 `OpenAiBackend`: models and kinds by name, identity, route with `response_format` (and without `strict` on rejection), `ai.check(model)` (the structured-answer check, never called by the indexer), SSE chat (skipped chunks, thinking, errors mid-stream) with its token count, embeddings with the one-at-a-time retry and halving a single input that's too large, kinds by `output_modalities`, error kinds `needs_key`, `loading`, `no_structured`. Mock-server tests. [AI-22, AI-23, AI-24, SEM-3, NFR-60]
 - [ ] 80.3 `ai_find_programs` (four ports, no key, 401 listed); the platform service and fake pass the connection; `AiStatus.program` and the new states. Tests. [AI-21, AI-22]
 
+- [ ] 80.4 The model's dates for ranges, several dates or months, and parts of a month: `leavesPeriodToModel` in `periodText.ts`, its use in `askRunner.ts`, the fallback to the month. Tests. [AI-28, AI-9]
+
 **✅ Done when:** against mock servers, Life DB lists models, routes, streams and embeds through the OpenAI-compatible backend, and refuses any host but `127.0.0.1`; on Ollama, schemas reach the model in the written order.
 
 ---
@@ -61,5 +63,6 @@ Two tracks, as before:
 | Access key | AI-25 | 80, 81 |
 | Local note | AI-26 | 81 |
 | Answer fields in order | AI-27 | 80 |
-| Changed earlier requirements | AI-1, AI-2, AI-3, AI-18, SEM-1, SEM-3, NFR-51, DIST-5 | 80, 81 |
+| The model's dates for ranges | AI-28 | 80 |
+| Changed earlier requirements | AI-1, AI-2, AI-3, AI-9, AI-18, SEM-1, SEM-3, NFR-51, DIST-5 | 80, 81 |
 | Non-functional | NFR-51, NFR-59, NFR-60 | 80, 81 |
