@@ -89,7 +89,7 @@ Chat keeps working without one.
 - **AI-2 / AI-3:** the statuses and model list name the chosen program (AI-22, AI-23). Downloads are Ollama only.
 - **AI-18 Privacy:** requests go only to the chosen program at `127.0.0.1` on the chosen port, under the same conditions as before.
 - **SEM-1:** the search model comes from the chosen program (AI-24).
-- **SEM-3 Model updates:** a model replaced under the same name is noticed by its **identity**: Ollama's digest, or for other programs the details they report about the model (design §3.3). As a safety net, a search vector of a different length from the index's also rebuilds the index. A program that reports no details may update a model unnoticed if its vectors keep their length; *Clear search index* fixes that.
+- **SEM-3 Model updates:** a model replaced under the same name is noticed by its **identity**: Ollama's digest, or for other programs the details they report about the model (design §3.3). As a safety net, a vector of a different length from the index's, while indexing or in a search, also rebuilds the index; until then Search shows word results only. A program that reports no details may update a model unnoticed if its vectors keep their length; *Clear search index* fixes that.
 - **NFR-51 Local only:** the Rust guard allows `127.0.0.1` with any port from 1024 to 65535, and still refuses every other host (§7).
 - **DIST-5 / privacy statement:** "The AI companion uses an AI program on this computer (Ollama by default). Life DB only connects to that program on this computer. If you choose another program, what it does with your questions is up to it."
 
