@@ -8,6 +8,7 @@ import { useRepositories } from '@/app/RepositoryProvider';
 import { formatNumber } from '@/domain/services/format';
 import type { Settings } from '@/domain/types';
 import { AiStatusNote } from '@/features/ask/AiStatusNote';
+import { PROGRAMS } from '@/features/ask/programs';
 import { DownloadModelDialog } from '@/features/ask/DownloadModelDialog';
 import { aiKeys } from '@/features/ask/keys';
 import { modelSize, RECOMMENDED_EMBED_MODELS, RECOMMENDED_MODELS } from '@/features/ask/models';
@@ -179,23 +180,25 @@ function ModelSelect({
   );
 }
 
-const PAUSED: Record<IndexPause, string> = {
-  companion_off: 'the AI companion is off',
-  journal_access_off: 'journal access is off',
-  no_search_model: 'no search model is chosen',
-  search_model_missing: "the search model isn't in Ollama any more",
-  ollama_not_running: "Ollama isn't running",
+/** Why indexing is paused, naming the chosen program where it matters (AI-22). */
+const PAUSED: Record<IndexPause, (program: string) => string> = {
+  companion_off: () => 'the AI companion is off',
+  journal_access_off: () => 'journal access is off',
+  no_search_model: () => 'no search model is chosen',
+  search_model_missing: (name) => `the search model isn't in ${name} any more`,
+  program_not_running: (name) => `${name} isn't running`,
 };
 
-function indexText({ state, reason, error }: IndexerSnapshot): string {
+function indexText({ state, reason, error }: IndexerSnapshot, program: string): string {
   if (state === 'ready') return 'Ready';
   if (state === 'failed') return `Stopped by a problem, and will try again${error ? `: ${error}` : ''}`;
-  return reason ? `Paused: ${PAUSED[reason]}` : 'Paused';
+  return reason ? `Paused: ${PAUSED[reason](program)}` : 'Paused';
 }
 
 /** How far the journal's index for searching by meaning is (SEM-3). */
 function SearchIndexStatus() {
   const snapshot = useIndexerSnapshot();
+  const program = PROGRAMS[useSettings()['ai.program']].name;
   // Counting up isn't announced: it changes several times a second.
   if (snapshot.state === 'indexing')
     return (
@@ -204,7 +207,7 @@ function SearchIndexStatus() {
         <progress max={snapshot.total || 1} value={snapshot.ready} />
       </label>
     );
-  return <p role="status">Search by meaning: {indexText(snapshot)}</p>;
+  return <p role="status">Search by meaning: {indexText(snapshot, program)}</p>;
 }
 
 /** Journal access (AI-14): off by default; turning it on asks first. */

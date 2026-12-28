@@ -201,7 +201,7 @@ describe('Search: Similar in meaning (task 78.1)', () => {
       { settings: { 'ai.enabled': false } },
       { settings: { 'ai.journal_access': false } },
       { settings: { 'ai.embed_model': '' } },
-      { snapshot: { state: 'paused', reason: 'ollama_not_running', ready: 3, total: 3 } },
+      { snapshot: { state: 'paused', reason: 'program_not_running', ready: 3, total: 3 } },
       { snapshot: { state: 'indexing', ready: 0, total: 3 } },
     ];
     for (const c of cases) {

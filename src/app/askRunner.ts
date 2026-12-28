@@ -1,3 +1,4 @@
+import { programName } from '@/features/ask/programs';
 import type { QueryClient } from '@tanstack/react-query';
 import type { Repositories } from '@/domain/repositories';
 import { citedText, parseCitations } from '@/domain/services/ai/citations';
@@ -20,7 +21,7 @@ import {
 import { parseRoute, ROUTE_JSON_SCHEMA, type RouteResult } from '@/domain/services/ai/route';
 import { logicalDateOf } from '@/domain/services/clock';
 import { formatDate } from '@/domain/services/dateFormat';
-import type { AiOption, AiSource, ISODate, UUID } from '@/domain/types';
+import type { AiOption, AiSource, ISODate, UUID, AiProgram } from '@/domain/types';
 import { companionJournal, companionTagDays, type CompanionExcerpt } from '@/features/ask/companionJournal';
 import { factSources } from '@/features/ask/factText';
 import { periodSummary, withSummary } from '@/features/ask/periodSummary';
@@ -94,12 +95,23 @@ export const CANT_ANSWER_TEXT =
 /** A journal question while journal access is off (AI-14); shown with *Open settings*. */
 export const JOURNAL_OFF_TEXT = 'I can’t read your journal right now. You can let me in Settings → AI.';
 
-/** AI-13's errors, by `AiError.kind` and for a route the model got wrong twice. */
+/** AI-13's errors that name no program: a route the model got wrong twice, and a timeout. */
 export const ERROR_TEXT = {
-  unreachable: 'Couldn’t reach Ollama. Is it still running?',
   not_understood: 'I didn’t understand that question. Try asking it another way.',
   timeout: 'The model is taking too long. A smaller model may be faster.',
+  no_structured:
+    'This model or program can’t give the structured answers Life DB needs. Try another model, or Ollama.',
 } as const;
+
+/** AI-13 and AI-22's errors that name the chosen program ("llama.cpp", "your AI program"). */
+export const programErrorText = {
+  unreachable: (name: string) => `Couldn’t reach ${name}. Is it still running?`,
+  needs_key: (name: string) => `${capitalize(name)} needs an access key. Add it in Settings → AI.`,
+  loading: (name: string) => `${capitalize(name)} is loading a model. Try again in a moment.`,
+};
+
+/** "your AI program" starts a sentence with a capital; "llama.cpp" keeps its own spelling. */
+const capitalize = (s: string) => (s.startsWith('your ') ? `Y${s.slice(1)}` : s);
 
 // ───────── The runner ─────────
 
@@ -136,8 +148,22 @@ const isPending = (r: unknown): r is PendingClarify =>
 /** The run ended without an answer to save: the chat was deleted meanwhile. */
 const isChatGone = (e: unknown) => e instanceof Error && e.message === 'Chat not found';
 
-const errorText = (e: unknown): string =>
-  e instanceof AiError && e.kind === 'timeout' ? ERROR_TEXT.timeout : ERROR_TEXT.unreachable;
+/** What to say when answering failed, naming the program the question went to. */
+export function errorText(e: unknown, program: AiProgram): string {
+  const name = programName(program);
+  if (e instanceof AiError)
+    switch (e.kind) {
+      case 'timeout':
+        return ERROR_TEXT.timeout;
+      case 'no_structured':
+        return ERROR_TEXT.no_structured;
+      case 'needs_key':
+        return programErrorText.needs_key(name);
+      case 'loading':
+        return programErrorText.loading(name);
+    }
+  return programErrorText.unreachable(name);
+}
 
 /** `[n] Journal, date, "title": text` in the prompt and live sources; never saved (AI-16). */
 const excerptSource = (x: CompanionExcerpt, n: number, fmt: (d: ISODate) => string): AiSource => ({
@@ -228,7 +254,8 @@ export function createAskRunner({
       } catch (e) {
         if (!isChatGone(e)) {
           console.error('Answering failed', e);
-          await say(chatId, 'error', errorText(e)).catch(() => {});
+          const program = await companion.settings.get('ai.program').catch(() => 'ollama' as const);
+          await say(chatId, 'error', errorText(e, program)).catch(() => {});
         }
       } finally {
         await refresh().catch(() => {});
