@@ -52,6 +52,8 @@ export function useAiStatus(): {
     },
     enabled: loaded && enabled,
     refetchOnMount: 'always',
+    // Switching back to a program asks it again, instead of showing what it said before (AI-20).
+    staleTime: 0,
   });
   const { data, isError } = status;
 

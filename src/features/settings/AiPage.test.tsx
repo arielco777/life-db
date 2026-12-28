@@ -568,6 +568,52 @@ describe('Settings → AI (AI-1…3, AI-8, AI-14)', () => {
       expect(await screen.findByText('Your AI program is running with other.')).toBeInTheDocument();
     });
 
+    it('asks a program again when switching back to it (AI-20)', async () => {
+      const platform = withModels(QWEN);
+      const app = await open(platform, { 'ai.enabled': true, 'ai.model': QWEN.name });
+      expect(await screen.findByText(`Ollama is running with ${QWEN.name}.`)).toBeInTheDocument();
+      platform.aiStatus = { running: false, models: [] };
+      await app.user.click(await program('llama.cpp'));
+      expect(await screen.findByText(/Nothing is answering on port 9931/)).toBeInTheDocument();
+      await app.user.click(await program('Ollama'));
+      expect(await screen.findByText(/^Ollama isn't running on this computer/)).toBeInTheDocument();
+    });
+
+    it('a click on a program right after typing a port isn’t lost', async () => {
+      const app = await open(withModels(QWEN), { 'ai.enabled': true });
+      const port = await screen.findByLabelText('Port');
+      await app.user.clear(port);
+      await app.user.type(port, '12000');
+      await app.user.click(await program('llama.cpp'));
+      await waitFor(async () =>
+        expect(await app.saved()).toMatchObject({ 'ai.program': 'llama_cpp', 'ai.port': 9931 }),
+      );
+      expect(app.indexer.clear).toHaveBeenCalledOnce();
+      expect(screen.getByLabelText('Port')).toHaveValue('9931');
+    });
+
+    it('a typed port is saved when focus leaves the group', async () => {
+      const app = await open(withModels(QWEN), { 'ai.enabled': true });
+      const port = await screen.findByLabelText('Port');
+      await app.user.clear(port);
+      await app.user.type(port, '12000');
+      await app.user.click(screen.getByRole('heading', { name: 'AI companion' }));
+      await waitFor(async () => expect((await app.saved())['ai.port']).toBe(12000));
+      expect(app.indexer.clear).toHaveBeenCalledOnce();
+    });
+
+    it('a key typed just before leaving the page is still used', async () => {
+      const platform = fakePlatform();
+      platform.aiStatus = { running: true, models: [CPP] };
+      const app = await open(platform, { 'ai.enabled': true, 'ai.program': 'llama_cpp', 'ai.port': 9931 });
+      await app.user.type(await screen.findByLabelText('Access key'), 'k2');
+      await app.user.click(screen.getByRole('link', { name: 'About' }));
+      await screen.findByRole('heading', { name: 'Privacy' });
+      await waitFor(() =>
+        expect(platform.aiConnection).toEqual({ program: 'llama_cpp', port: 9931, apiKey: 'k2' }),
+      );
+    });
+
     it('passes axe with another program and what was found', async () => {
       const platform = fakePlatform();
       platform.aiStatus = { running: true, models: [CPP] };

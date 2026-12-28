@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useId, useState } from 'react';
+import { useId, useState, type FocusEvent } from 'react';
 import { useSetSetting, useSettings } from './hooks';
 import { useAskRunner } from '@/app/AskRunnerProvider';
 import { useIndexerSnapshot, useJournalIndexer } from '@/app/JournalIndexerProvider';
@@ -127,22 +127,30 @@ function ProgramSettings() {
     setPortError(null);
     choose({ program, port: next });
   };
-  const saveKey = (value: string) => {
+  const saveKey = async (value: string) => {
     if (value === settings['ai.api_key']) return;
-    set.mutate(
-      { key: 'ai.api_key', value },
-      {
-        onSuccess: () => {
-          connectAi(platform.ai, { ...settings, 'ai.api_key': value });
-          void qc.invalidateQueries({ queryKey: aiKeys.status });
-        },
-      },
-    );
+    // Not mutate()'s callbacks: they don't run once the page is left, and the key must be used.
+    await set.mutateAsync({ key: 'ai.api_key', value }).catch(() => {}); // the toast says why
+    const saved = qc.getQueryData<Settings>(settingsKeys.all);
+    if (saved?.['ai.api_key'] !== value) return;
+    connectAi(platform.ai, saved);
+    void qc.invalidateQueries({ queryKey: aiKeys.status });
   };
+  /** Focus moving to another control of the group: that control decides (a program uses its own port). */
+  const staysInGroup = (e: FocusEvent) =>
+    e.relatedTarget instanceof Node && e.currentTarget.closest('fieldset')?.contains(e.relatedTarget);
 
   return (
     <>
-      <fieldset className="stack" disabled={switchTo.isPending}>
+      <fieldset
+        className="stack"
+        disabled={switchTo.isPending}
+        onBlur={(e) => {
+          // A typed port is saved when focus leaves the group. Not on leaving the field: saving
+          // disables the group, which would lose the click that moved focus to a program or button.
+          if (!staysInGroup(e) && portText !== String(port)) savePort();
+        }}
+      >
         <legend>AI program</legend>
         <div className="row">
           {Object.values(PROGRAMS).map((p) => (
@@ -173,7 +181,6 @@ function ProgramSettings() {
               aria-invalid={portError ? true : undefined}
               aria-describedby={`${ids}-port-note`}
               onChange={(e) => setPortText(e.target.value)}
-              onBlur={savePort}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') savePort();
               }}
@@ -221,7 +228,7 @@ function ProgramSettings() {
                 autoComplete="off"
                 defaultValue={settings['ai.api_key']}
                 aria-describedby={`${ids}-key-note`}
-                onBlur={(e) => saveKey(e.target.value)}
+                onBlur={(e) => void saveKey(e.target.value)}
               />
               <span id={`${ids}-key-note`} className="small muted">
                 Optional. Only if you started the program with one.
@@ -396,7 +403,7 @@ function indexText({ state, reason, error }: IndexerSnapshot, program: string): 
 /** How far the journal's index for searching by meaning is (SEM-3). */
 function SearchIndexStatus() {
   const snapshot = useIndexerSnapshot();
-  const program = PROGRAMS[useSettings()['ai.program']].name;
+  const program = programName(useSettings()['ai.program']);
   // Counting up isn't announced: it changes several times a second.
   if (snapshot.state === 'indexing')
     return (
