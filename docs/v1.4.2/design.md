@@ -90,9 +90,9 @@ A **time** is a date, a month, season or weekday name, a year, or today, yesterd
 
 `leavesPeriodToModel(text)` in `periodText.ts` is true for:
 1. `since`, `until`, `till`, `before` or `after`, then a time ("since August 5", "after June"), with an optional "the" or "on" between. "Since I moved in August" stays as today.
-2. `between` + time + `and` + time; (`from`) time + `to` / `until` / `till` + time, also without `from` ("November 3 to 9", "June to August"); or a dash between dates ("Aug 5–9").
+2. `between` + time + `and` + time; (`from`) time + `to` / `through` / `until` / `till` + time, also without `from` ("November 3 to 9", "June to August"); or a dash between dates ("Aug 5–9").
 3. Two or more different dates or month names.
-4. A part, then a month, season or year: "first / second / third / last week of", "first / second half of", "start / beginning / middle / end of", or "early / mid / late" directly before it ("late June", "mid-August").
+4. A part, then a month, season or year: "first / second / third / fourth / last week of", "first / second half of", "start / beginning / middle / end of", or "early / mid / late" directly before it ("late June", "mid-August").
 
 **Which of the model's answers count** (`askRunner.ts`): only a `range` with real dates, in order, not starting after today. For `last_days`, `all`, no period or a bad range, `periodFromText`'s reading is used as before (the whole month).
 
