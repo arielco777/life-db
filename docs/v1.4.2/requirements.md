@@ -73,7 +73,7 @@ Ollama keeps its own statuses (version, *too old*, cloud models). Every user-fac
 Life DB chooses a chat model by itself only when that's safe: for llama.cpp when it offers exactly one chat model and doesn't say it's unloaded, and never for *Other program*, whose list may include models that aren't loaded. Otherwise the user chooses.
 
 **AI-24 Search by meaning.** The search model (SEM-1) SHALL work through any AI program that offers embeddings. Its task prefixes, floor and margin come from the recommended search model when its name contains `mxbai-embed-large`. Other search models get no prefix and the default floor and margin (design §3.3). When the program can't embed, the search model list is empty with a message:
-- llama.cpp: *"llama.cpp isn't offering a search model. For search by meaning alongside chat, start llama.cpp in router mode with an embedding model as well."*
+- llama.cpp: *"llama.cpp isn't offering a search model. For search by meaning alongside chat, start llama.cpp in router mode with an embedding model as well, and turn on embeddings for that model."* llama.cpp lists an embedding model even when embeddings are off for it, so the user may instead see the indexer's error, which includes llama.cpp's own words (*"Start it with `--embeddings`"*).
 - Other program: *"This program isn't offering a search model. Load an embedding model in it."*
 
 Chat keeps working without one.
@@ -102,7 +102,7 @@ A time on its own (yesterday, last weekend, "August 5", a month) still wins over
 - **AI-18 Privacy:** requests go only to the chosen program at `127.0.0.1` on the chosen port, under the same conditions as before.
 - **SEM-1:** the search model comes from the chosen program (AI-24).
 - **AI-9 Routing:** for ranges, several dates or months, and parts of a month, the model's period counts (AI-28); V1.4.1's "the whole month when its name is written out" stays only as the fallback.
-- **SEM-3 Model updates:** a model replaced under the same name is noticed by its **identity**: Ollama's digest, or for llama.cpp the fixed details it reports about the model (design §3.3); details it doesn't report count as unknown, not as a change. As a safety net, a vector of a different length from the index's, while indexing or in a search, also rebuilds the index; until then Search shows word results only. A model updated without reported details may go unnoticed if its vectors keep their length; *Clear search index* fixes that.
+- **SEM-3 Model updates:** a model replaced under the same name is noticed by its **identity**: Ollama's digest, or for llama.cpp the fixed details it reports about the model (design §3.3); details it doesn't report count as unknown, not as a change. As a safety net, a vector of a different length from the index's, while indexing or in a search, also rebuilds the index; until then Search shows word results only. A model updated without reported details may go unnoticed if its vectors keep their length (always the case for *Other program*, which reports none); *Clear search index* fixes that.
 - **NFR-51 Local only:** the Rust guard allows `127.0.0.1` with any port from 1024 to 65535, and still refuses every other host (§7).
 - **DIST-5 / privacy statement:** "The AI companion uses an AI program on this computer (Ollama by default). The companion only connects to that program on this computer. If you choose another program, what it does with your questions is up to it."
 
