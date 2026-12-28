@@ -84,7 +84,7 @@ Chat keeps working without one.
 
 **AI-27 Answer fields in the written order.** The answer schema sent to the model (routing, the recheck, the structured-answer check) SHALL keep its keys in the order written in the code, for every program, Ollama included. Today they reach the model in alphabetical order, so it fills in names before it picks the question type, and dates it has to work out itself (*"Aug 5–9"*) suffer. The routing test questions are run again on Ollama after the fix (design §3.5).
 
-**AI-28 The model's dates for ranges.** When a question has a **range word** (since, between, from … to, until), **more than one date or month**, or **part of a month** ("the first week of June"), Life DB SHALL use the model's period instead of its own reading of the month. If the model gives no period, or *all time*, Life DB falls back to its own reading (the whole month, as in V1.4.1). With the keys in order (AI-27), `qwen2.5:7b` got 8 of 11 date questions right by itself, up from 0, but Life DB's reading turned four right answers into wrong ones:
+**AI-28 The model's dates for ranges.** When a question has a **range word attached to a time** ("since August 5", "between March 3 and March 10"), **more than one date or month**, or **part of a month, season or year** ("the first week of June", "late June"), Life DB SHALL use the model's period instead of its own reading of the month, if the model gives a range of real dates. Otherwise (no period, *all time*, "the last 30 days", or dates that don't make sense) Life DB falls back to its own reading (the whole month, as in V1.4.1). A range word not attached to a time ("from savings to checking last month") changes nothing (design §3.6). With the keys in order (AI-27), `qwen2.5:7b` got 8 of 11 date questions right by itself, up from 0, but Life DB's reading turned four right answers into wrong ones:
 
 | Question | The model | Life DB's reading (V1.4.1) |
 | --- | --- | --- |
@@ -93,7 +93,7 @@ Chat keeps working without one.
 | the first week of June | Jun 1–7 | all of June |
 | in October and November | Oct 1 – Nov 30 | October only |
 
-Everything Life DB reads exactly (yesterday, last weekend, "August 5", a month on its own…) still wins over the model.
+A time on its own (yesterday, last weekend, "August 5", a month) still wins over the model.
 
 ## 5. Changes to earlier requirements
 
