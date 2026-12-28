@@ -585,11 +585,11 @@ describe('Settings → AI (AI-1…3, AI-8, AI-14)', () => {
       await app.user.clear(port);
       await app.user.type(port, '12000');
       await app.user.click(await program('llama.cpp'));
+      // The port's switch runs first, then the click's: it ends on llama.cpp with its own port.
       await waitFor(async () =>
         expect(await app.saved()).toMatchObject({ 'ai.program': 'llama_cpp', 'ai.port': 9931 }),
       );
-      expect(app.indexer.clear).toHaveBeenCalledOnce();
-      expect(screen.getByLabelText('Port')).toHaveValue('9931');
+      await waitFor(() => expect(screen.getByLabelText('Port')).toHaveValue('9931'));
     });
 
     it('a click on a program’s name right after typing a port isn’t lost either', async () => {
@@ -613,6 +613,40 @@ describe('Settings → AI (AI-1…3, AI-8, AI-14)', () => {
       await app.user.click(screen.getByRole('heading', { name: 'AI companion' }));
       await waitFor(async () => expect((await app.saved())['ai.port']).toBe(12000));
       expect(app.indexer.clear).toHaveBeenCalledOnce();
+    });
+
+    it('a port, then a key, then a click outside keeps both', async () => {
+      const platform = fakePlatform();
+      platform.aiStatus = { running: true, models: [CPP] };
+      const app = await open(platform, { 'ai.enabled': true, 'ai.program': 'llama_cpp', 'ai.port': 9931 });
+      const port = await screen.findByLabelText('Port');
+      await app.user.clear(port);
+      await app.user.type(port, '12000');
+      await app.user.click(screen.getByLabelText('Access key'));
+      await app.user.keyboard('k3y');
+      await app.user.click(screen.getByRole('heading', { name: 'AI companion' }));
+      await waitFor(async () =>
+        expect(await app.saved()).toMatchObject({ 'ai.port': 12000, 'ai.api_key': 'k3y' }),
+      );
+      expect(platform.aiConnection).toEqual({ program: 'llama_cpp', port: 12000, apiKey: 'k3y' });
+      expect(screen.getByLabelText('Access key')).toHaveValue('k3y');
+    });
+
+    it('a key typed for one program is cleared when choosing another', async () => {
+      const platform = fakePlatform();
+      platform.aiStatus = { running: true, models: [CPP] };
+      const app = await open(platform, { 'ai.enabled': true, 'ai.program': 'llama_cpp', 'ai.port': 9931 });
+      await app.user.type(await screen.findByLabelText('Access key'), 'old');
+      await app.user.click(screen.getByText('Other program (OpenAI-compatible)'));
+      await waitFor(async () =>
+        expect(await app.saved()).toMatchObject({
+          'ai.program': 'openai',
+          'ai.port': 8080,
+          'ai.api_key': '',
+        }),
+      );
+      expect(platform.aiConnection).toEqual({ program: 'openai', port: 8080, apiKey: '' });
+      expect(screen.getByLabelText('Access key')).toHaveValue('');
     });
 
     it('a key typed just before leaving the page is still used', async () => {

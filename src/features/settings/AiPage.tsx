@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useId, useState, type FocusEvent } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useSetSetting, useSettings } from './hooks';
 import { useAskRunner } from '@/app/AskRunnerProvider';
 import { useIndexerSnapshot, useJournalIndexer } from '@/app/JournalIndexerProvider';
@@ -89,18 +89,19 @@ function ProgramSettings() {
   const qc = useQueryClient();
   const toast = useToast();
   const settings = useSettings();
-  const set = useSetSetting();
   const program = settings['ai.program'];
   const port = settings['ai.port'];
   const [portText, setPortText] = useState(String(port));
   const [portError, setPortError] = useState<string | null>(null);
   const [found, setFound] = useState<FoundAiProgram[] | null>(null);
+  const [keyText, setKeyText] = useState(settings['ai.api_key']);
+  const keyField = useRef<HTMLInputElement>(null);
 
   const switchTo = useMutation({
     // One switch at a time, in the order asked: a port saved as focus leaves the field, then the
     // program whose click moved it, ends on that program. Nothing is disabled meanwhile, so no
     // click is lost, however the browser moves focus.
-    scope: { id: 'ai-program-switch' },
+    scope: { id: SWITCH_SCOPE },
     mutationFn: async (to: { program: AiProgram; port: number }) => {
       const now = await repos.settings.getAll();
       if (now['ai.program'] === to.program && now['ai.port'] === to.port) return;
@@ -112,6 +113,8 @@ function ProgramSettings() {
     onSuccess: (_, to) => {
       setPortText(String(to.port));
       setPortError(null);
+      // The key went with the old program; a key being typed now is for the new one.
+      if (document.activeElement !== keyField.current) setKeyText('');
     },
     onError: (e) => toast.error(e),
     onSettled: () => void qc.invalidateQueries({ queryKey: settingsKeys.all }),
@@ -134,30 +137,24 @@ function ProgramSettings() {
     setPortError(null);
     choose({ program, port: next });
   };
-  const saveKey = async (value: string) => {
-    if (value === settings['ai.api_key']) return;
-    // Not mutate()'s callbacks: they don't run once the page is left, and the key must be used.
-    await set.mutateAsync({ key: 'ai.api_key', value }).catch(() => {}); // the toast says why
-    const saved = qc.getQueryData<Settings>(settingsKeys.all);
-    if (saved?.['ai.api_key'] !== value) return;
-    connectAi(platform.ai, saved);
-    void qc.invalidateQueries({ queryKey: aiKeys.status });
-  };
-  /** Focus moving to another control of the group: that control decides (a program uses its own port). */
-  const staysInGroup = (e: FocusEvent) =>
-    e.relatedTarget instanceof Node && e.currentTarget.closest('fieldset')?.contains(e.relatedTarget);
+  // In the switches' queue, so a port saved just before can't clear it afterwards. Connecting is
+  // part of the work, so it happens even if the page is left meanwhile.
+  const saveKey = useMutation({
+    scope: { id: SWITCH_SCOPE },
+    mutationFn: async (value: string) => {
+      if ((await repos.settings.get('ai.api_key')) === value) return;
+      await repos.settings.set('ai.api_key', value);
+      const saved = await repos.settings.getAll();
+      connectAi(platform.ai, saved);
+      qc.setQueryData(settingsKeys.all, saved);
+      await qc.invalidateQueries({ queryKey: aiKeys.status });
+    },
+    onError: (e) => toast.error(e),
+  });
 
   return (
     <>
-      <fieldset
-        className="stack"
-        aria-busy={switchTo.isPending || undefined}
-        onBlur={(e) => {
-          // A typed port is saved when focus leaves the group; within it, the control chosen decides
-          // (a program brings its own port).
-          if (!staysInGroup(e) && portText !== String(port)) savePort();
-        }}
-      >
+      <fieldset className="stack" aria-busy={switchTo.isPending || undefined}>
         <legend>AI program</legend>
         <div className="row">
           {Object.values(PROGRAMS).map((p) => (
@@ -188,6 +185,11 @@ function ProgramSettings() {
               aria-invalid={portError ? true : undefined}
               aria-describedby={`${ids}-port-note`}
               onChange={(e) => setPortText(e.target.value)}
+              // Saved on leaving the field, whatever is next: a program clicked meanwhile queues its own
+              // switch after this one, and wins.
+              onBlur={() => {
+                if (portText !== String(port)) savePort();
+              }}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') savePort();
               }}
@@ -228,14 +230,14 @@ function ProgramSettings() {
             <label htmlFor={`${ids}-key`}>Access key</label>
             <div className="row">
               <input
-                // A new program clears the key, so the field starts empty again.
-                key={`${program}-${port}`}
+                ref={keyField}
                 id={`${ids}-key`}
                 type="password"
                 autoComplete="off"
-                defaultValue={settings['ai.api_key']}
+                value={keyText}
                 aria-describedby={`${ids}-key-note`}
-                onBlur={(e) => void saveKey(e.target.value)}
+                onChange={(e) => setKeyText(e.target.value)}
+                onBlur={() => saveKey.mutate(keyText)}
               />
               <span id={`${ids}-key-note`} className="small muted">
                 Optional. Only if you started the program with one.
@@ -341,6 +343,9 @@ function ModelSettings() {
     </>
   );
 }
+
+/** Program switches and key saves run one at a time, in the order asked. */
+const SWITCH_SCOPE = 'ai-program-switch';
 
 /** AI-24: when a program other than Ollama offers no search model. */
 const NO_SEARCH_MODEL: Record<Exclude<AiProgram, 'ollama'>, string> = {
