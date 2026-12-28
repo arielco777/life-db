@@ -3,8 +3,8 @@ import { join } from 'node:path';
 
 /**
  * The app's only request to the network is the update check (NFR-2, NFR-5, tasks 9.7, 10.3),
- * made from Rust by tauri-plugin-updater. The AI companion also talks to Ollama from Rust, on
- * this computer's loopback address only (NFR-51). The webview's CSP stays local-only.
+ * made from Rust by tauri-plugin-updater. The AI companion also talks to the chosen AI program
+ * from Rust, on this computer's loopback address only (NFR-51). The webview's CSP stays local-only.
  */
 const root = join(__dirname, '..');
 const conf = JSON.parse(readFileSync(join(root, 'src-tauri/tauri.conf.json'), 'utf8'));
@@ -64,8 +64,9 @@ describe('no network access (NFR-2, task 9.7)', () => {
   it('the model is reached only on the loopback address, without a proxy or redirects (NFR-51)', () => {
     // The guard's behaviour is tested in ai.rs; this pins what it's given.
     const rust = readFileSync(join(root, 'src-tauri/core/src/ai.rs'), 'utf8').split('#[cfg(test)]')[0]!;
-    expect(rust.match(/\bhttps?:\/\/[^"\s]+/g)).toEqual(['http://127.0.0.1:11434']);
+    expect(rust.match(/\bhttps?:\/\/[^"\s]+/g)).toEqual(['http://{LOOPBACK}:{}']);
     expect(rust).toContain('const LOOPBACK: &str = "127.0.0.1";');
+    expect(rust).toContain('const MIN_PORT: u16 = 1024;');
     expect(rust).toContain('.no_proxy()');
     expect(rust).toContain('.redirect(reqwest::redirect::Policy::none())');
   });
