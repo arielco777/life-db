@@ -15,7 +15,9 @@ use std::future::Future;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
+mod find;
 mod openai;
+pub use find::{FoundProgram, find_programs};
 
 const LOOPBACK: &str = "127.0.0.1";
 /// Ports below this belong to the system's own services, not to an AI program (AI-20).
@@ -186,6 +188,8 @@ pub struct PullProgress {
 
 #[derive(Debug, Clone, Copy)]
 struct Timeouts {
+    /// Whole request, when looking for programs: something on this computer answers at once.
+    find: Duration,
     /// Whole request.
     status: Duration,
     /// Whole request.
@@ -197,6 +201,7 @@ struct Timeouts {
 }
 
 const TIMEOUTS: Timeouts = Timeouts {
+    find: Duration::from_secs(1),
     status: Duration::from_secs(3),
     route: Duration::from_secs(60),
     embed: Duration::from_secs(60),
@@ -727,6 +732,7 @@ mod tests {
     use std::thread;
 
     pub(super) const FAST: Timeouts = Timeouts {
+        find: Duration::from_millis(300),
         status: Duration::from_millis(300),
         route: Duration::from_millis(300),
         embed: Duration::from_millis(300),
