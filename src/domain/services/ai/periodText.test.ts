@@ -1,4 +1,4 @@
-import { periodFromText, periodHints } from './periodText';
+import { leavesPeriodToModel, periodFromText, periodHints } from './periodText';
 
 const FRI = '2026-08-14'; // a Friday
 
@@ -108,4 +108,50 @@ describe('periods in a question’s own words (AI-9)', () => {
     expect(periodHints(FRI, 'mon')).toContain('"last month" = 2026-07-01 to 2026-07-31');
     expect(periodHints(FRI, 'mon')).toContain('"last weekend" = 2026-08-08 to 2026-08-09');
   });
+});
+
+describe('periods left to the model (AI-28)', () => {
+  it.each([
+    'What did I do since August 5?',
+    'How did I sleep between March 3 and March 10?',
+    'How was the first week of June?',
+    'How much did I spend in October and November?',
+    'What did I do Aug 5–9?',
+    'What did I do 5-9 August?',
+    'How was I from June 3 to 10?',
+    'How was I from Monday to Friday?',
+    'What changed between March and May?',
+    'What did I spend since yesterday?',
+    'How have I slept since the 5th?',
+    'How was I after last week?',
+    'What did I spend until May?',
+    'What did I do before 2026?',
+    'How was late June?',
+    'How was mid-August?',
+    'How was the end of last month?',
+    'How was the second half of the year?',
+    'Was August 5 better than July 2?',
+    'Was my mood better in May or in June?',
+    'How was my mood in April and May?',
+  ])('left: %s', (q) => expect(leavesPeriodToModel(q)).toBe(true));
+
+  it.each([
+    'Did I wake up early last week?',
+    'Did I wake up early last month?',
+    'Was I late to work last month?',
+    'Did I stay up till late yesterday?',
+    'What did I move from savings to checking last month?',
+    'What’s the difference between my mood and my energy this month?',
+    'How was my mood since I moved in August?',
+    'What did I do last weekend?',
+    'What did I do on August 5?',
+    'On August 5, was August going well?',
+    'How was June?',
+    'How was my weekend?',
+    'What may I have missed in June?',
+    'Did I march in June?',
+    'Did I swim and march in June?',
+    'What did I do at the start of my run in June?',
+    'How’s my sleep been?',
+  ])('read here: %s', (q) => expect(leavesPeriodToModel(q)).toBe(false));
 });

@@ -176,6 +176,10 @@ export function resolvePeriod(
   }
 }
 
+/** Whether the model gave a range that can be used as it is: in order, and begun by today (AI-28). */
+export const isUsableRange = (period: RoutePeriod | undefined, today: ISODate): boolean =>
+  period?.kind === 'range' && period.from <= period.to && period.from <= today;
+
 /**
  * Turns a checked route into records and dates (design §4.2). Names are matched in order:
  * habits, goals, categories, accounts. The first name that matches several records or none

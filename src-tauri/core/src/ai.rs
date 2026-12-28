@@ -9,11 +9,13 @@ use futures_util::future::{AbortHandle, Abortable};
 use reqwest::{Client, RequestBuilder, Response, StatusCode, Url};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value as Json, json};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::future::Future;
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
+
+mod openai;
 
 const LOOPBACK: &str = "127.0.0.1";
 /// Ports below this belong to the system's own services, not to an AI program (AI-20).
@@ -22,7 +24,7 @@ const MIN_PORT: u16 = 1024;
 const MAX_ERROR_CHARS: usize = 300;
 
 /// The AI programs the companion can use (AI-20).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Program {
     Ollama,
@@ -71,6 +73,12 @@ pub enum AiErrorKind {
     /// Nothing arrived in time (AI-13).
     Timeout,
     ModelMissing,
+    /// The access key is missing or wrong (AI-25).
+    NeedsKey,
+    /// The program is still loading a model.
+    Loading,
+    /// The program or model can't answer in the shape of a schema (AI-22).
+    NoStructured,
     /// Any other failure, including a reply that isn't what the program should send.
     Http,
     Cancelled,
@@ -147,16 +155,25 @@ pub struct AiModel {
     pub name: String,
     pub size_bytes: u64,
     pub kind: AiModelKind,
-    /// Changes when Ollama updates the model under the same name.
+    /// Changes when the model is replaced under the same name (SEM-3). Empty while the program
+    /// reports nothing to tell it by.
     pub digest: String,
+    /// Whether it's in memory, when the program says so (AI-23).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub loaded: Option<bool>,
 }
 
-/// What `ai_status` tells the frontend (AI-2).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+/// What `ai_status` tells the frontend (AI-2, AI-22).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AiStatus {
     pub running: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub needs_key: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub loading: bool,
     pub models: Vec<AiModel>,
 }
 
@@ -191,6 +208,16 @@ const TIMEOUTS: Timeouts = Timeouts {
 pub struct AiHttp {
     http: Client,
     timeouts: Timeouts,
+    learned: Arc<Mutex<Learned>>,
+}
+
+/// What requests have shown about the other programs, until Life DB closes (V1.4.2 design §3.2).
+#[derive(Default)]
+struct Learned {
+    /// Programs that refuse `strict` in a schema.
+    without_strict: HashSet<(Program, u16)>,
+    /// Whether a model can answer in the shape of a schema, once checked (AI-22).
+    structured: HashMap<(Program, u16, String), bool>,
 }
 
 impl AiHttp {
@@ -210,15 +237,23 @@ impl AiHttp {
             .read_timeout(timeouts.read)
             .build()
             .map_err(|_| AiError::new(AiErrorKind::Http, "the connection can't be set up"))?;
-        Ok(Self { http, timeouts })
+        Ok(Self {
+            http,
+            timeouts,
+            learned: Arc::default(),
+        })
     }
 }
 
 pub struct AiClient {
     base: Url,
     program: Program,
+    port: u16,
+    /// Empty for none, and always for Ollama.
+    api_key: String,
     http: Client,
     timeouts: Timeouts,
+    learned: Arc<Mutex<Learned>>,
 }
 
 impl AiClient {
@@ -228,13 +263,6 @@ impl AiClient {
             return Err(AiError::new(
                 AiErrorKind::Http,
                 "the port must be from 1024 to 65535",
-            ));
-        }
-        // Until the OpenAI-compatible backend exists (task 80.2), nothing is sent to one.
-        if to.program != Program::Ollama {
-            return Err(AiError::new(
-                AiErrorKind::Http,
-                "this AI program isn't supported yet",
             ));
         }
         Self::at(&format!("http://{LOOPBACK}:{}", to.port), shared, to)
@@ -247,8 +275,14 @@ impl AiClient {
         Ok(Self {
             base,
             program: to.program,
+            port: to.port,
+            api_key: match to.program {
+                Program::Ollama => String::new(),
+                _ => to.api_key.trim().to_string(),
+            },
             http: shared.http.clone(),
             timeouts: shared.timeouts,
+            learned: shared.learned.clone(),
         })
     }
 
@@ -276,15 +310,26 @@ impl AiClient {
     }
 
     fn get(&self, path: &str) -> AiResult<RequestBuilder> {
-        Ok(self.http.get(self.url(path)?))
+        Ok(self.with_key(self.http.get(self.url(path)?)))
     }
 
     fn post(&self, path: &str, body: &Json) -> AiResult<RequestBuilder> {
-        Ok(self.http.post(self.url(path)?).json(body))
+        Ok(self.with_key(self.http.post(self.url(path)?).json(body)))
     }
 
-    /// Whether Ollama runs, its version, and its models. Not running is a status, not an error.
+    fn with_key(&self, request: RequestBuilder) -> RequestBuilder {
+        if self.api_key.is_empty() {
+            request
+        } else {
+            request.bearer_auth(&self.api_key)
+        }
+    }
+
+    /// Whether the program runs, and its models. Not running is a status, not an error.
     pub async fn status(&self) -> AiResult<AiStatus> {
+        if self.program != Program::Ollama {
+            return self.openai_status().await;
+        }
         #[derive(Deserialize)]
         struct Version {
             version: String,
@@ -318,11 +363,7 @@ impl AiClient {
         let version: Version = match self.get("/api/version")?.timeout(limit).send().await {
             Ok(r) => self.json(r).await?,
             Err(e) if e.is_connect() => {
-                return Ok(AiStatus {
-                    running: false,
-                    version: None,
-                    models: vec![],
-                });
+                return Ok(AiStatus::default());
             }
             Err(e) => return Err(AiError::request(self.program, &e)),
         };
@@ -342,13 +383,15 @@ impl AiClient {
                         name: t.name,
                         size_bytes: t.size,
                         digest: t.digest,
+                        loaded: None,
                     })
                 })
                 .collect(),
+            ..AiStatus::default()
         })
     }
 
-    /// Downloads a model (AI-3). `on_progress` returns false to stop.
+    /// Downloads a model (AI-3); Ollama only. `on_progress` returns false to stop.
     pub async fn pull(
         &self,
         model: &str,
@@ -363,6 +406,12 @@ impl AiClient {
             completed: Option<u64>,
         }
 
+        if self.program != Program::Ollama {
+            return Err(AiError::new(
+                AiErrorKind::Http,
+                "models can only be downloaded through Ollama",
+            ));
+        }
         local_only(model)?;
         let body = json!({ "model": model, "stream": true });
         // Ollama reports each file on its own; the user sees one download.
@@ -394,6 +443,9 @@ impl AiClient {
         messages: &[ChatMessage],
         schema: &Json,
     ) -> AiResult<String> {
+        if self.program != Program::Ollama {
+            return self.openai_route(model, messages, schema).await;
+        }
         local_only(model)?;
         let body = json!({
             "model": model,
@@ -414,6 +466,9 @@ impl AiClient {
         messages: &[ChatMessage],
         mut on_token: impl FnMut(String) -> bool,
     ) -> AiResult<()> {
+        if self.program != Program::Ollama {
+            return self.openai_chat(model, messages, on_token).await;
+        }
         local_only(model)?;
         let body = json!({
             "model": model,
@@ -438,18 +493,22 @@ impl AiClient {
             embeddings: Vec<Vec<f32>>,
         }
 
+        if self.program != Program::Ollama {
+            return self.openai_embed(model, inputs).await;
+        }
         local_only(model)?;
         let body = json!({ "model": model, "input": inputs });
         let request = self.post("/api/embed", &body)?.timeout(self.timeouts.embed);
         let reply: Reply = self.json(self.send(request).await?).await?;
-        let vectors = reply.embeddings;
+        self.usable(reply.embeddings, inputs.len())
+    }
+
+    /// The vectors, if there is one for each of `count` texts, all of the same length.
+    fn usable(&self, vectors: Vec<Vec<f32>>, count: usize) -> AiResult<Vec<Vec<f32>>> {
         let dims = vectors.first().map_or(0, Vec::len);
         let usable = |v: &Vec<f32>| v.len() == dims && v.iter().all(|x| x.is_finite());
         // A vector stored for the wrong text would make search find the wrong entry.
-        if vectors.len() != inputs.len() || (dims == 0 && !inputs.is_empty()) {
-            return Err(self.unexpected());
-        }
-        if !vectors.iter().all(usable) {
+        if vectors.len() != count || (dims == 0 && count > 0) || !vectors.iter().all(usable) {
             return Err(self.unexpected());
         }
         Ok(vectors)
@@ -667,14 +726,14 @@ mod tests {
     use std::sync::mpsc;
     use std::thread;
 
-    const FAST: Timeouts = Timeouts {
+    pub(super) const FAST: Timeouts = Timeouts {
         status: Duration::from_millis(300),
         route: Duration::from_millis(300),
         embed: Duration::from_millis(300),
         read: Duration::from_millis(300),
     };
 
-    fn block_on<T>(f: impl Future<Output = T>) -> T {
+    pub(super) fn block_on<T>(f: impl Future<Output = T>) -> T {
         tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
@@ -682,7 +741,7 @@ mod tests {
             .block_on(f)
     }
 
-    fn to(program: Program, port: u16) -> Connection {
+    pub(super) fn to(program: Program, port: u16) -> Connection {
         Connection {
             program,
             port,
@@ -697,10 +756,10 @@ mod tests {
     }
 
     /// Writes the reply to one connection.
-    type Handler = Box<dyn FnOnce(&mut TcpStream) + Send>;
+    pub(super) type Handler = Box<dyn FnOnce(&mut TcpStream) + Send>;
 
-    /// Reads one request: its first line and its body.
-    fn read_request(stream: &mut TcpStream) -> (String, String) {
+    /// Reads one request: its head and its body.
+    pub(super) fn read_whole(stream: &mut TcpStream) -> (String, String) {
         let mut data = vec![];
         let mut buf = [0u8; 4096];
         loop {
@@ -714,11 +773,17 @@ mod tests {
                     .find(|(k, _)| k.eq_ignore_ascii_case("content-length"))
                     .map_or(0, |(_, v)| v.trim().parse::<usize>().unwrap());
                 if body.len() >= length {
-                    return (head.lines().next().unwrap().into(), body.into());
+                    return (head.into(), body.into());
                 }
             }
             assert!(n > 0, "the request ended early");
         }
+    }
+
+    /// Its first line and its body.
+    fn read_request(stream: &mut TcpStream) -> (String, String) {
+        let (head, body) = read_whole(stream);
+        (head.lines().next().unwrap().into(), body)
     }
 
     /// A mock Ollama: answers one connection per handler, in order, then stops listening.
@@ -738,7 +803,7 @@ mod tests {
     }
 
     /// Sends a response in `parts`, each in its own packet.
-    fn reply(status: &'static str, parts: Vec<&'static [u8]>) -> Handler {
+    pub(super) fn reply(status: &'static str, parts: Vec<&'static [u8]>) -> Handler {
         Box::new(move |s| {
             s.set_nodelay(true).unwrap();
             write!(s, "HTTP/1.1 {status}\r\nConnection: close\r\n\r\n").unwrap();
@@ -751,7 +816,7 @@ mod tests {
     }
 
     /// Sends the start of a response, then nothing until the client hangs up.
-    fn stall(start: &'static [u8]) -> Handler {
+    pub(super) fn stall(start: &'static [u8]) -> Handler {
         Box::new(move |s| {
             s.write_all(b"HTTP/1.1 200 OK\r\n\r\n").unwrap();
             s.write_all(start).unwrap();
@@ -759,7 +824,7 @@ mod tests {
         })
     }
 
-    fn question() -> Vec<ChatMessage> {
+    pub(super) fn question() -> Vec<ChatMessage> {
         vec![ChatMessage {
             role: "user".into(),
             content: "How did I sleep?".into(),
