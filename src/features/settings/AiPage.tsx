@@ -339,7 +339,7 @@ function ModelSettings() {
 /** AI-24: when a program other than Ollama offers no search model. */
 const NO_SEARCH_MODEL: Record<Exclude<AiProgram, 'ollama'>, string> = {
   llama_cpp:
-    "llama.cpp isn't offering a search model. For search by meaning alongside chat, start llama.cpp in router mode with an embedding model as well.",
+    "llama.cpp isn't offering a search model. For search by meaning alongside chat, start llama.cpp in router mode with an embedding model as well, and turn on embeddings for that model.",
   openai: "This program isn't offering a search model. Load an embedding model in it.",
 };
 

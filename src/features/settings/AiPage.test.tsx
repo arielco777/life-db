@@ -552,7 +552,11 @@ describe('Settings → AI (AI-1…3, AI-8, AI-14)', () => {
       ).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /^Download/ })).not.toBeInTheDocument();
       expect(screen.getByRole('option', { name: 'qwen2.5-7b-instruct' })).toBeInTheDocument();
-      expect(screen.getByText(/start llama.cpp in router mode with an embedding model/)).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          /router mode with an embedding model as well, and turn on embeddings for that model\./,
+        ),
+      ).toBeInTheDocument();
     });
 
     it('shows a model named by its file’s path as the file, and saves the whole name', async () => {
