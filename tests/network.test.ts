@@ -65,6 +65,9 @@ describe('no network access (NFR-2, task 9.7)', () => {
     // The guard's behaviour is tested in ai.rs; this pins what it's given.
     const rust = readFileSync(join(root, 'src-tauri/core/src/ai.rs'), 'utf8').split('#[cfg(test)]')[0]!;
     expect(rust.match(/\bhttps?:\/\/[^"\s]+/g)).toEqual(['http://{LOOPBACK}:{}']);
+    // The other programs' backend uses that address too, and has none of its own (V1.4.2).
+    const other = readFileSync(join(root, 'src-tauri/core/src/ai/openai.rs'), 'utf8');
+    expect(other.split('#[cfg(test)]')[0]).not.toMatch(/https?:|Client::|Url::/);
     expect(rust).toContain('const LOOPBACK: &str = "127.0.0.1";');
     expect(rust).toContain('const MIN_PORT: u16 = 1024;');
     expect(rust).toContain('.no_proxy()');

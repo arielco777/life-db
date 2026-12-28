@@ -477,6 +477,18 @@ pub async fn ai_route(
     ai.requests.run(request_id, route).await
 }
 
+/// Whether a model can answer in the shape of a schema (AI-22). May have to load the model.
+#[tauri::command]
+pub async fn ai_check(
+    ai: State<'_, Ai>,
+    connection: Connection,
+    request_id: String,
+    model: String,
+) -> AiResult<bool> {
+    let client = ai.client(&connection)?;
+    ai.requests.run(request_id, client.check(&model)).await
+}
+
 /// A vector for each text, in the same order (SEM-1).
 #[tauri::command]
 pub async fn ai_embed(

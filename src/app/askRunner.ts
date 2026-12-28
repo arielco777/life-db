@@ -10,9 +10,10 @@ import {
   routeRetryMessages,
   type RouteNames,
 } from '@/domain/services/ai/prompt';
-import { periodFromText, periodHints } from '@/domain/services/ai/periodText';
+import { leavesPeriodToModel, periodFromText, periodHints } from '@/domain/services/ai/periodText';
 import {
   focusRoute,
+  isUsableRange,
   journalRoute,
   resolve,
   type RecordKind,
@@ -319,11 +320,13 @@ export function createAskRunner({
       if (signal.aborted) return;
       if (!parsed.ok) return say(chatId, 'error', ERROR_TEXT.not_understood);
       // Small models list every name they were shown and rarely give a period: keep the names
-      // the question (or the one it follows up) mentions, and read a named period ourselves.
+      // the question (or the one it follows up) mentions, and read a named period ourselves,
+      // unless it's a range, which the model reads better (AI-28).
       route = focusRoute(parsed.route, [question, history.at(-1)?.question ?? '']);
       const named = periodFromText(question, today, settings.week_start);
-      if (named) route = { ...route, period: { kind: 'range', ...named } };
-      else
+      const fromModel = leavesPeriodToModel(question) && isUsableRange(route.period, today);
+      if (named && !fromModel) route = { ...route, period: { kind: 'range', ...named } };
+      else if (!named)
         route = journalRoute(
           route,
           question,
