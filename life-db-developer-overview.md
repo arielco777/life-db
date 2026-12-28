@@ -804,7 +804,7 @@ Local AI Companion: semantic journal search
 Planned (1.4.2)
 Local AI Companion: other AI programs on this computer
 │
-├── LM Studio, llama.cpp's server, any OpenAI-compatible program on 127.0.0.1
+├── llama.cpp's server, any OpenAI-compatible program on 127.0.0.1; Ask's answer fields in order
 └── Still local only: online AI services are not planned (docs/v1.4.2)
         │
         ▼
@@ -898,7 +898,7 @@ This makes V2 a prerequisite: its analytics are the engine the AI relies on.
 
 **Semantic search.** A small local embedding model turns journal entries into vectors, stored in the encrypted database. Search then finds entries by meaning ("times I felt overwhelmed") as well as by word. A few thousand entries can be compared directly, so no vector-database extension is needed.
 
-**Provider.** Life DB talks to the model through Ollama by default. From V1.4.2 the user can choose another AI program on their own computer (LM Studio, llama.cpp's server, or any OpenAI-compatible program), still only at `127.0.0.1`. Online AI services are not planned: the companion stays local.
+**Provider.** Life DB talks to the model through Ollama by default. From V1.4.2 the user can choose another AI program on their own computer (llama.cpp's server, or any OpenAI-compatible program; LM Studio only as "other program", because its LM Link can answer from another computer), still only at `127.0.0.1`. Online AI services are not planned: the companion stays local.
 
 **Limits.**
 
