@@ -7,6 +7,7 @@ import {
   chatTitle,
   createAskRunner,
   ERROR_TEXT,
+  errorText,
   JOURNAL_OFF_TEXT,
   NO_JOURNAL_MATCH_TEXT,
   type AskStep,
@@ -275,7 +276,7 @@ describe('ask runner (task 74.2, AI-6..13)', () => {
     const chatId = await w.runner.ask(null, 'How has my sleep been?');
     await w.settled();
     const failed = (await w.messages(chatId))[1]!;
-    expect(failed).toMatchObject({ kind: 'error', content: ERROR_TEXT.unreachable });
+    expect(failed).toMatchObject({ kind: 'error', content: 'Couldn’t reach Ollama. Is it still running?' });
 
     w.platform.aiRoutes.push(route({ type: 'habit', habits: ['Sleep'] }));
     w.platform.aiError = null;
@@ -477,5 +478,40 @@ describe('journal privacy through a whole ask (NFR-52, AI-14..16)', () => {
       expect(sent(excerpt), clear).toEqual([]);
       expect((await w.messages(chatId))[1]!.excerpts[0]!.available).toBe(false);
     }
+  });
+});
+
+describe('errors name the chosen program (V1.4.2, task 81.4, AI-22)', () => {
+  it('says which program, and has texts for the new kinds', () => {
+    const e = (kind: ConstructorParameters<typeof AiError>[0]) => new AiError(kind);
+    expect(errorText(e('unreachable'), 'ollama')).toBe('Couldn’t reach Ollama. Is it still running?');
+    expect(errorText(e('unreachable'), 'llama_cpp')).toBe('Couldn’t reach llama.cpp. Is it still running?');
+    expect(errorText(e('unreachable'), 'openai')).toBe(
+      'Couldn’t reach your AI program. Is it still running?',
+    );
+    expect(errorText(e('needs_key'), 'llama_cpp')).toBe(
+      'llama.cpp needs an access key. Add it in Settings → AI.',
+    );
+    expect(errorText(e('needs_key'), 'openai')).toBe(
+      'Your AI program needs an access key. Add it in Settings → AI.',
+    );
+    expect(errorText(e('loading'), 'llama_cpp')).toBe('llama.cpp is loading a model. Try again in a moment.');
+    expect(errorText(e('no_structured'), 'openai')).toBe(ERROR_TEXT.no_structured);
+    expect(errorText(e('timeout'), 'llama_cpp')).toBe(ERROR_TEXT.timeout);
+    // Anything else, or not an AiError at all: as if it couldn't be reached.
+    expect(errorText(new Error('boom'), 'llama_cpp')).toBe('Couldn’t reach llama.cpp. Is it still running?');
+  });
+
+  it('a failed answer names the program in the settings', async () => {
+    const w = await world();
+    await w.repos.settings.set('ai.program', 'llama_cpp');
+    await w.repos.settings.set('ai.port', 9931);
+    w.platform.aiError = new AiError('needs_key');
+    const chatId = await w.runner.ask(null, 'How has my sleep been?');
+    await w.settled();
+    expect((await w.messages(chatId))[1]).toMatchObject({
+      kind: 'error',
+      content: 'llama.cpp needs an access key. Add it in Settings → AI.',
+    });
   });
 });

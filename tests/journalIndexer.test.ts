@@ -112,7 +112,7 @@ describe('journal indexer (task 77.2)', () => {
     await started(down);
     expect(down.indexer.getSnapshot()).toMatchObject({
       state: 'paused',
-      reason: 'ollama_not_running',
+      reason: 'program_not_running',
       total: 3,
     });
 
@@ -134,7 +134,7 @@ describe('journal indexer (task 77.2)', () => {
     const w = await world();
     w.platform.aiStatus = { running: false, models: [] };
     await started(w);
-    expect(w.indexer.getSnapshot()).toMatchObject({ state: 'paused', reason: 'ollama_not_running' });
+    expect(w.indexer.getSnapshot()).toMatchObject({ state: 'paused', reason: 'program_not_running' });
     w.platform.aiStatus = {
       running: true,
       models: [{ name: MODEL, sizeBytes: 1, kind: 'embedding', digest: 'd1' }],

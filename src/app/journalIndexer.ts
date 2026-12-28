@@ -18,7 +18,7 @@ import { AiError, type AiService } from '@/platform/PlatformService';
 
 /** Why indexing isn't running (SEM-3), in the order they're told. */
 export type IndexPause =
-  'companion_off' | 'journal_access_off' | 'no_search_model' | 'search_model_missing' | 'ollama_not_running';
+  'companion_off' | 'journal_access_off' | 'no_search_model' | 'search_model_missing' | 'program_not_running';
 
 export interface IndexerSnapshot {
   state: 'paused' | 'indexing' | 'ready' | 'failed';
@@ -135,10 +135,10 @@ export function createJournalIndexer({
     running = null;
   };
 
-  const waitingOnOllama = () =>
+  const waitingOnProgram = () =>
     snapshot.state === 'failed' ||
     (snapshot.state === 'paused' &&
-      (snapshot.reason === 'ollama_not_running' || snapshot.reason === 'search_model_missing'));
+      (snapshot.reason === 'program_not_running' || snapshot.reason === 'search_model_missing'));
 
   const retryLater = () => {
     cancelNext?.();
@@ -195,7 +195,7 @@ export function createJournalIndexer({
     const status = await ai.status().catch(() => null);
     if (closed) return;
     if (!status?.running) {
-      await paused('ollama_not_running', chosen);
+      await paused('program_not_running', chosen);
       return retryLater();
     }
     const found = searchModelState(status, chosen);
@@ -287,7 +287,7 @@ export function createJournalIndexer({
           if (key[0] === settingsKeys.all[0]) void check();
           // Ollama was asked again (Check again, a page opening): if waiting on it, look now
           // rather than at the next retry.
-          else if (key[0] === aiKeys.status[0] && key[1] === aiKeys.status[1] && waitingOnOllama())
+          else if (key[0] === aiKeys.status[0] && key[1] === aiKeys.status[1] && waitingOnProgram())
             void check();
         }),
       );
