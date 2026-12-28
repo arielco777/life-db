@@ -2,10 +2,12 @@ import { vi } from 'vitest';
 import type { AiChatMessage } from '@/domain/types';
 import {
   AiError,
+  type AiConnection,
   type AiService,
   type AiStatus,
   type AvailableUpdate,
   type DataInfo,
+  type FoundAiProgram,
   type ExportFolderFile,
   type ExportReadOutcome,
   type LockCheck,
@@ -43,6 +45,12 @@ export function fakePlatform(info: Partial<DataInfo> = {}) {
     wrongProofs: 0,
     /** What `ai.status` answers; Ollama isn't running by default. */
     aiStatus: { running: false, models: [] } as AiStatus,
+    /** What `ai.setConnection` set last; null until it's called. */
+    aiConnection: null as AiConnection | null,
+    /** Models whose `ai.check` fails: they can't answer in the shape of a schema. */
+    aiUnstructured: new Set<string>(),
+    /** What `ai.findPrograms` finds. */
+    aiFound: [] as FoundAiProgram[],
     /** What the next `ai.route` calls return, in order; `{"type":"none"}` when empty. */
     aiRoutes: [] as string[],
     /** What the next `ai.chat` calls stream, word by word, in order; nothing when empty. */
@@ -85,6 +93,16 @@ export function fakePlatform(info: Partial<DataInfo> = {}) {
     return vector;
   };
   const ai = {
+    setConnection: vi.fn((connection: AiConnection) => {
+      state.aiConnection = { ...connection };
+    }),
+    check: vi.fn(async (model: string, signal?: AbortSignal): Promise<'ok' | 'no_structured'> => {
+      failAi();
+      await Promise.resolve();
+      if (signal) stopIfAborted(signal);
+      return state.aiUnstructured.has(model) ? 'no_structured' : 'ok';
+    }),
+    findPrograms: vi.fn(async (): Promise<FoundAiProgram[]> => state.aiFound),
     status: vi.fn(async (): Promise<AiStatus> => state.aiStatus),
     /** Reports half, then adds the model to `aiStatus`. */
     pull: vi.fn(async (model: string, onProgress: (f: number | null) => void, signal: AbortSignal) => {
