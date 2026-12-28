@@ -1,7 +1,8 @@
 //! `db_*` IPC commands (design §3.2). Thin wrappers over life_db_core.
 
 use life_db_core::ai::{
-    AiClient, AiHttp, AiRequests, AiResult, AiStatus, ChatMessage, Connection, PullProgress,
+    AiClient, AiHttp, AiRequests, AiResult, AiStatus, ChatMessage, Connection, FoundProgram,
+    PullProgress, find_programs,
 };
 use life_db_core::backups::{self, BACKUPS_DIR};
 use life_db_core::db::{Database, Statement};
@@ -436,9 +437,13 @@ pub struct Ai {
 }
 
 impl Ai {
-    fn client(&self, to: &Connection) -> AiResult<AiClient> {
+    fn http(&self) -> AiResult<&AiHttp> {
         let http = self.http.get_or_init(AiHttp::new).as_ref();
-        AiClient::connect(http.map_err(Clone::clone)?, to)
+        http.map_err(Clone::clone)
+    }
+
+    fn client(&self, to: &Connection) -> AiResult<AiClient> {
+        AiClient::connect(self.http()?, to)
     }
 }
 
@@ -446,6 +451,12 @@ impl Ai {
 #[tauri::command]
 pub async fn ai_status(ai: State<'_, Ai>, connection: Connection) -> AiResult<AiStatus> {
     ai.client(&connection)?.status().await
+}
+
+/// Looks for AI programs on the usual ports of this computer, once (AI-21).
+#[tauri::command]
+pub async fn ai_find_programs(ai: State<'_, Ai>) -> AiResult<Vec<FoundProgram>> {
+    Ok(find_programs(ai.http()?).await)
 }
 
 /// Downloads a model through Ollama, with progress (AI-3).
