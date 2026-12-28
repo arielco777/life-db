@@ -1,6 +1,8 @@
 //! `db_*` IPC commands (design §3.2). Thin wrappers over life_db_core.
 
-use life_db_core::ai::{AiClient, AiRequests, AiResult, AiStatus, ChatMessage, PullProgress};
+use life_db_core::ai::{
+    AiClient, AiHttp, AiRequests, AiResult, AiStatus, ChatMessage, Connection, PullProgress,
+};
 use life_db_core::backups::{self, BACKUPS_DIR};
 use life_db_core::db::{Database, Statement};
 use life_db_core::envelope::KdfParams;
@@ -426,37 +428,37 @@ pub fn lock_now(state: State<'_, AppDb>) -> Result<()> {
 
 // ───────── AI companion (V1.4.0 design §3.1) ─────────
 
-/// The connection to Ollama, made on first use, and the requests that can be cancelled.
+/// The HTTP client, made on first use, and the requests that can be cancelled.
 #[derive(Default)]
 pub struct Ai {
-    client: OnceLock<AiResult<AiClient>>,
+    http: OnceLock<AiResult<AiHttp>>,
     requests: AiRequests,
 }
 
 impl Ai {
-    fn client(&self) -> AiResult<&AiClient> {
-        self.client
-            .get_or_init(AiClient::local)
-            .as_ref()
-            .map_err(Clone::clone)
+    fn client(&self, to: &Connection) -> AiResult<AiClient> {
+        let http = self.http.get_or_init(AiHttp::new).as_ref();
+        AiClient::connect(http.map_err(Clone::clone)?, to)
     }
 }
 
-/// Whether Ollama runs, its version and its models (AI-2).
+/// Whether the AI program runs, and its models (AI-2).
 #[tauri::command]
-pub async fn ai_status(ai: State<'_, Ai>) -> AiResult<AiStatus> {
-    ai.client()?.status().await
+pub async fn ai_status(ai: State<'_, Ai>, connection: Connection) -> AiResult<AiStatus> {
+    ai.client(&connection)?.status().await
 }
 
 /// Downloads a model through Ollama, with progress (AI-3).
 #[tauri::command]
 pub async fn ai_pull(
     ai: State<'_, Ai>,
+    connection: Connection,
     request_id: String,
     model: String,
     channel: Channel<PullProgress>,
 ) -> AiResult<()> {
-    let pull = ai.client()?.pull(&model, |p| channel.send(p).is_ok());
+    let client = ai.client(&connection)?;
+    let pull = client.pull(&model, |p| channel.send(p).is_ok());
     ai.requests.run(request_id, pull).await
 }
 
@@ -464,12 +466,14 @@ pub async fn ai_pull(
 #[tauri::command]
 pub async fn ai_route(
     ai: State<'_, Ai>,
+    connection: Connection,
     request_id: String,
     model: String,
     messages: Vec<ChatMessage>,
     schema: Json,
 ) -> AiResult<String> {
-    let route = ai.client()?.route(&model, &messages, &schema);
+    let client = ai.client(&connection)?;
+    let route = client.route(&model, &messages, &schema);
     ai.requests.run(request_id, route).await
 }
 
@@ -477,11 +481,13 @@ pub async fn ai_route(
 #[tauri::command]
 pub async fn ai_embed(
     ai: State<'_, Ai>,
+    connection: Connection,
     request_id: String,
     model: String,
     inputs: Vec<String>,
 ) -> AiResult<Vec<Vec<f32>>> {
-    let embed = ai.client()?.embed(&model, &inputs);
+    let client = ai.client(&connection)?;
+    let embed = client.embed(&model, &inputs);
     ai.requests.run(request_id, embed).await
 }
 
@@ -490,13 +496,15 @@ pub async fn ai_embed(
 #[tauri::command]
 pub async fn ai_chat(
     ai: State<'_, Ai>,
+    connection: Connection,
     request_id: String,
     model: String,
     messages: Vec<ChatMessage>,
     channel: Channel<String>,
 ) -> AiResult<u32> {
     let mut sent = 0;
-    let chat = ai.client()?.chat(&model, &messages, |token| {
+    let client = ai.client(&connection)?;
+    let chat = client.chat(&model, &messages, |token| {
         sent += 1;
         channel.send(token).is_ok()
     });

@@ -1,33 +1,77 @@
-//! The AI companion's connection to Ollama (V1.4.0 design §3.1). Requests go to the loopback
-//! address only (NFR-51): the URL guard refuses other hosts, redirects aren't followed, and
-//! the system's proxy settings are ignored, so a question or journal text can't leave the
-//! computer. Ollama's cloud models are refused too: they look local, but Ollama forwards what
-//! they're sent to ollama.com. Nothing here logs what is sent or received (SEC-3).
+//! The AI companion's connection to the AI program the user chose: Ollama (V1.4.0 design §3.1)
+//! or another one (V1.4.2 design §3). Requests go to the loopback address only (NFR-51): the URL
+//! guard refuses other hosts, redirects aren't followed, and the system's proxy settings are
+//! ignored, so Life DB itself sends nothing to another computer. Ollama's cloud models are
+//! refused too: they look local, but Ollama forwards what they're sent to ollama.com. Nothing
+//! here logs what is sent or received (SEC-3).
 
 use futures_util::future::{AbortHandle, Abortable};
 use reqwest::{Client, RequestBuilder, Response, StatusCode, Url};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value as Json, json};
 use std::collections::HashMap;
+use std::fmt;
 use std::future::Future;
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
-/// Where Ollama listens. V1.4.2 will allow other endpoints, on purpose.
-const OLLAMA_URL: &str = "http://127.0.0.1:11434";
 const LOOPBACK: &str = "127.0.0.1";
-/// Longest part of an error message from Ollama that is passed on.
+/// Ports below this belong to the system's own services, not to an AI program (AI-20).
+const MIN_PORT: u16 = 1024;
+/// Longest part of an error message from the AI program that is passed on.
 const MAX_ERROR_CHARS: usize = 300;
+
+/// The AI programs the companion can use (AI-20).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Program {
+    Ollama,
+    LlamaCpp,
+    /// Any other OpenAI-compatible program.
+    #[serde(rename = "openai")]
+    OpenAi,
+}
+
+impl Program {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Ollama => "Ollama",
+            Self::LlamaCpp => "llama.cpp",
+            Self::OpenAi => "The AI program",
+        }
+    }
+}
+
+/// Which program a request goes to. The frontend sends it with every command.
+#[derive(Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Connection {
+    pub program: Program,
+    pub port: u16,
+    /// Empty for none (AI-25).
+    pub api_key: String,
+}
+
+/// Without the key, so it can't end up in a log.
+impl fmt::Debug for Connection {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Connection")
+            .field("program", &self.program)
+            .field("port", &self.port)
+            .field("has_key", &!self.api_key.is_empty())
+            .finish()
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AiErrorKind {
-    /// Ollama isn't running, or stopped in the middle of a reply.
+    /// The program isn't running, or stopped in the middle of a reply.
     Unreachable,
     /// Nothing arrived in time (AI-13).
     Timeout,
     ModelMissing,
-    /// Any other failure, including a reply that isn't what Ollama sends.
+    /// Any other failure, including a reply that isn't what the program should send.
     Http,
     Cancelled,
 }
@@ -52,26 +96,32 @@ impl AiError {
     fn cancelled() -> Self {
         Self::new(AiErrorKind::Cancelled, "cancelled")
     }
-    fn unexpected() -> Self {
-        Self::new(AiErrorKind::Http, "Ollama sent an unexpected reply")
-    }
-    fn cut_off() -> Self {
+    fn unexpected(program: Program) -> Self {
+        let name = program.name();
         Self::new(
-            AiErrorKind::Unreachable,
-            "Ollama stopped before it finished",
+            AiErrorKind::Http,
+            format!("{name} sent an unexpected reply"),
         )
     }
-}
-
-impl From<reqwest::Error> for AiError {
-    fn from(e: reqwest::Error) -> Self {
+    fn cut_off(program: Program) -> Self {
+        let name = program.name();
+        Self::new(
+            AiErrorKind::Unreachable,
+            format!("{name} stopped before it finished"),
+        )
+    }
+    fn request(program: Program, e: &reqwest::Error) -> Self {
+        let name = program.name();
         if e.is_timeout() {
-            Self::new(AiErrorKind::Timeout, "Ollama took too long to reply")
+            Self::new(
+                AiErrorKind::Timeout,
+                format!("{name} took too long to reply"),
+            )
         } else if e.is_decode() && !e.is_body() {
-            Self::unexpected()
+            Self::unexpected(program)
         } else {
             // Refused, reset, or closed in the middle of a reply.
-            Self::new(AiErrorKind::Unreachable, "Ollama can't be reached")
+            Self::new(AiErrorKind::Unreachable, format!("{name} can't be reached"))
         }
     }
 }
@@ -136,22 +186,19 @@ const TIMEOUTS: Timeouts = Timeouts {
     read: Duration::from_secs(120),
 };
 
-pub struct AiClient {
-    base: Url,
+/// The HTTP client every connection shares.
+#[derive(Clone)]
+pub struct AiHttp {
     http: Client,
     timeouts: Timeouts,
 }
 
-impl AiClient {
-    /// A client for the Ollama on this computer.
-    pub fn local() -> AiResult<Self> {
-        Self::with(OLLAMA_URL, TIMEOUTS)
+impl AiHttp {
+    pub fn new() -> AiResult<Self> {
+        Self::with(TIMEOUTS)
     }
 
-    fn with(base: &str, timeouts: Timeouts) -> AiResult<Self> {
-        let base = Url::parse(base)
-            .map_err(|_| AiError::new(AiErrorKind::Http, "invalid model address"))?;
-        guard(&base)?;
+    fn with(timeouts: Timeouts) -> AiResult<Self> {
         // The updater builds reqwest with TLS but without a crypto provider, and then every
         // client panics until one is installed, although this one only speaks plain HTTP.
         if rustls::crypto::CryptoProvider::get_default().is_none() {
@@ -161,12 +208,62 @@ impl AiClient {
             .no_proxy()
             .redirect(reqwest::redirect::Policy::none())
             .read_timeout(timeouts.read)
-            .build()?;
+            .build()
+            .map_err(|_| AiError::new(AiErrorKind::Http, "the connection can't be set up"))?;
+        Ok(Self { http, timeouts })
+    }
+}
+
+pub struct AiClient {
+    base: Url,
+    program: Program,
+    http: Client,
+    timeouts: Timeouts,
+}
+
+impl AiClient {
+    /// A client for one AI program on this computer.
+    pub fn connect(shared: &AiHttp, to: &Connection) -> AiResult<Self> {
+        if to.port < MIN_PORT {
+            return Err(AiError::new(
+                AiErrorKind::Http,
+                "the port must be from 1024 to 65535",
+            ));
+        }
+        // Until the OpenAI-compatible backend exists (task 80.2), nothing is sent to one.
+        if to.program != Program::Ollama {
+            return Err(AiError::new(
+                AiErrorKind::Http,
+                "this AI program isn't supported yet",
+            ));
+        }
+        Self::at(&format!("http://{LOOPBACK}:{}", to.port), shared, to)
+    }
+
+    fn at(base: &str, shared: &AiHttp, to: &Connection) -> AiResult<Self> {
+        let base = Url::parse(base)
+            .map_err(|_| AiError::new(AiErrorKind::Http, "invalid model address"))?;
+        guard(&base)?;
         Ok(Self {
             base,
-            http,
-            timeouts,
+            program: to.program,
+            http: shared.http.clone(),
+            timeouts: shared.timeouts,
         })
+    }
+
+    fn unexpected(&self) -> AiError {
+        AiError::unexpected(self.program)
+    }
+
+    async fn send(&self, request: RequestBuilder) -> AiResult<Response> {
+        let sent = request.send().await;
+        sent.map_err(|e| AiError::request(self.program, &e))
+    }
+
+    async fn json<T: for<'de> Deserialize<'de>>(&self, response: Response) -> AiResult<T> {
+        let body = self.checked(response).await?.json().await;
+        body.map_err(|e| AiError::request(self.program, &e))
     }
 
     fn url(&self, path: &str) -> AiResult<Url> {
@@ -219,7 +316,7 @@ impl AiClient {
 
         let limit = self.timeouts.status;
         let version: Version = match self.get("/api/version")?.timeout(limit).send().await {
-            Ok(r) => checked(r).await?.json().await?,
+            Ok(r) => self.json(r).await?,
             Err(e) if e.is_connect() => {
                 return Ok(AiStatus {
                     running: false,
@@ -227,10 +324,10 @@ impl AiClient {
                     models: vec![],
                 });
             }
-            Err(e) => return Err(e.into()),
+            Err(e) => return Err(AiError::request(self.program, &e)),
         };
-        let tags = self.get("/api/tags")?.timeout(limit).send().await?;
-        let tags: Tags = checked(tags).await?.json().await?;
+        let tags = self.send(self.get("/api/tags")?.timeout(limit)).await?;
+        let tags: Tags = self.json(tags).await?;
         Ok(AiStatus {
             running: true,
             version: Some(version.version),
@@ -305,13 +402,9 @@ impl AiClient {
             "format": schema,
             "options": { "temperature": 0 },
         });
-        let sent = self
-            .post("/api/chat", &body)?
-            .timeout(self.timeouts.route)
-            .send()
-            .await?;
-        let reply: ChatLine = checked(sent).await?.json().await?;
-        Ok(reply.message.ok_or_else(AiError::unexpected)?.content)
+        let request = self.post("/api/chat", &body)?.timeout(self.timeouts.route);
+        let reply: ChatLine = self.json(self.send(request).await?).await?;
+        Ok(reply.message.ok_or_else(|| self.unexpected())?.content)
     }
 
     /// Streams an answer. `on_token` returns false to stop.
@@ -346,20 +439,18 @@ impl AiClient {
         }
 
         local_only(model)?;
-        let sent = self
-            .post("/api/embed", &json!({ "model": model, "input": inputs }))?
-            .timeout(self.timeouts.embed)
-            .send()
-            .await?;
-        let vectors = checked(sent).await?.json::<Reply>().await?.embeddings;
+        let body = json!({ "model": model, "input": inputs });
+        let request = self.post("/api/embed", &body)?.timeout(self.timeouts.embed);
+        let reply: Reply = self.json(self.send(request).await?).await?;
+        let vectors = reply.embeddings;
         let dims = vectors.first().map_or(0, Vec::len);
         let usable = |v: &Vec<f32>| v.len() == dims && v.iter().all(|x| x.is_finite());
         // A vector stored for the wrong text would make search find the wrong entry.
         if vectors.len() != inputs.len() || (dims == 0 && !inputs.is_empty()) {
-            return Err(AiError::unexpected());
+            return Err(self.unexpected());
         }
         if !vectors.iter().all(usable) {
-            return Err(AiError::unexpected());
+            return Err(self.unexpected());
         }
         Ok(vectors)
     }
@@ -371,32 +462,61 @@ impl AiClient {
         body: &Json,
         mut on_line: impl FnMut(T) -> Step,
     ) -> AiResult<()> {
-        let mut response = checked(self.post(path, body)?.send().await?).await?;
+        let mut response = self
+            .checked(self.send(self.post(path, body)?).await?)
+            .await?;
         let mut lines = Lines::default();
         loop {
-            let chunk = response.chunk().await?;
+            let chunk = response.chunk().await;
+            let chunk = chunk.map_err(|e| AiError::request(self.program, &e))?;
             let ended = chunk.is_none();
             let ready = match chunk {
                 Some(bytes) => lines.push(&bytes),
                 None => lines.rest().into_iter().collect(),
             };
             for line in ready {
-                let line: Json =
-                    serde_json::from_slice(&line).map_err(|_| AiError::unexpected())?;
+                let line: Json = serde_json::from_slice(&line).map_err(|_| self.unexpected())?;
                 // A failure after the reply has started comes as a line of its own.
                 if let Some(message) = line.get("error").and_then(Json::as_str) {
                     return Err(AiError::new(AiErrorKind::Http, shorten(message)));
                 }
-                match on_line(serde_json::from_value(line).map_err(|_| AiError::unexpected())?) {
+                match on_line(serde_json::from_value(line).map_err(|_| self.unexpected())?) {
                     Step::Next => {}
                     Step::Done => return Ok(()),
                     Step::Stop => return Err(AiError::cancelled()),
                 }
             }
             if ended {
-                return Err(AiError::cut_off());
+                return Err(AiError::cut_off(self.program));
             }
         }
+    }
+
+    /// The response if it succeeded, otherwise the program's `{ "error": … }` as an error.
+    async fn checked(&self, response: Response) -> AiResult<Response> {
+        let status = response.status();
+        if status.is_success() {
+            return Ok(response);
+        }
+        let body: Json = response.json().await.unwrap_or_default();
+        let message = body.get("error").and_then(Json::as_str).unwrap_or_default();
+        let kind = if status == StatusCode::NOT_FOUND && message.contains("not found") {
+            AiErrorKind::ModelMissing
+        } else {
+            AiErrorKind::Http
+        };
+        Err(AiError::new(
+            kind,
+            if message.is_empty() {
+                format!(
+                    "{} replied with HTTP {}",
+                    self.program.name(),
+                    status.as_u16()
+                )
+            } else {
+                shorten(message)
+            },
+        ))
     }
 }
 
@@ -469,29 +589,6 @@ fn local_only(model: &str) -> AiResult<()> {
     } else {
         Ok(())
     }
-}
-
-/// The response if it succeeded, otherwise Ollama's `{ "error": … }` as an error.
-async fn checked(response: Response) -> AiResult<Response> {
-    let status = response.status();
-    if status.is_success() {
-        return Ok(response);
-    }
-    let body: Json = response.json().await.unwrap_or_default();
-    let message = body.get("error").and_then(Json::as_str).unwrap_or_default();
-    let kind = if status == StatusCode::NOT_FOUND && message.contains("not found") {
-        AiErrorKind::ModelMissing
-    } else {
-        AiErrorKind::Http
-    };
-    Err(AiError::new(
-        kind,
-        if message.is_empty() {
-            format!("Ollama replied with HTTP {}", status.as_u16())
-        } else {
-            shorten(message)
-        },
-    ))
 }
 
 fn shorten(message: &str) -> String {
@@ -585,6 +682,20 @@ mod tests {
             .block_on(f)
     }
 
+    fn to(program: Program, port: u16) -> Connection {
+        Connection {
+            program,
+            port,
+            api_key: String::new(),
+        }
+    }
+
+    /// A client for Ollama at `base`, with short timeouts.
+    fn at(base: &str) -> AiResult<AiClient> {
+        let ollama = to(Program::Ollama, 11434);
+        AiClient::at(base, &AiHttp::with(FAST).unwrap(), &ollama)
+    }
+
     /// Writes the reply to one connection.
     type Handler = Box<dyn FnOnce(&mut TcpStream) + Send>;
 
@@ -623,7 +734,7 @@ mod tests {
                 handler(&mut stream);
             }
         });
-        (AiClient::with(&base, FAST).unwrap(), rx)
+        (at(&base).unwrap(), rx)
     }
 
     /// Sends a response in `parts`, each in its own packet.
@@ -668,15 +779,51 @@ mod tests {
             "https://127.0.0.1:11434",
             "file:///etc/passwd",
         ] {
-            assert!(AiClient::with(url, FAST).is_err(), "{url} was allowed");
+            assert!(at(url).is_err(), "{url} was allowed");
         }
-        let client = AiClient::local().unwrap();
+        let http = AiHttp::new().unwrap();
+        let client = AiClient::connect(&http, &to(Program::Ollama, 11434)).unwrap();
         assert_eq!(
             client.url("/api/chat").unwrap().as_str(),
             "http://127.0.0.1:11434/api/chat"
         );
         assert!(client.url("//example.com/api/chat").is_err());
         assert!(client.url("http://example.com/api/chat").is_err());
+    }
+
+    #[test]
+    fn a_connection_allows_only_the_ports_of_programs() {
+        let http = AiHttp::new().unwrap();
+        for port in [0, 80, 443, 1023] {
+            let e = AiClient::connect(&http, &to(Program::Ollama, port));
+            assert!(e.is_err(), "port {port} was allowed");
+        }
+        for port in [1024, 11434, 65535] {
+            let client = AiClient::connect(&http, &to(Program::Ollama, port)).unwrap();
+            assert_eq!(
+                client.url("/api/tags").unwrap().as_str(),
+                format!("http://127.0.0.1:{port}/api/tags")
+            );
+        }
+        // Not a port at all.
+        let text = r#"{"program":"ollama","port":65536,"apiKey":""}"#;
+        assert!(serde_json::from_str::<Connection>(text).is_err());
+    }
+
+    #[test]
+    fn a_connection_comes_as_the_frontend_writes_it_and_hides_its_key() {
+        for (name, program) in [
+            ("ollama", Program::Ollama),
+            ("llama_cpp", Program::LlamaCpp),
+            ("openai", Program::OpenAi),
+        ] {
+            let text = format!(r#"{{"program":"{name}","port":9931,"apiKey":"s3cret"}}"#);
+            let c: Connection = serde_json::from_str(&text).unwrap();
+            assert_eq!((c.program, c.port), (program, 9931));
+            assert_eq!(c.api_key, "s3cret");
+            let shown = format!("{c:?} {c:#?}");
+            assert!(!shown.contains("s3cret"), "{shown}");
+        }
     }
 
     #[test]
@@ -794,7 +941,7 @@ mod tests {
             let l = TcpListener::bind("127.0.0.1:0").unwrap();
             l.local_addr().unwrap().port()
         };
-        let client = AiClient::with(&format!("http://127.0.0.1:{port}"), FAST).unwrap();
+        let client = at(&format!("http://127.0.0.1:{port}")).unwrap();
         let status = block_on(client.status()).unwrap();
         assert_eq!(
             serde_json::to_value(&status).unwrap(),
