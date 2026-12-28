@@ -111,6 +111,7 @@ pub fn run() {
             commands::ai_status,
             commands::ai_pull,
             commands::ai_check,
+            commands::ai_find_programs,
             commands::ai_route,
             commands::ai_chat,
             commands::ai_embed,

@@ -240,6 +240,51 @@ describe('journal indexer (task 77.2)', () => {
     ]);
   });
 
+  it('keeps the index while the program doesn’t say which model it is (SEM-3)', async () => {
+    const w = await started(await world({ ...ON }, 2));
+    let looks = 0;
+    const status = (digest: string) => {
+      w.platform.aiStatus = {
+        running: true,
+        models: [{ name: MODEL, sizeBytes: 1, kind: 'embedding', digest }],
+      };
+      // Any settings change makes it look again.
+      return w.setSetting('ai.port', 5000 + ++looks);
+    };
+    const sent = () => w.platform.aiEmbeds.flatMap((e) => e.inputs).length;
+    const digests = () => w.db.prepare('SELECT DISTINCT model_digest AS d FROM journal_index_state').all();
+    expect(sent()).toBe(2);
+    await status('');
+    expect(w.indexer.getSnapshot()).toEqual({ state: 'ready', ready: 2, total: 2 });
+    await status('d1');
+    expect(sent()).toBe(2);
+    expect(digests()).toEqual([{ d: 'd1' }]);
+    // Unknown and then really another: only then is it built again.
+    await status('');
+    expect(sent()).toBe(2);
+    await status('d2');
+    expect(sent()).toBe(4);
+    expect(digests()).toEqual([{ d: 'd2' }]);
+  });
+
+  it('starts over when the vectors’ length changes, whatever the digest says (SEM-3)', async () => {
+    const w = await started(await world({ ...ON }, 3));
+    await tick(250);
+    expect(w.indexer.getSnapshot()).toEqual({ state: 'ready', ready: 3, total: 3 });
+    w.platform.aiDims = 768;
+    w.clock.advance();
+    await w.repos.journal.update(w.ids[0]!, { body: 'Edited' });
+    journalChanged();
+    await tick(30_000);
+    // The first new vector showed it: nothing old is left to compare with.
+    expect(await w.count()).toEqual({ ready: 0, total: 3 });
+    expect(w.indexer.getSnapshot()).toEqual({ state: 'indexing', ready: 0, total: 3 });
+    await tick(250);
+    await tick(250);
+    expect(w.indexer.getSnapshot()).toEqual({ state: 'ready', ready: 3, total: 3 });
+    expect(w.db.prepare('SELECT DISTINCT dims AS d FROM journal_chunks').all()).toEqual([{ d: 768 }]);
+  });
+
   it('carries on where it stopped on the next start', async () => {
     const w = await started(await world({ ...ON }, 4));
     expect((await w.count()).ready).toBe(2);

@@ -753,10 +753,16 @@ export interface JournalChunkRepository {
   ): Promise<void>;
   removeEntry(entryId: UUID): Promise<void>;
   removeAll(): Promise<void>;
-  /** Drops what other models made, and `model`'s rows made by another digest. */
+  /**
+   * Drops what other models made, and `model`'s rows made by another digest. An empty digest is
+   * unknown, not another one (V1.4.2, SEM-3): with an empty `digest`, `model`'s rows all stay. Rows
+   * stored with one stay and take `digest`, unless others show that the model did change.
+   */
   removeOtherModels(model: string, digest: string): Promise<void>;
   /** Indexable entries with no state row for `model`, or changed since; oldest change first. */
   pending(model: string, limit: number): Promise<UUID[]>;
+  /** How long the vectors made by `model` are; null when there are none. */
+  dims(model: string): Promise<number | null>;
   /** Indexable entries, and how many of them are indexed and current. */
   count(model: string): Promise<{ ready: number; total: number }>;
 }
