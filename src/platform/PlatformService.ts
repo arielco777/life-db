@@ -68,24 +68,64 @@ export interface ExportFolderFile {
   text: string;
 }
 
-/** A model Ollama has (AI-3). */
+/** The AI programs the companion can use (AI-20): `openai` is any other OpenAI-compatible one. */
+export type AiProgram = 'ollama' | 'llama_cpp' | 'openai';
+
+/** Where the chosen AI program listens on this computer (AI-20, AI-25). */
+export interface AiConnection {
+  program: AiProgram;
+  port: number;
+  /** '' for none. Never sent to Ollama, logged, or put in an error. */
+  apiKey: string;
+}
+
+/** A program that answered on one of the usual ports (AI-21). */
+export interface FoundAiProgram {
+  program: AiProgram;
+  port: number;
+  /** It asked for an access key. */
+  needsKey: boolean;
+}
+
+/** A model the AI program has (AI-3, AI-23). */
 export interface AiModel {
   name: string;
   sizeBytes: number;
   /** What it's for: only chat models can answer questions. */
   kind: 'chat' | 'embedding';
-  /** Changes when Ollama updates the model under the same name (SEM-3). */
+  /**
+   * The model's identity: it changes when the model is replaced under the same name (SEM-3).
+   * Ollama's digest, or made from the details another program reports; '' while it reports none.
+   */
   digest: string;
+  /** Whether it's in memory, when the program says so (AI-23). */
+  loaded?: boolean;
 }
 
-/** What asking Ollama for its state found (AI-2). `version` is missing when it isn't running. */
+/** What asking the AI program for its state found (AI-2, AI-22). */
 export interface AiStatus {
   running: boolean;
+  /** Ollama only, while it runs. */
   version?: string;
+  /** It runs, but wants an access key (AI-25); then there are no models. */
+  needsKey?: boolean;
+  /** It runs, but is still loading a model. */
+  loading?: boolean;
   models: AiModel[];
 }
 
-export type AiErrorKind = 'unreachable' | 'timeout' | 'model_missing' | 'http' | 'cancelled';
+export type AiErrorKind =
+  | 'unreachable'
+  | 'timeout'
+  | 'model_missing'
+  | 'http'
+  | 'cancelled'
+  /** The access key is missing or wrong (AI-25). */
+  | 'needs_key'
+  /** The program is still loading a model. */
+  | 'loading'
+  /** The program or model can't answer in the shape of a schema (AI-22). */
+  | 'no_structured';
 
 /** Why a model request failed; `kind` picks the message to show (AI-13). */
 export class AiError extends Error {
@@ -99,9 +139,22 @@ export class AiError extends Error {
 
 /** The language model on this computer (V1.4.0 design §3.2). Every call rejects with an `AiError`. */
 export interface AiService {
-  /** Whether Ollama runs, and its models. Not running is a result, not a rejection. */
+  /**
+   * Which program every later call goes to; Ollama on its usual port until this is called.
+   * Another program or port cancels the requests still running, so no late answer from the old
+   * one is used. A new access key alone doesn't.
+   */
+  setConnection(connection: AiConnection): void;
+  /** Whether the program runs, and its models. Not running is a result, not a rejection. */
   status(): Promise<AiStatus>;
-  /** Downloads a model. `onProgress` gets 0–1, or null while the size is unknown. */
+  /**
+   * Whether a model can answer in the shape of a schema (AI-22). It may have to load the model,
+   * so only the pages that show the status ask. Always 'ok' for Ollama, without asking.
+   */
+  check(model: string, signal?: AbortSignal): Promise<'ok' | 'no_structured'>;
+  /** Looks for AI programs on the usual ports, once, without an access key (AI-21). */
+  findPrograms(): Promise<FoundAiProgram[]>;
+  /** Downloads a model; Ollama only. `onProgress` gets 0–1, or null while the size is unknown. */
   pull(model: string, onProgress: (fraction: number | null) => void, signal: AbortSignal): Promise<void>;
   /**
    * One whole reply in the shape of a JSON schema, as the model wrote it. Aborting rejects at
