@@ -195,6 +195,42 @@ describe('JournalChunkRepository (design §2.3)', () => {
     expect(await ctx.repos.journalChunks.pending(M, 10)).toEqual([a.id]);
   });
 
+  it('takes an empty digest as unknown, not as another one (SEM-3)', async () => {
+    const ctx = await setup();
+    const { journalChunks } = ctx.repos;
+    const a = await entry(ctx, 'A');
+    const b = await entry(ctx, 'B');
+    const digests = () =>
+      (rows(ctx, 'journal_index_state') as { model_digest: string }[]).map((r) => r.model_digest);
+    const kept = async () => new Set((await journalChunks.forModel(M)).map((c) => c.entryId));
+    await index(ctx, a.id, [chunk(0)], 'd1');
+    await index(ctx, a.id, [chunk(0)], 'x', 'other');
+    // Now unknown: other models still go, this one's rows stay as they are.
+    await journalChunks.removeOtherModels(M, '');
+    expect(await kept()).toEqual(new Set([a.id]));
+    expect(digests()).toEqual(['d1']);
+    // Known again and the same: a row stored meanwhile takes it.
+    await index(ctx, b.id, [chunk(0)], '');
+    await journalChunks.removeOtherModels(M, 'd1');
+    expect(await kept()).toEqual(new Set([a.id, b.id]));
+    expect(digests()).toEqual(['d1', 'd1']);
+    // Known again but changed: a row stored meanwhile may be from either, so it goes too.
+    await index(ctx, b.id, [chunk(0)], '');
+    await journalChunks.removeOtherModels(M, 'd2');
+    expect(await kept()).toEqual(new Set());
+    expect(digests()).toEqual([]);
+  });
+
+  it('tells how long a model’s vectors are', async () => {
+    const ctx = await setup();
+    expect(await ctx.repos.journalChunks.dims(M)).toBeNull();
+    const a = await entry(ctx, 'A');
+    await index(ctx, a.id, [chunk(0)]);
+    const [row] = rows(ctx, 'journal_chunks') as { dims: number }[];
+    expect(await ctx.repos.journalChunks.dims(M)).toBe(row!.dims);
+    expect(await ctx.repos.journalChunks.dims('other')).toBeNull();
+  });
+
   it('removes one entry, or everything', async () => {
     const ctx = await setup();
     const a = await entry(ctx, 'A');
