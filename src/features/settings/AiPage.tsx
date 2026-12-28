@@ -95,7 +95,8 @@ function ProgramSettings() {
   const [portError, setPortError] = useState<string | null>(null);
   const [found, setFound] = useState<FoundAiProgram[] | null>(null);
   const [keyText, setKeyText] = useState(settings['ai.api_key']);
-  const keyField = useRef<HTMLInputElement>(null);
+  /** The user typed in the key field since it was last saved. */
+  const keyTyped = useRef(false);
 
   const switchTo = useMutation({
     // One switch at a time, in the order asked: a port saved as focus leaves the field, then the
@@ -113,8 +114,9 @@ function ProgramSettings() {
     onSuccess: (_, to) => {
       setPortText(String(to.port));
       setPortError(null);
-      // The key went with the old program; a key being typed now is for the new one.
-      if (document.activeElement !== keyField.current) setKeyText('');
+      // The key went with the old program (AI-25). Only one being typed now is for the new one: an
+      // old key still showing in a focused field must not be saved again.
+      if (!keyTyped.current) setKeyText('');
     },
     onError: (e) => toast.error(e),
     onSettled: () => void qc.invalidateQueries({ queryKey: settingsKeys.all }),
@@ -147,7 +149,8 @@ function ProgramSettings() {
       const saved = await repos.settings.getAll();
       connectAi(platform.ai, saved);
       qc.setQueryData(settingsKeys.all, saved);
-      await qc.invalidateQueries({ queryKey: aiKeys.status });
+      // Not awaited: a program chosen next shouldn't wait for the status to answer.
+      void qc.invalidateQueries({ queryKey: aiKeys.status });
     },
     onError: (e) => toast.error(e),
   });
@@ -230,14 +233,20 @@ function ProgramSettings() {
             <label htmlFor={`${ids}-key`}>Access key</label>
             <div className="row">
               <input
-                ref={keyField}
                 id={`${ids}-key`}
                 type="password"
                 autoComplete="off"
                 value={keyText}
                 aria-describedby={`${ids}-key-note`}
-                onChange={(e) => setKeyText(e.target.value)}
-                onBlur={() => saveKey.mutate(keyText)}
+                onChange={(e) => {
+                  keyTyped.current = true;
+                  setKeyText(e.target.value);
+                }}
+                onBlur={() => {
+                  if (!keyTyped.current) return;
+                  keyTyped.current = false;
+                  saveKey.mutate(keyText);
+                }}
               />
               <span id={`${ids}-key-note`} className="small muted">
                 Optional. Only if you started the program with one.

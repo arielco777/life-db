@@ -632,6 +632,28 @@ describe('Settings → AI (AI-1…3, AI-8, AI-14)', () => {
       expect(screen.getByLabelText('Access key')).toHaveValue('k3y');
     });
 
+    it('a saved key is never saved again for a new port just by passing through its field (AI-25)', async () => {
+      const platform = fakePlatform();
+      platform.aiStatus = { running: true, models: [CPP] };
+      const app = await open(platform, {
+        'ai.enabled': true,
+        'ai.program': 'llama_cpp',
+        'ai.port': 9931,
+        'ai.api_key': 'OLD',
+      });
+      const port = await screen.findByLabelText('Port');
+      await app.user.clear(port);
+      await app.user.type(port, '12000');
+      await app.user.click(screen.getByLabelText('Access key'));
+      await app.user.click(screen.getByRole('heading', { name: 'AI companion' }));
+      await waitFor(async () => expect((await app.saved())['ai.port']).toBe(12000));
+      await waitFor(() => expect(screen.getByLabelText('Access key')).toHaveValue(''));
+      expect((await app.saved())['ai.api_key']).toBe('');
+      expect(platform.ai.setConnection.mock.calls.map(([c]) => `${c.port}:${c.apiKey}`)).not.toContain(
+        '12000:OLD',
+      );
+    });
+
     it('a key typed for one program is cleared when choosing another', async () => {
       const platform = fakePlatform();
       platform.aiStatus = { running: true, models: [CPP] };
