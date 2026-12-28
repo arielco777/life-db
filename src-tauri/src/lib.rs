@@ -110,6 +110,7 @@ pub fn run() {
             commands::lock_now,
             commands::ai_status,
             commands::ai_pull,
+            commands::ai_check,
             commands::ai_route,
             commands::ai_chat,
             commands::ai_embed,
