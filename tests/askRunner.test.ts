@@ -1,3 +1,4 @@
+import type { RouteResult } from '@/domain/services/ai/route';
 import { QueryClient } from '@tanstack/react-query';
 import { fakePlatform } from './fakePlatform';
 import { setup } from './helpers';
@@ -340,6 +341,36 @@ describe('ask runner (task 74.2, AI-6..13)', () => {
     // The route prompt lists the periods with their dates.
     expect(w.platform.aiRequests[0]!.messages[0]!.content).toContain(
       '"last month" = 2026-07-01 to 2026-07-31',
+    );
+  });
+
+  it('uses the model’s dates for a range, and its own reading otherwise (AI-28)', async () => {
+    const w = await world();
+    const range = (from: string, to: string) => ({ kind: 'range' as const, from, to });
+    let chatId: string | null = null;
+    const periodFor = async (question: string, period?: RouteResult['period']) => {
+      w.platform.aiRoutes.push(route({ type: 'period', ...(period && { period }) }));
+      w.platform.aiAnswers.push('Fine.');
+      chatId = await w.runner.ask(chatId, question);
+      await w.settled();
+      return ((await w.messages(chatId)).at(-1)!.route as RouteResult).period;
+    };
+    const since = 'What did I do since August 5?';
+    const fromModel = range('2026-08-05', '2026-08-14');
+    expect(await periodFor(since, fromModel)).toEqual(fromModel);
+    // Nothing usable from the model: the whole month so far, as before.
+    const month = range('2026-08-01', '2026-08-14');
+    for (const bad of [
+      undefined,
+      { kind: 'all' as const },
+      { kind: 'last_days' as const, days: 9 },
+      range('2026-08-14', '2026-08-05'),
+      range('2026-08-15', '2026-08-20'),
+    ])
+      expect(await periodFor(since, bad), JSON.stringify(bad)).toEqual(month);
+    // A time on its own still wins over the model.
+    expect(await periodFor('What did I do last month?', fromModel)).toEqual(
+      range('2026-07-01', '2026-07-31'),
     );
   });
 

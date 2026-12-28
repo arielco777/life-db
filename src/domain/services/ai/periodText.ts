@@ -209,6 +209,51 @@ export function periodFromText(question: string, today: ISODate, weekStart: Week
   return null;
 }
 
+// ───────── Periods the model reads better (AI-28) ─────────
+
+const ANY_MONTH = MONTH.replace('(', '(?:');
+const NTH = '\\d{1,2}(?:st|nd|rd|th)';
+const SEASON = `(?:${Object.keys(SEASONS).join('|')})`;
+const A_YEAR = '(?:19|20)\\d{2}\\b';
+/** "August 5, 2025", "5 August", "the 5th", "2026-08-05". */
+const DATE = `(?:${ANY_MONTH}\\s+(?:the\\s+)?\\d{1,2}(?:st|nd|rd|th)?\\b(?:,?\\s+${A_YEAR})?|\\d{1,2}(?:st|nd|rd|th)?\\s+(?:of\\s+)?${ANY_MONTH}|${NTH}\\b|\\d{4}-\\d{2}-\\d{2})`;
+/** Any one time. "May" and "March" are always months here: a range word stands before them. */
+const A_TIME = `(?:${DATE}|${ANY_MONTH}|(?:mon|tues|wednes|thurs|fri|satur|sun)days?\\b|${SEASON}\\b|${A_YEAR}|today\\b|yesterday\\b|(?:this|last|past|previous)\\s+(?:weekend|week|month|year|${SEASON}|(?:mon|tues|wednes|thurs|fri|satur|sun)day|${ANY_MONTH})\\b)`;
+/** The other end of a range may be only a number: "March 3 to 10". */
+const OTHER_END = `(?:on\\s+)?(?:the\\s+)?(?:${A_TIME}|\\d{1,2}\\b)`;
+const RANGES = [
+  `\\b(?:since|until|till|before|after)\\s+(?:on\\s+)?(?:the\\s+)?${A_TIME}`,
+  `\\bbetween\\s+(?:the\\s+)?${A_TIME}\\s+and\\s+${OTHER_END}`,
+  `\\b${A_TIME}\\s*(?:[-–—]|\\b(?:to|through|until|till)\\b)\\s*${OTHER_END}`,
+  `\\b\\d{1,2}\\s*[-–—]\\s*\\d{1,2}\\s+(?:of\\s+)?${ANY_MONTH}`,
+  // Next to another month, these two are months as well.
+  `\\b${ANY_MONTH}\\s+(?:and|or)\\s+(?:in\\s+)?(?:may|march)\\b`,
+  // Part of a month, season or year. "Early last month" isn't one: "Did I wake up early last month?"
+  `\\b(?:(?:first|second|third|fourth|last)\\s+(?:week|half)|start|beginning|middle|end)\\s+of\\s+(?:(?:the|this|last)\\s+)?(?:${ANY_MONTH}|(?:${SEASON}|month|year)\\b|${A_YEAR})`,
+  `\\b(?:early|mid|late)[-\\s]+(?:${ANY_MONTH}|${SEASON}\\b)`,
+].map((r) => new RegExp(r));
+const DATES = new RegExp(`\\b${DATE}`, 'g');
+/** A month on its own. "May" and "march" are verbs too, so only with a word that makes them months. */
+const BARE_MONTH = new RegExp(
+  `\\b(${MONTHS.filter((m) => m !== 'may' && m !== 'march').join('|')})\\b|\\b(?:in|during|of|since|for)\\s+(may|march)\\b|\\b(may|march)\\s+\\d{4}\\b`,
+  'g',
+);
+
+/**
+ * Whether the question names a range, several dates or months, or a part of a month: the model
+ * reads those, and `periodFromText` would take the whole month (AI-28). The word that says so
+ * must be next to a time: "since August 5", but not "Did I wake up early last week?".
+ */
+export function leavesPeriodToModel(question: string): boolean {
+  const q = question.toLowerCase().replace(/[’']/g, '');
+  if (RANGES.some((re) => re.test(q))) return true;
+  const dates = q.match(DATES) ?? [];
+  const months = [...q.replace(DATES, ' ').matchAll(BARE_MONTH)].map((m) => m[1] ?? m[2] ?? m[3]!);
+  // "August 5" and "August" in one question are about the same time.
+  const others = months.filter((m) => !dates.some((d) => d.includes(m.slice(0, 3))));
+  return new Set([...dates, ...others]).size > 1;
+}
+
 /** The phrases above with their dates, for the route prompt (models copy dates better than they count). */
 export function periodHints(today: ISODate, weekStart: WeekStart): string[] {
   const out: string[] = [];
