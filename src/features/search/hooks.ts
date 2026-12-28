@@ -7,7 +7,7 @@ import {
   type SearchResults,
   type SearchType,
 } from '@/domain/repositories';
-import { useIndexerSnapshot } from '@/app/JournalIndexerProvider';
+import { useIndexerSnapshot, useJournalIndexer } from '@/app/JournalIndexerProvider';
 import { entryText } from '@/domain/services/ai/chunks';
 import { excerptAround, toFtsQuery } from '@/domain/services/searchQuery';
 import type { ISODate, UUID } from '@/domain/types';
@@ -108,11 +108,13 @@ const MEANING_SNIPPET_CHARS = 140;
  * browsing. Entries the word search already lists aren't repeated (`shown`). A new search,
  * or a setting turned off, cancels the one before: the query's key changes, and TanStack
  * aborts a fetch nobody watches any more. Within 2 s (`meaningSearch` keeps the limit).
+ * An index made by another model is built again (SEM-3); until then there are only word results.
  */
 export function useMeaningSearch(q: string, filters: SearchFilters, shown: ReadonlySet<UUID>) {
   const repos = useRepositories();
   const { ai } = usePlatform();
   const settings = useSettings();
+  const indexer = useJournalIndexer();
   const index = useIndexerSnapshot();
   const allowed =
     settings['ai.enabled'] &&
@@ -135,9 +137,16 @@ export function useMeaningSearch(q: string, filters: SearchFilters, shown: Reado
       settings['ai.port'],
     ] as const,
     queryFn: async ({ signal }): Promise<MeaningItem[]> => {
-      const found = await meaningSearch(repos, ai, settings, q, filters, signal, { recheck: true });
+      const { matches, stale } = await meaningSearch(repos, ai, settings, q, filters, signal, {
+        recheck: true,
+      });
+      if (stale) {
+        await indexer.clear();
+        // A failed search isn't kept, so the same words are searched again on the new index.
+        throw new Error('The search index is being built again.');
+      }
       const items: MeaningItem[] = [];
-      for (const m of found) {
+      for (const m of matches) {
         const entry = await repos.journal.get(m.entryId);
         if (!entry || entry.keepFromAi) continue;
         const text = entryText(entry.title, entry.body);

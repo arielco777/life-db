@@ -94,7 +94,9 @@ export async function companionJournal(
   // Started first: it runs while the words are searched.
   const similar =
     meaning && words.length && q.type === 'journal'
-      ? meaningSearch(repos, meaning.ai, settings, q.words.join(' '), filters, meaning.signal).catch(() => [])
+      ? meaningSearch(repos, meaning.ai, settings, q.words.join(' '), filters, meaning.signal)
+          .then((r) => r.matches)
+          .catch(() => [])
       : [];
   // One search per word, so an entry matching any of them counts (search needs all words).
   const queries = words.length ? [...new Set(words.map((w) => w.toLocaleLowerCase()))] : [''];
@@ -159,7 +161,7 @@ export function companionTagDays(
 /** The search model the index is built with, as the indexer found it ready. */
 export interface IndexModel {
   model: string;
-  /** Ollama's digest: vectors from another digest aren't comparable (SEM-3). */
+  /** Vectors from another digest aren't comparable (SEM-3); '' while the program reports none. */
   digest: string;
   /** Put before each chunk's text (design §3). */
   documentPrefix: string;
@@ -170,6 +172,9 @@ export interface IndexModel {
  * chunks whose text changed are sent to the search model, in one request per entry, and the
  * result is stored with the entry's state row. Nothing with journal access off (SEM-8).
  * Returns how many entries it looked at; 0 means none were pending.
+ *
+ * A vector of another length than the stored ones means that the model was replaced, even if its
+ * digest doesn't say so: then the whole index is dropped, and every entry is pending again.
  */
 export async function indexBatch(
   repos: Pick<JournalRepositories, 'journal' | 'journalChunks'>,
@@ -180,6 +185,7 @@ export async function indexBatch(
 ): Promise<number> {
   if (!settings['ai.journal_access']) return 0;
   const ids = await repos.journalChunks.pending(model, limit);
+  let dims = ids.length ? await repos.journalChunks.dims(model) : null;
   for (const id of ids) {
     if (signal.aborted) break;
     const entry = await repos.journal.get(id);
@@ -197,6 +203,14 @@ export async function indexBatch(
           signal,
         )
       : [];
+    if (vectors[0]) {
+      if (signal.aborted) break;
+      if (dims !== null && vectors[0].length !== dims) {
+        await dropIndex(repos);
+        break;
+      }
+      dims = vectors[0].length;
+    }
     const vectorOf = new Map(changed.map((c, i) => [c.seq, vectors[i]!]));
     const stored: NewChunk[] = chunks.map((c) => {
       const v = vectorOf.get(c.seq);
@@ -342,6 +356,15 @@ export interface MeaningMatch {
   checked: boolean;
 }
 
+export interface MeaningResult {
+  matches: MeaningMatch[];
+  /**
+   * The query's vector isn't as long as the index's, so another model made the index (V1.4.2,
+   * SEM-3): it can't be searched, and has to be built again.
+   */
+  stale: boolean;
+}
+
 /** Candidates looked at before the filters, and kept after them (design §4.2 steps 2–3). */
 const MEANING_CANDIDATES = 20;
 
@@ -403,6 +426,8 @@ interface Candidate {
  * With `recheck` (Search, not Ask), the chosen chat model then says which are really about the
  * query. Without a usable answer, the closest are returned, with `checked` false.
  *
+ * With `stale` in the result, nothing can be found until the index is built again.
+ *
  * It resolves within about `limitMs`: with nothing if there's no vector by then. A late request
  * isn't cancelled, because it may be loading its model for the next search; its answer is
  * dropped. Aborting `signal` (a new search) cancels it and rejects.
@@ -415,7 +440,7 @@ export async function meaningSearch(
   filters: SearchFilters,
   signal: AbortSignal,
   { recheck: wanted = false, limitMs = MEANING_LIMIT_MS }: { recheck?: boolean; limitMs?: number } = {},
-): Promise<MeaningMatch[]> {
+): Promise<MeaningResult> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const limit = new Promise<typeof LATE>((resolve) => (timer = setTimeout(() => resolve(LATE), limitMs)));
   try {
@@ -436,21 +461,24 @@ async function findSimilar(
   signal: AbortSignal,
   wanted: boolean,
   inTime: <T>(work: Promise<T>) => Promise<T | typeof LATE>,
-): Promise<MeaningMatch[]> {
+): Promise<MeaningResult> {
+  const nothing: MeaningResult = { matches: [], stale: false };
   const model = settings['ai.embed_model'];
-  if (!settings['ai.enabled'] || !settings['ai.journal_access'] || !model || !query.trim()) return [];
-  if (filters.types?.length && !filters.types.includes('journal_entry')) return [];
+  if (!settings['ai.enabled'] || !settings['ai.journal_access'] || !model || !query.trim()) return nothing;
+  if (filters.types?.length && !filters.types.includes('journal_entry')) return nothing;
 
   const memory = memoryOf(repos);
   if (memory.model !== model) memory.load(model, await repos.journalChunks.forModel(model));
-  if (!memory.size) return [];
+  if (!memory.size) return nothing;
 
   const info = embedModelInfo(model);
   const vectors = await inTime(ai.embed(model, [info.queryPrefix + query.trim()], signal));
-  if (vectors === LATE) return [];
+  if (vectors === LATE) return nothing;
   const [vector] = vectors;
   const { dims, index, rows, groups } = memory.pack();
-  if (!vector || vector.length !== dims) return [];
+  // No vectors: the index was cleared while waiting.
+  if (!vector || !dims) return nothing;
+  if (vector.length !== dims) return { matches: [], stale: true };
   const found = topK(normalize(Float32Array.from(vector)), index, dims, MEANING_CANDIDATES, { groups }).map(
     (m) => ({ chunk: rows[m.row]!, similarity: m.similarity }),
   );
@@ -463,7 +491,7 @@ async function findSimilar(
   for (const f of found) if (!allowed.has(f.chunk.entryId)) memory.forget(f.chunk.entryId);
   // The candidates, most similar first: what the recheck is given.
   const candidates = found.filter((f) => allowed.get(f.chunk.entryId)).slice(0, RECHECK_CANDIDATES);
-  if (!candidates.length) return [];
+  if (!candidates.length) return nothing;
 
   const { kept, readable } =
     wanted && settings['ai.model']
@@ -471,11 +499,12 @@ async function findSimilar(
       : { kept: null, readable: candidates };
   if (signal.aborted) throw new AiError('cancelled');
   // SEM-6: without a recheck, the closest at or above the model's floor and near the best.
-  return (kept ?? closeEnough(readable, info)).map((c) => ({
+  const matches = (kept ?? closeEnough(readable, info)).map((c) => ({
     entryId: c.chunk.entryId,
     similarity: c.similarity,
     start: c.chunk.start,
     length: c.chunk.length,
     checked: kept !== null,
   }));
+  return { matches, stale: false };
 }

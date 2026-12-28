@@ -155,19 +155,40 @@ export function createJournalChunkRepository(ctx: RepoContext): JournalChunkRepo
       await db.transaction(clearChunksStatements());
     },
     async removeOtherModels(model, digest) {
+      if (!digest) {
+        await db.transaction([
+          { sql: 'DELETE FROM journal_chunks WHERE model <> ?', params: [model] },
+          { sql: 'DELETE FROM journal_index_state WHERE model <> ?', params: [model] },
+        ]);
+        return;
+      }
+      // Made by another digest, or by an unknown one when the model is known to have changed.
+      const outdated = `model_digest <> ? AND (model_digest <> '' OR EXISTS (
+        SELECT 1 FROM journal_index_state o WHERE o.model = ? AND o.model_digest NOT IN ('', ?)))`;
       await db.transaction([
         {
           sql: `DELETE FROM journal_chunks
                  WHERE model <> ?
                     OR entry_id IN (SELECT entry_id FROM journal_index_state
-                                     WHERE model = ? AND model_digest <> ?)`,
-          params: [model, model, digest],
+                                     WHERE model = ? AND ${outdated})`,
+          params: [model, model, digest, model, digest],
         },
         {
-          sql: 'DELETE FROM journal_index_state WHERE model <> ? OR model_digest <> ?',
-          params: [model, digest],
+          sql: `DELETE FROM journal_index_state WHERE model <> ? OR (${outdated})`,
+          params: [model, digest, model, digest],
+        },
+        {
+          sql: "UPDATE journal_index_state SET model_digest = ? WHERE model = ? AND model_digest = ''",
+          params: [digest, model],
         },
       ]);
+    },
+    async dims(model) {
+      const [row] = await db.query<{ dims: number }>(
+        'SELECT dims FROM journal_chunks WHERE model = ? LIMIT 1',
+        [model],
+      );
+      return row?.dims ?? null;
     },
     async pending(model, limit) {
       const rows = await db.query<{ id: string }>(

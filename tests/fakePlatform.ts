@@ -61,6 +61,8 @@ export function fakePlatform(info: Partial<DataInfo> = {}) {
      * itself.
      */
     aiVectors: new Map<string, number[]>(),
+    /** How long its vectors are: another length is another model. */
+    aiDims: 512,
     /** When set, the next route, chat, embed or pull rejects with it. */
     aiError: null as AiError | null,
     /** Everything sent to the model, whole (NFR-52, NFR-53). */
@@ -77,19 +79,19 @@ export function fakePlatform(info: Partial<DataInfo> = {}) {
     if (signal.aborted) throw new AiError('cancelled');
   };
   /** Set vectors use the first dimensions; every other text gets one of its own after them. */
-  const DIMS = 512;
   const OWN_FROM = 16;
   const ownDimension = new Map<string, number>();
   const vectorOf = (text: string): number[] => {
-    const vector = new Array<number>(DIMS).fill(0);
+    const vector = new Array<number>(state.aiDims).fill(0);
     const set = [...state.aiVectors].find(([key]) => text.includes(key))?.[1];
     if (set) {
       if (set.length > OWN_FROM) throw new Error(`Set vectors have at most ${OWN_FROM} numbers`);
       set.forEach((x, i) => (vector[i] = x));
       return vector;
     }
-    if (!ownDimension.has(text)) ownDimension.set(text, OWN_FROM + (ownDimension.size % (DIMS - OWN_FROM)));
-    vector[ownDimension.get(text)!] = 1;
+    if (!ownDimension.has(text))
+      ownDimension.set(text, OWN_FROM + (ownDimension.size % (state.aiDims - OWN_FROM)));
+    vector[ownDimension.get(text)! % state.aiDims] = 1;
     return vector;
   };
   const ai = {
