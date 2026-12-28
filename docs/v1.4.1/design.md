@@ -208,7 +208,8 @@ As before, a period read from the question wins over the model's. Tests: each ph
 Built in #230, after "When did I feel overwhelmed?" was answered as a period question.
 
 - **Route prompt:** the `journal` type also covers when the user felt, thought or experienced something, not only what they wrote.
-- **Correction in resolve** (V1.4.0 design §4.2): if the model picks `period`, `what_changed` or `connections` but gives `words`, and the question mentions no time (`periodFromText` finds nothing), the question is treated as `journal`. For `what_changed` and `connections`, only when the question names no habit either.
+- **Correction before resolve** (`journalRoute` in `resolve.ts`; `askRunner` calls it after `focusRoute` and before `resolve`, V1.4.0 design §4.2): if the model picks `period`, `what_changed` or `connections` but gives `words`, and the question **mentions no time**, the route becomes `journal`. It keeps the words and drops the model's period and any names. For `what_changed` and `connections`, only when the question names none of the user's habits (all of them, not only those the model listed). `none` is never corrected, so unrelated questions don't start searching the journal.
+- **Mentions no time:** `periodFromText` finds nothing, **and** the question has no digit and no time word: today, tonight, yesterday, day(s), week(s), weekend(s), month(s), year(s), a weekday, a season or a month name. "May" isn't in the list, because it's also an ordinary word. The second part catches times `periodFromText` can't read, such as "Aug 5–9" or "on Monday"; the cost is that "The day I got lost" counts as mentioning a time.
 - **Known limits:** some journal questions, such as "When did I last see an old friend?" or "The day I got lost", are still sorted as `period`.
 
 ## 4b. Test copy (DIST-7)
