@@ -10,6 +10,7 @@ import type { Settings } from '@/domain/types';
 import { AiStatusNote } from '@/features/ask/AiStatusNote';
 import {
   connectAi,
+  modelLabel,
   PROGRAMS,
   programName,
   RECOMMENDED_HINT,
@@ -361,6 +362,10 @@ function ModelSelect({
   onChange: (model: string) => void;
 }) {
   const id = useId();
+  // Two files with the same name in different folders are told apart by their whole paths.
+  const labels = models.map((m) => modelLabel(m.name));
+  const nameOf = (name: string) =>
+    labels.filter((l) => l === modelLabel(name)).length > 1 ? name : modelLabel(name);
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
@@ -372,12 +377,12 @@ function ModelSelect({
         )}
         {missing && (
           <option value={value} disabled>
-            {value} (not in {program})
+            {nameOf(value)} (not in {program})
           </option>
         )}
         {models.map((m) => (
           <option key={m.name} value={m.name}>
-            {m.sizeBytes > 0 ? `${m.name} (${modelSize(m.sizeBytes)})` : m.name}
+            {m.sizeBytes > 0 ? `${nameOf(m.name)} (${modelSize(m.sizeBytes)})` : nameOf(m.name)}
           </option>
         ))}
       </select>
@@ -391,6 +396,8 @@ const PAUSED: Record<IndexPause, (program: string) => string> = {
   journal_access_off: () => 'journal access is off',
   no_search_model: () => 'no search model is chosen',
   search_model_missing: (name) => `the search model isn't in ${name} any more`,
+  needs_key: (name) => `${name} needs an access key`,
+  program_loading: (name) => `${name} is loading a model`,
   program_not_running: (name) => `${name} isn't running`,
 };
 

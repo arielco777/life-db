@@ -42,6 +42,14 @@ export const PROGRAMS: Record<AiProgram, ProgramInfo> = {
 export const programName = (program: AiProgram): string =>
   program === 'openai' ? 'your AI program' : PROGRAMS[program].name;
 
+/**
+ * A model's name to show: llama.cpp started with a file names the model by the file's whole path,
+ * so only the file's name is shown. The full name is what's saved and sent. Names with a publisher
+ * ("ggml-org/mxbai-embed-large-v1") aren't paths and stay whole.
+ */
+export const modelLabel = (name: string): string =>
+  /^(?:[/\\~]|\.{1,2}[/\\]|[a-z]:[/\\])|\.gguf$/i.test(name) ? name.split(/[/\\]/).at(-1) || name : name;
+
 /** AI-20: ports from 1024 to 65535; the address is always 127.0.0.1. */
 export const validPort = (port: number): boolean => Number.isInteger(port) && port >= 1024 && port <= 65535;
 

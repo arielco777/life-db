@@ -5,6 +5,7 @@ import { ChatLog } from './ChatLog';
 import { exampleQuestions } from './examples';
 import { useChat, useChats } from './hooks';
 import { QuestionBox } from './QuestionBox';
+import { modelLabel } from './programs';
 import { useAiStatus } from './useAiStatus';
 import { useAskRun, useAskRunner } from '@/app/AskRunnerProvider';
 import { useGoals } from '@/features/goals/hooks';
@@ -116,7 +117,7 @@ export function AskPage() {
                     <Link to="/settings/ai">Settings → AI</Link>
                   </div>
                 )}
-                {status.state.kind === 'ready' && <Footer model={status.state.model} />}
+                {status.state.kind === 'ready' && <Footer model={modelLabel(status.state.model)} />}
               </div>
             </>
           )}

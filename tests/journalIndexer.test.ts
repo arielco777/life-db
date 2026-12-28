@@ -240,6 +240,34 @@ describe('journal indexer (task 77.2)', () => {
     ]);
   });
 
+  it('says when the program wants a key or is loading, not that the model is gone (AI-22)', async () => {
+    const models = [{ name: MODEL, sizeBytes: 1, kind: 'embedding' as const, digest: 'd1' }];
+    for (const [waiting, reason, wait] of [
+      [{ needsKey: true }, 'needs_key', TIMING.retryMs],
+      [{ loading: true }, 'program_loading', TIMING.wakeMs],
+    ] as const) {
+      const w = await world();
+      w.platform.aiStatus = { running: true, ...waiting, models: [] };
+      await started(w);
+      expect(w.indexer.getSnapshot()).toMatchObject({ state: 'paused', reason, total: 3 });
+      // It goes on by itself, sooner after loading.
+      w.platform.aiStatus = { running: true, models };
+      await tick(wait - 1);
+      expect(w.indexer.getSnapshot().state).toBe('paused');
+      await tick(1);
+      expect(w.indexer.getSnapshot().state).toBe('indexing');
+      w.indexer.close();
+    }
+    // Asked again elsewhere (a key saved, Check again): at once.
+    const w = await world();
+    w.platform.aiStatus = { running: true, needsKey: true, models: [] };
+    await started(w);
+    w.platform.aiStatus = { running: true, models };
+    w.queryClient.setQueryData(aiKeys.statusFor('llama_cpp', 9931), w.platform.aiStatus);
+    await settle();
+    expect(w.indexer.getSnapshot().state).toBe('indexing');
+  });
+
   it('keeps the index while the program doesn’t say which model it is (SEM-3)', async () => {
     const w = await started(await world({ ...ON }, 2));
     let looks = 0;

@@ -1,5 +1,5 @@
 import type { AiState } from './aiState';
-import { PROGRAMS } from './programs';
+import { modelLabel, PROGRAMS } from './programs';
 import type { AiProgram } from '@/domain/types';
 import { useSettings } from '@/features/settings/hooks';
 import { usePlatform } from '@/platform/PlatformProvider';
@@ -46,9 +46,9 @@ export function statusText(
     case 'no_structured':
       return "This model or program can't give the structured answers Life DB needs. Try another model, or Ollama.";
     case 'model_missing':
-      return `${state.model} isn't in ${inName} any more. Choose another model.`;
+      return `${modelLabel(state.model)} isn't in ${inName} any more. Choose another model.`;
     case 'ready':
-      return `${name} is running with ${state.model}.`;
+      return `${name} is running with ${modelLabel(state.model)}.`;
   }
 }
 

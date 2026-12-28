@@ -1,7 +1,7 @@
 import { setup } from './helpers';
 import { DEFAULT_SETTINGS } from '@/domain/types';
 import { aiKeys } from '@/features/ask/keys';
-import { PROGRAMS, programName, switchProgram } from '@/features/ask/programs';
+import { modelLabel, PROGRAMS, programName, switchProgram } from '@/features/ask/programs';
 
 // Other AI programs on this computer: settings and switching (V1.4.2, task 81.1; AI-20, AI-25).
 
@@ -48,6 +48,19 @@ describe('AI program settings (AI-20, AI-25)', () => {
     expect(programName('llama_cpp')).toBe('llama.cpp');
     expect(programName('openai')).toBe('your AI program');
   });
+});
+
+describe('model names to show', () => {
+  it.each([
+    ['/home/me/models/qwen2.5-7b-instruct.gguf', 'qwen2.5-7b-instruct.gguf'],
+    [String.raw`C:\models\gemma.gguf`, 'gemma.gguf'],
+    ['../models/gemma', 'gemma'],
+    ['models/gemma.gguf', 'gemma.gguf'],
+    // Not paths: the first part says who made it.
+    ['ggml-org/mxbai-embed-large-v1:F16', 'ggml-org/mxbai-embed-large-v1:F16'],
+    ['qwen2.5:7b', 'qwen2.5:7b'],
+    ['', ''],
+  ])('%s → %s', (name, label) => expect(modelLabel(name)).toBe(label));
 });
 
 describe('switching program or port (design §2)', () => {

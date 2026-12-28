@@ -309,6 +309,8 @@ describe('Settings → AI (AI-1…3, AI-8, AI-14)', () => {
       ['no_search_model', 'no search model is chosen'],
       ['search_model_missing', "the search model isn't in Ollama any more"],
       ['program_not_running', "Ollama isn't running"],
+      ['needs_key', 'Ollama needs an access key'],
+      ['program_loading', 'Ollama is loading a model'],
     ] as const) {
       indexer.set({ state: 'paused', reason, ready: 5, total: 9 });
       expect(screen.getByText(`Search by meaning: Paused: ${text}`)).toBeInTheDocument();
@@ -551,6 +553,24 @@ describe('Settings → AI (AI-1…3, AI-8, AI-14)', () => {
       expect(screen.queryByRole('button', { name: /^Download/ })).not.toBeInTheDocument();
       expect(screen.getByRole('option', { name: 'qwen2.5-7b-instruct' })).toBeInTheDocument();
       expect(screen.getByText(/start llama.cpp in router mode with an embedding model/)).toBeInTheDocument();
+    });
+
+    it('shows a model named by its file’s path as the file, and saves the whole name', async () => {
+      const platform = fakePlatform();
+      const file = (name: string) => ({ ...CPP, name });
+      platform.aiStatus = { running: true, models: [file('/home/me/a/qwen.gguf')] };
+      const app = await open(platform, { 'ai.enabled': true, 'ai.program': 'llama_cpp', 'ai.port': 9931 });
+      expect(await screen.findByText('llama.cpp is running with qwen.gguf.')).toBeInTheDocument();
+      expect(screen.getByRole('option', { name: 'qwen.gguf' })).toBeInTheDocument();
+      await waitFor(async () => expect((await app.saved())['ai.model']).toBe('/home/me/a/qwen.gguf'));
+      // Two files with the same name are told apart.
+      platform.aiStatus = {
+        running: true,
+        models: [file('/home/me/a/qwen.gguf'), file('/home/me/b/qwen.gguf')],
+      };
+      await app.user.click(await button('Check again'));
+      expect(await screen.findByRole('option', { name: '/home/me/b/qwen.gguf' })).toBeInTheDocument();
+      expect(screen.getByRole('option', { name: '/home/me/a/qwen.gguf' })).toBeInTheDocument();
     });
 
     it('waits for a choice when another program offers models', async () => {

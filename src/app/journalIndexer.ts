@@ -18,7 +18,21 @@ import { AiError, type AiService } from '@/platform/PlatformService';
 
 /** Why indexing isn't running (SEM-3), in the order they're told. */
 export type IndexPause =
-  'companion_off' | 'journal_access_off' | 'no_search_model' | 'search_model_missing' | 'program_not_running';
+  | 'companion_off'
+  | 'journal_access_off'
+  | 'no_search_model'
+  | 'program_not_running'
+  | 'needs_key'
+  | 'program_loading'
+  | 'search_model_missing';
+
+/** Those that end when the program is started, given its key, or done loading. */
+const WAITS_ON_PROGRAM: ReadonlySet<IndexPause | undefined> = new Set<IndexPause>([
+  'program_not_running',
+  'needs_key',
+  'program_loading',
+  'search_model_missing',
+]);
 
 export interface IndexerSnapshot {
   state: 'paused' | 'indexing' | 'ready' | 'failed';
@@ -136,13 +150,11 @@ export function createJournalIndexer({
   };
 
   const waitingOnProgram = () =>
-    snapshot.state === 'failed' ||
-    (snapshot.state === 'paused' &&
-      (snapshot.reason === 'program_not_running' || snapshot.reason === 'search_model_missing'));
+    snapshot.state === 'failed' || (snapshot.state === 'paused' && WAITS_ON_PROGRAM.has(snapshot.reason));
 
-  const retryLater = () => {
+  const retryLater = (ms = timing.retryMs) => {
     cancelNext?.();
-    cancelNext = later(timing.retryMs, () => void check());
+    cancelNext = later(ms, () => void check());
   };
 
   const paused = async (reason: IndexPause, model: string) => {
@@ -197,6 +209,16 @@ export function createJournalIndexer({
     if (!status?.running) {
       await paused('program_not_running', chosen);
       return retryLater();
+    }
+    // Neither lists its models, which doesn't mean that the search model is gone (AI-22).
+    if (status.needsKey) {
+      await paused('needs_key', chosen);
+      return retryLater();
+    }
+    if (status.loading) {
+      await paused('program_loading', chosen);
+      // Soon over, so not the long wait.
+      return retryLater(timing.wakeMs);
     }
     const found = searchModelState(status, chosen);
     if (found.kind !== 'ready') {
