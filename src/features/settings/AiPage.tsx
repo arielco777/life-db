@@ -97,11 +97,18 @@ function ProgramSettings() {
   const [found, setFound] = useState<FoundAiProgram[] | null>(null);
 
   const switchTo = useMutation({
-    mutationFn: (to: { program: AiProgram; port: number }) =>
-      switchProgram(repos, indexer, to, (saved) => {
+    // One switch at a time, in the order asked: a port saved as focus leaves the field, then the
+    // program whose click moved it, ends on that program. Nothing is disabled meanwhile, so no
+    // click is lost, however the browser moves focus.
+    scope: { id: 'ai-program-switch' },
+    mutationFn: async (to: { program: AiProgram; port: number }) => {
+      const now = await repos.settings.getAll();
+      if (now['ai.program'] === to.program && now['ai.port'] === to.port) return;
+      await switchProgram(repos, indexer, to, (saved) => {
         connectAi(platform.ai, saved);
         qc.setQueryData(settingsKeys.all, saved);
-      }),
+      });
+    },
     onSuccess: (_, to) => {
       setPortText(String(to.port));
       setPortError(null);
@@ -144,10 +151,10 @@ function ProgramSettings() {
     <>
       <fieldset
         className="stack"
-        disabled={switchTo.isPending}
+        aria-busy={switchTo.isPending || undefined}
         onBlur={(e) => {
-          // A typed port is saved when focus leaves the group. Not on leaving the field: saving
-          // disables the group, which would lose the click that moved focus to a program or button.
+          // A typed port is saved when focus leaves the group; within it, the control chosen decides
+          // (a program brings its own port).
           if (!staysInGroup(e) && portText !== String(port)) savePort();
         }}
       >

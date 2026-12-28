@@ -592,6 +592,19 @@ describe('Settings → AI (AI-1…3, AI-8, AI-14)', () => {
       expect(screen.getByLabelText('Port')).toHaveValue('9931');
     });
 
+    it('a click on a program’s name right after typing a port isn’t lost either', async () => {
+      const app = await open(withModels(QWEN), { 'ai.enabled': true });
+      const port = await screen.findByLabelText('Port');
+      await app.user.clear(port);
+      await app.user.type(port, '12000');
+      // The text can't take focus, so the port is saved first; the switch to llama.cpp follows.
+      await app.user.click(screen.getByText('llama.cpp'));
+      await waitFor(async () =>
+        expect(await app.saved()).toMatchObject({ 'ai.program': 'llama_cpp', 'ai.port': 9931 }),
+      );
+      await waitFor(() => expect(screen.getByLabelText('Port')).toHaveValue('9931'));
+    });
+
     it('a typed port is saved when focus leaves the group', async () => {
       const app = await open(withModels(QWEN), { 'ai.enabled': true });
       const port = await screen.findByLabelText('Port');
