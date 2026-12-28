@@ -86,7 +86,7 @@ The route, recheck and check schemas are parsed by `serde_json`, which isn't bui
 
 A range word alone isn't enough: "Did I wake up **early** last week?", "Did I stay up **till** late yesterday?", "What did I move **from** savings **to** checking last month?" and "the difference **between** my mood and my energy this month" must keep Life DB's exact reading. And the model isn't always better: for "last month" it answered "last 30 days". So the word must be **attached to a time**.
 
-A **time** is a date, a month, season or weekday name, a year, or today, yesterday, or this / last week, month, year or weekend. "May" and "March" count only in the forms `periodFromText` already accepts (not as verbs).
+A **time** is a date, a month, season or weekday name, a year, or today, yesterday, or this / last week, month, year or weekend. Inside `leavesPeriodToModel` only, "May" and "March" count only after in, during, of, since, for or a range word ("between March and May"), before a year, or as part of a date, so not as verbs; `periodFromText` itself is unchanged.
 
 `leavesPeriodToModel(text)` in `periodText.ts` is true for:
 1. `since`, `until`, `till`, `before` or `after`, then a time ("since August 5", "after June"), with an optional "the" or "on" between. "Since I moved in August" stays as today.
