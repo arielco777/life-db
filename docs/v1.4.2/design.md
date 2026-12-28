@@ -72,6 +72,14 @@ The status query key (`aiKeys.status`, today `['ai','status']`) and Search's mea
 - **Choosing by itself (AI-23):** llama.cpp with exactly one chat model, whose `status.value` (in router mode, where the list covers every cached model) isn't `unloaded` → that one. *Other program* → never; the user chooses.
 - **Identity (SEM-3):** `AiModel.digest` becomes an **identity** string: Ollama's digest; for llama.cpp the plain values (not a hash) of the program and only **fixed** fields of `meta` (`size`, `n_params`, `n_embd`, `n_vocab`), without the model id, which the index already stores as the model's name; for *Other program* the program and model id only. llama.cpp's `meta` can be null (while loading, or for a model the router hasn't loaded), so missing details mean **unknown**, not changed: the index is rebuilt only when both the stored and the new identity have their details and they differ, as in V1.4.1.
 - **Length safety net (SEM-3):** if a chunk vector's length differs from the index's stored `dims`, the indexer treats it as a new model (`prepareIndex`, rebuild). A swapped model with nothing pending sends no chunk embeds, so often only a **query** vector shows it, in Search or Ask: then `meaningSearch` returns no meaning results and `{ stale: true }` (today it silently returns nothing). Search's hook calls the indexer's `clear()`, which rebuilds; until then Search shows word results only. Ask just answers from the word matches.
+- **llama.cpp and embeddings (AI-24):** tried with llama.cpp 1.2.0. In router mode, an embedding model is listed but refused (*"This server does not support embeddings. Start it with `--embeddings`"*) unless embeddings are on for that model. `--embeddings` on the whole server limits it to embeddings, so for chat and search in one server it's set per model in the `--models-preset` file:
+
+  ```ini
+  [mxbai-embed-large-v1]
+  model = /path/to/mxbai-embed-large-v1.gguf
+  embeddings = true
+  ```
+
 - **Search settings (AI-24):** a search model whose name contains `mxbai-embed-large` uses the recommended model's query prefix, floor (0.47) and margin (0.07) (V1.4.1 design §3). Any other: no prefix, floor 0.47, margin 0.07.
 
 ### 3.4 Look for AI programs (AI-21)

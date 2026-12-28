@@ -73,7 +73,7 @@ Ollama keeps its own statuses (version, *too old*, cloud models). Every user-fac
 Life DB chooses a chat model by itself only when that's safe: for llama.cpp when it offers exactly one chat model and doesn't say it's unloaded, and never for *Other program*, whose list may include models that aren't loaded. Otherwise the user chooses.
 
 **AI-24 Search by meaning.** The search model (SEM-1) SHALL work through any AI program that offers embeddings. Its task prefixes, floor and margin come from the recommended search model when its name contains `mxbai-embed-large`. Other search models get no prefix and the default floor and margin (design §3.3). When the program can't embed, the search model list is empty with a message:
-- llama.cpp: *"llama.cpp isn't offering a search model. For search by meaning alongside chat, start llama.cpp in router mode with an embedding model as well."*
+- llama.cpp: *"llama.cpp isn't offering a search model. For search by meaning alongside chat, start llama.cpp in router mode with an embedding model as well, and turn on embeddings for that model."* llama.cpp lists an embedding model even when embeddings are off for it, so the user may instead see the indexer's error, which includes llama.cpp's own words (*"Start it with `--embeddings`"*).
 - Other program: *"This program isn't offering a search model. Load an embedding model in it."*
 
 Chat keeps working without one.
