@@ -69,10 +69,10 @@ Ollama keeps its own statuses (version, *too old*, cloud models). Every user-fac
 
 **AI-23 Models from other programs.** The Model list SHALL show the models the program offers, without sizes when it doesn't give them. There's no download for other programs. Instead: *"Load or download models in llama.cpp."* (or *"in your AI program"*). The recommended model (V1.4.0 design §3.4) is shown as a hint ("Life DB works best with Qwen2.5 7B Instruct"). Chat and search models are told apart where the program says which is which, and otherwise by name (design §3.3).
 
-Life DB chooses a chat model by itself only when that's safe: for llama.cpp when it offers exactly one chat model, and never for *Other program*, whose list may include models that aren't loaded. Otherwise the user chooses.
+Life DB chooses a chat model by itself only when that's safe: for llama.cpp when it offers exactly one chat model and doesn't say it's unloaded, and never for *Other program*, whose list may include models that aren't loaded. Otherwise the user chooses.
 
 **AI-24 Search by meaning.** The search model (SEM-1) SHALL work through any AI program that offers embeddings. Its task prefixes, floor and margin come from the recommended search model when its name contains `mxbai-embed-large`. Other search models get no prefix and the default floor and margin (design §3.3). When the program can't embed, the search model list is empty with a message:
-- llama.cpp: *"llama.cpp isn't offering a search model. For search by meaning alongside chat, start llama.cpp in router mode with an embedding model as well."* (Settings links llama.cpp's docs.)
+- llama.cpp: *"llama.cpp isn't offering a search model. For search by meaning alongside chat, start llama.cpp in router mode with an embedding model as well."*
 - Other program: *"This program isn't offering a search model. Load an embedding model in it."*
 
 Chat keeps working without one.
@@ -89,9 +89,9 @@ Chat keeps working without one.
 - **AI-2 / AI-3:** the statuses and model list name the chosen program (AI-22, AI-23). Downloads are Ollama only.
 - **AI-18 Privacy:** requests go only to the chosen program at `127.0.0.1` on the chosen port, under the same conditions as before.
 - **SEM-1:** the search model comes from the chosen program (AI-24).
-- **SEM-3 Model updates:** a model replaced under the same name is noticed by its **identity**: Ollama's digest, or for other programs the details they report about the model (design §3.3). As a safety net, a vector of a different length from the index's, while indexing or in a search, also rebuilds the index; until then Search shows word results only. A program that reports no details may update a model unnoticed if its vectors keep their length; *Clear search index* fixes that.
+- **SEM-3 Model updates:** a model replaced under the same name is noticed by its **identity**: Ollama's digest, or for llama.cpp the fixed details it reports about the model (design §3.3); details it doesn't report count as unknown, not as a change. As a safety net, a vector of a different length from the index's, while indexing or in a search, also rebuilds the index; until then Search shows word results only. A model updated without reported details may go unnoticed if its vectors keep their length; *Clear search index* fixes that.
 - **NFR-51 Local only:** the Rust guard allows `127.0.0.1` with any port from 1024 to 65535, and still refuses every other host (§7).
-- **DIST-5 / privacy statement:** "The AI companion uses an AI program on this computer (Ollama by default). Life DB only connects to that program on this computer. If you choose another program, what it does with your questions is up to it."
+- **DIST-5 / privacy statement:** "The AI companion uses an AI program on this computer (Ollama by default). The companion only connects to that program on this computer. If you choose another program, what it does with your questions is up to it."
 
 ## 6. Open questions
 
