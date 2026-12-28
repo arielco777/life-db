@@ -76,7 +76,7 @@ The status query key (`aiKeys.status`, today `['ai','status']`) and Search's mea
 
 ### 3.4 Look for AI programs (AI-21)
 
-`ai_find_programs() → { program, port, needsKey }[]`: for ports 11434, 9931, 8080 and 1234, in parallel with a 1 s timeout each, sending **no key**: `GET /api/version` (→ Ollama), else `GET /v1/models` (→ llama.cpp when its models have `owned_by: "llamacpp"`, on any of these ports; otherwise *Other program*). A 401/403 still counts as found, with `needsKey`. Only these four ports, only `127.0.0.1`.
+`ai_find_programs() → { program, port, needsKey }[]`: for ports 11434, 9931, 8080 and 1234, in parallel, with a 1 s limit **per request** (so a port can take up to 2 s), sending **no key**: `GET /api/version` (→ Ollama), else `GET /v1/models` (→ llama.cpp when its models have `owned_by: "llamacpp"`, on any of these ports; otherwise *Other program*). A 401/403 still counts as found, with `needsKey`, but can't be identified: it's listed as llama.cpp on port 9931 and *Other program* elsewhere. A 503 with "Loading model" is listed as llama.cpp. Anything that gives no list of models is left out. Only these four ports, only `127.0.0.1`.
 
 ### 3.5 Schema key order (AI-27)
 
