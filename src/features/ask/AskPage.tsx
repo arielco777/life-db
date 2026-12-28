@@ -111,6 +111,7 @@ export function AskPage() {
                       state={status.state}
                       checking={status.checking}
                       onCheckAgain={status.checkAgain}
+                      inAsk
                     />
                     <Link to="/settings/ai">Settings → AI</Link>
                   </div>

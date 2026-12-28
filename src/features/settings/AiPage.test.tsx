@@ -443,4 +443,256 @@ describe('Settings → AI (AI-1…3, AI-8, AI-14)', () => {
       await app.user.click(await button('Close'));
     }
   });
+
+  describe('AI program (V1.4.2, AI-20, AI-21, AI-25, AI-26)', () => {
+    const CPP: AiModel = { name: 'qwen2.5-7b-instruct', sizeBytes: 0, kind: 'chat', digest: '' };
+    const program = (name: string) => screen.findByRole('radio', { name });
+
+    it('switches program: clears models and key, sets the usual port, connects, clears the index', async () => {
+      const platform = withModels(QWEN, MXBAI);
+      const app = await open(platform, {
+        'ai.enabled': true,
+        'ai.model': QWEN.name,
+        'ai.embed_model': MXBAI.name,
+      });
+      expect(await program('Ollama')).toBeChecked();
+      expect(screen.queryByLabelText('Access key')).not.toBeInTheDocument();
+      // Nothing answers there yet, so no model is chosen by itself afterwards.
+      platform.aiStatus = { running: false, models: [] };
+      await app.user.click(await program('llama.cpp'));
+      await waitFor(() => expect(app.indexer.clear).toHaveBeenCalledOnce());
+      expect(await app.saved()).toMatchObject({
+        'ai.program': 'llama_cpp',
+        'ai.port': 9931,
+        'ai.model': '',
+        'ai.embed_model': '',
+        'ai.api_key': '',
+      });
+      expect(platform.aiConnection).toEqual({ program: 'llama_cpp', port: 9931, apiKey: '' });
+      expect(await screen.findByLabelText('Port')).toHaveValue('9931');
+      expect(screen.getByText(/Life DB talks only to llama.cpp at\s+127.0.0.1:9931/)).toBeInTheDocument();
+      expect(screen.queryByText(/If the program on this port sends your questions/)).not.toBeInTheDocument();
+      await app.user.click(await program('Other program (OpenAI-compatible)'));
+      expect(
+        await screen.findByText(
+          'Life DB only connects to this computer. If the program on this port sends your questions to an online service or another computer, they leave this computer with it.',
+        ),
+      ).toBeInTheDocument();
+      await waitFor(async () => expect((await app.saved())['ai.port']).toBe(8080));
+    });
+
+    it('takes a port from 1024 to 65535', async () => {
+      const app = await open(withModels(QWEN), { 'ai.enabled': true });
+      const port = await screen.findByLabelText('Port');
+      await app.user.clear(port);
+      await app.user.type(port, '80{Enter}');
+      expect(await screen.findByText('Enter a port from 1024 to 65535.')).toBeInTheDocument();
+      expect(port).toHaveAttribute('aria-invalid', 'true');
+      expect((await app.saved())['ai.port']).toBe(11434);
+      await app.user.clear(port);
+      await app.user.type(port, '11435{Enter}');
+      await waitFor(async () => expect((await app.saved())['ai.port']).toBe(11435));
+      expect(app.indexer.clear).toHaveBeenCalledOnce();
+      expect(screen.queryByText('Enter a port from 1024 to 65535.')).not.toBeInTheDocument();
+    });
+
+    it('looks for programs only when asked, and uses the one chosen', async () => {
+      const platform = withModels(QWEN);
+      const app = await open(platform, { 'ai.enabled': true });
+      expect(platform.ai.findPrograms).not.toHaveBeenCalled();
+      await app.user.click(await button('Look for AI programs'));
+      expect(
+        await screen.findByText(
+          'No AI program is answering on the usual ports. Start one, or enter its port.',
+        ),
+      ).toBeInTheDocument();
+      platform.aiFound = [
+        { program: 'ollama', port: 11434, needsKey: false },
+        { program: 'llama_cpp', port: 9931, needsKey: false },
+        { program: 'openai', port: 1234, needsKey: true },
+      ];
+      await app.user.click(await button('Look for AI programs'));
+      expect(await button('Use Other program on port 1234 (needs a key)')).toBeInTheDocument();
+      // The one in use changes nothing.
+      await app.user.click(await button('Use Ollama on port 11434'));
+      expect(app.indexer.clear).not.toHaveBeenCalled();
+      await app.user.click(await button('Use llama.cpp on port 9931'));
+      await waitFor(async () =>
+        expect(await app.saved()).toMatchObject({ 'ai.program': 'llama_cpp', 'ai.port': 9931 }),
+      );
+    });
+
+    it('keeps an access key as dots, saves it on leaving the field, and sends it to the program', async () => {
+      const platform = fakePlatform();
+      platform.aiStatus = { running: true, needsKey: true, models: [] };
+      const app = await open(platform, { 'ai.enabled': true, 'ai.program': 'llama_cpp', 'ai.port': 9931 });
+      expect(await screen.findByText('llama.cpp needs an access key. Add it below.')).toBeInTheDocument();
+      const key = screen.getByLabelText('Access key');
+      expect(key).toHaveAttribute('type', 'password');
+      expect(key).toHaveAttribute('autocomplete', 'off');
+      platform.aiStatus = { running: true, models: [CPP] };
+      await app.user.type(key, 's3cret');
+      await app.user.tab();
+      await waitFor(async () => expect((await app.saved())['ai.api_key']).toBe('s3cret'));
+      expect(platform.aiConnection).toEqual({ program: 'llama_cpp', port: 9931, apiKey: 's3cret' });
+      expect(await screen.findByText('llama.cpp is running with qwen2.5-7b-instruct.')).toBeInTheDocument();
+    });
+
+    it('offers no downloads for other programs: a hint, sizes only when known, and why search has no model', async () => {
+      const platform = fakePlatform();
+      platform.aiStatus = { running: true, models: [CPP] };
+      await open(platform, { 'ai.enabled': true, 'ai.program': 'llama_cpp', 'ai.port': 9931 });
+      expect(await screen.findByText('llama.cpp is running with qwen2.5-7b-instruct.')).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          'Load or download models in llama.cpp. Life DB works best with Qwen2.5 7B Instruct.',
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Download/ })).not.toBeInTheDocument();
+      expect(screen.getByRole('option', { name: 'qwen2.5-7b-instruct' })).toBeInTheDocument();
+      expect(screen.getByText(/start llama.cpp in router mode with an embedding model/)).toBeInTheDocument();
+    });
+
+    it('waits for a choice when another program offers models', async () => {
+      const platform = fakePlatform();
+      platform.aiStatus = { running: true, models: [CPP, { ...CPP, name: 'other' }] };
+      const app = await open(platform, { 'ai.enabled': true, 'ai.program': 'openai', 'ai.port': 8080 });
+      expect(
+        await screen.findByText('Your AI program is running. Choose a model below.'),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText("This program isn't offering a search model. Load an embedding model in it."),
+      ).toBeInTheDocument();
+      await app.user.selectOptions(screen.getByRole('combobox', { name: 'Model' }), 'other');
+      await waitFor(async () => expect((await app.saved())['ai.model']).toBe('other'));
+      expect(await screen.findByText('Your AI program is running with other.')).toBeInTheDocument();
+    });
+
+    it('asks a program again when switching back to it (AI-20)', async () => {
+      const platform = withModels(QWEN);
+      const app = await open(platform, { 'ai.enabled': true, 'ai.model': QWEN.name });
+      expect(await screen.findByText(`Ollama is running with ${QWEN.name}.`)).toBeInTheDocument();
+      platform.aiStatus = { running: false, models: [] };
+      await app.user.click(await program('llama.cpp'));
+      expect(await screen.findByText(/Nothing is answering on port 9931/)).toBeInTheDocument();
+      await app.user.click(await program('Ollama'));
+      expect(await screen.findByText(/^Ollama isn't running on this computer/)).toBeInTheDocument();
+    });
+
+    it('a click on a program right after typing a port isn’t lost', async () => {
+      const app = await open(withModels(QWEN), { 'ai.enabled': true });
+      const port = await screen.findByLabelText('Port');
+      await app.user.clear(port);
+      await app.user.type(port, '12000');
+      await app.user.click(await program('llama.cpp'));
+      // The port's switch runs first, then the click's: it ends on llama.cpp with its own port.
+      await waitFor(async () =>
+        expect(await app.saved()).toMatchObject({ 'ai.program': 'llama_cpp', 'ai.port': 9931 }),
+      );
+      await waitFor(() => expect(screen.getByLabelText('Port')).toHaveValue('9931'));
+    });
+
+    it('a click on a program’s name right after typing a port isn’t lost either', async () => {
+      const app = await open(withModels(QWEN), { 'ai.enabled': true });
+      const port = await screen.findByLabelText('Port');
+      await app.user.clear(port);
+      await app.user.type(port, '12000');
+      // The text can't take focus, so the port is saved first; the switch to llama.cpp follows.
+      await app.user.click(screen.getByText('llama.cpp'));
+      await waitFor(async () =>
+        expect(await app.saved()).toMatchObject({ 'ai.program': 'llama_cpp', 'ai.port': 9931 }),
+      );
+      await waitFor(() => expect(screen.getByLabelText('Port')).toHaveValue('9931'));
+    });
+
+    it('a typed port is saved when focus leaves the group', async () => {
+      const app = await open(withModels(QWEN), { 'ai.enabled': true });
+      const port = await screen.findByLabelText('Port');
+      await app.user.clear(port);
+      await app.user.type(port, '12000');
+      await app.user.click(screen.getByRole('heading', { name: 'AI companion' }));
+      await waitFor(async () => expect((await app.saved())['ai.port']).toBe(12000));
+      expect(app.indexer.clear).toHaveBeenCalledOnce();
+    });
+
+    it('a port, then a key, then a click outside keeps both', async () => {
+      const platform = fakePlatform();
+      platform.aiStatus = { running: true, models: [CPP] };
+      const app = await open(platform, { 'ai.enabled': true, 'ai.program': 'llama_cpp', 'ai.port': 9931 });
+      const port = await screen.findByLabelText('Port');
+      await app.user.clear(port);
+      await app.user.type(port, '12000');
+      await app.user.click(screen.getByLabelText('Access key'));
+      await app.user.keyboard('k3y');
+      await app.user.click(screen.getByRole('heading', { name: 'AI companion' }));
+      await waitFor(async () =>
+        expect(await app.saved()).toMatchObject({ 'ai.port': 12000, 'ai.api_key': 'k3y' }),
+      );
+      expect(platform.aiConnection).toEqual({ program: 'llama_cpp', port: 12000, apiKey: 'k3y' });
+      expect(screen.getByLabelText('Access key')).toHaveValue('k3y');
+    });
+
+    it('a saved key is never saved again for a new port just by passing through its field (AI-25)', async () => {
+      const platform = fakePlatform();
+      platform.aiStatus = { running: true, models: [CPP] };
+      const app = await open(platform, {
+        'ai.enabled': true,
+        'ai.program': 'llama_cpp',
+        'ai.port': 9931,
+        'ai.api_key': 'OLD',
+      });
+      const port = await screen.findByLabelText('Port');
+      await app.user.clear(port);
+      await app.user.type(port, '12000');
+      await app.user.click(screen.getByLabelText('Access key'));
+      await app.user.click(screen.getByRole('heading', { name: 'AI companion' }));
+      await waitFor(async () => expect((await app.saved())['ai.port']).toBe(12000));
+      await waitFor(() => expect(screen.getByLabelText('Access key')).toHaveValue(''));
+      expect((await app.saved())['ai.api_key']).toBe('');
+      expect(platform.ai.setConnection.mock.calls.map(([c]) => `${c.port}:${c.apiKey}`)).not.toContain(
+        '12000:OLD',
+      );
+    });
+
+    it('a key typed for one program is cleared when choosing another', async () => {
+      const platform = fakePlatform();
+      platform.aiStatus = { running: true, models: [CPP] };
+      const app = await open(platform, { 'ai.enabled': true, 'ai.program': 'llama_cpp', 'ai.port': 9931 });
+      await app.user.type(await screen.findByLabelText('Access key'), 'old');
+      await app.user.click(screen.getByText('Other program (OpenAI-compatible)'));
+      await waitFor(async () =>
+        expect(await app.saved()).toMatchObject({
+          'ai.program': 'openai',
+          'ai.port': 8080,
+          'ai.api_key': '',
+        }),
+      );
+      expect(platform.aiConnection).toEqual({ program: 'openai', port: 8080, apiKey: '' });
+      expect(screen.getByLabelText('Access key')).toHaveValue('');
+    });
+
+    it('a key typed just before leaving the page is still used', async () => {
+      const platform = fakePlatform();
+      platform.aiStatus = { running: true, models: [CPP] };
+      const app = await open(platform, { 'ai.enabled': true, 'ai.program': 'llama_cpp', 'ai.port': 9931 });
+      await app.user.type(await screen.findByLabelText('Access key'), 'k2');
+      await app.user.click(screen.getByRole('link', { name: 'About' }));
+      await screen.findByRole('heading', { name: 'Privacy' });
+      await waitFor(() =>
+        expect(platform.aiConnection).toEqual({ program: 'llama_cpp', port: 9931, apiKey: 'k2' }),
+      );
+    });
+
+    it('passes axe with another program and what was found', async () => {
+      const platform = fakePlatform();
+      platform.aiStatus = { running: true, models: [CPP] };
+      platform.aiFound = [{ program: 'llama_cpp', port: 9931, needsKey: true }];
+      const app = await open(platform, { 'ai.enabled': true, 'ai.program': 'openai', 'ai.port': 8080 });
+      await app.user.click(await button('Look for AI programs'));
+      await button('Use llama.cpp on port 9931 (needs a key)');
+      expect(
+        (await axe.run(document.body, { rules: { 'color-contrast': { enabled: false } } })).violations,
+      ).toEqual([]);
+    });
+  });
 });

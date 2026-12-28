@@ -1,4 +1,4 @@
-import { programName } from '@/features/ask/programs';
+import { connectAi, programName } from '@/features/ask/programs';
 import type { QueryClient } from '@tanstack/react-query';
 import type { Repositories } from '@/domain/repositories';
 import { citedText, parseCitations } from '@/domain/services/ai/citations';
@@ -275,6 +275,8 @@ export function createAskRunner({
     from: { route: RouteResult; chosen: PendingClarify['chosen'] } | null,
   ) {
     const settings = await companion.settings.getAll();
+    // The question goes to the program in the settings, even if Settings hasn't been opened.
+    connectAi(ai, settings);
     const model = settings['ai.model'];
     const today = logicalDateOf(now(), settings.day_start_hour);
     const fmt = (d: ISODate) => formatDate(d, settings.date_format);

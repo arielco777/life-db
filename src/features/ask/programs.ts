@@ -2,6 +2,7 @@ import { DomainError } from '@/domain/errors';
 import type { JournalIndexer } from '@/app/journalIndexer';
 import type { Repositories } from '@/domain/repositories';
 import type { AiProgram, Settings } from '@/domain/types';
+import type { AiConnection, AiService } from '@/platform/PlatformService';
 
 /** How Life DB talks to a program: Ollama's own interface, or the OpenAI-compatible one. */
 export type ProgramKind = 'ollama' | 'openai';
@@ -70,3 +71,20 @@ export async function switchProgram(
   connect(await settings.getAll());
   await indexer.clear();
 }
+
+/** Where the settings say the AI program is (AI-20, AI-25). */
+export const connectionOf = (settings: Settings): AiConnection => ({
+  program: settings['ai.program'],
+  port: settings['ai.port'],
+  apiKey: settings['ai.api_key'],
+});
+
+/**
+ * Points every later AI call at the program in `settings`. Cheap to repeat: only another program
+ * or port cancels what's running (`AiService.setConnection`).
+ */
+export const connectAi = (ai: Pick<AiService, 'setConnection'>, settings: Settings): void =>
+  ai.setConnection(connectionOf(settings));
+
+/** For programs Life DB can't download into: the recommended model by its usual name (AI-23). */
+export const RECOMMENDED_HINT = 'Life DB works best with Qwen2.5 7B Instruct.';

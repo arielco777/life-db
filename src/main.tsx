@@ -16,6 +16,7 @@ import { installErrorLogging } from './app/diagnostics';
 import { createQueryClient } from './app/queryClient';
 import { RepositoryProvider } from './app/RepositoryProvider';
 import type { Repositories } from './domain/repositories';
+import { connectAi } from './features/ask/programs';
 import { LockScreen } from './features/lock/LockScreen';
 import { PlatformProvider } from './platform/PlatformProvider';
 import { tauriPlatform } from './platform/tauriPlatform';
@@ -48,7 +49,15 @@ function indexerFor(repos: Repositories): JournalIndexer {
   let indexer = indexers.get(repos);
   if (!indexer) {
     const created = createJournalIndexer({ repos, ai: tauriPlatform.ai, queryClient });
-    afterInteractive(() => created.start());
+    // The connection first, so the indexer's first call goes to the chosen program (design §4).
+    afterInteractive(
+      () =>
+        void repos.settings
+          .getAll()
+          .then((settings) => connectAi(tauriPlatform.ai, settings))
+          .catch(() => {})
+          .finally(() => created.start()),
+    );
     indexers.set(repos, (indexer = created));
   }
   return indexer;
