@@ -1,4 +1,4 @@
-import type { AiChatMessage } from '@/domain/types';
+import type { AiChatMessage, AiProgram } from '@/domain/types';
 
 /** Where the database lives and how big it is (EXP-7). */
 export interface DataInfo {
@@ -67,9 +67,6 @@ export interface ExportFolderFile {
   name: string;
   text: string;
 }
-
-/** The AI programs the companion can use (AI-20): `openai` is any other OpenAI-compatible one. */
-export type AiProgram = 'ollama' | 'llama_cpp' | 'openai';
 
 /** Where the chosen AI program listens on this computer (AI-20, AI-25). */
 export interface AiConnection {

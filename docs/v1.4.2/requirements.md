@@ -10,7 +10,7 @@ V1.4.2 lets the AI companion use **other AI programs on the user's computer**, n
 
 **Life DB stays local.** It connects only to programs on this computer (`127.0.0.1`). Online AI services are not supported: the user decided the companion stays local. Everything in V1.4.0 and V1.4.1 still applies: what's sent, journal access, *Keep from companion*, search by meaning.
 
-It also fixes the order of the answer fields Ask sends the model (AI-27).
+It also fixes the order of the answer fields Ask sends the model (AI-27), and lets the model's dates count for ranges Life DB can't read itself (AI-28).
 
 ## 2. Scope
 
@@ -24,7 +24,8 @@ It also fixes the order of the answer fields Ask sends the model (AI-27).
 | Access key | AI-25 |
 | What "local" means with other programs | AI-26 |
 | Answer fields in the written order | AI-27 |
-| Updated earlier requirements | AI-1, AI-2, AI-3, AI-18, SEM-1, SEM-3, NFR-51, DIST-5 (see §5) |
+| The model's dates for ranges | AI-28 |
+| Updated earlier requirements | AI-1, AI-2, AI-3, AI-9, AI-18, SEM-1, SEM-3, NFR-51, DIST-5 (see §5) |
 
 ### 2.2 Out of scope
 
@@ -83,12 +84,24 @@ Chat keeps working without one.
 
 **AI-27 Answer fields in the written order.** The answer schema sent to the model (routing, the recheck, the structured-answer check) SHALL keep its keys in the order written in the code, for every program, Ollama included. Today they reach the model in alphabetical order, so it fills in names before it picks the question type, and dates it has to work out itself (*"Aug 5–9"*) suffer. The routing test questions are run again on Ollama after the fix (design §3.5).
 
+**AI-28 The model's dates for ranges.** When a question has a **range word attached to a time** ("since August 5", "between March 3 and March 10"), **more than one date or month**, or **part of a month, season or year** ("the first week of June", "late June"), Life DB SHALL use the model's period instead of its own reading of the month, if the model gives a range of real dates. Otherwise (no period, *all time*, "the last 30 days", or dates that don't make sense) Life DB falls back to its own reading (the whole month, as in V1.4.1). A range word not attached to a time ("from savings to checking last month") changes nothing (design §3.6). With the keys in order (AI-27), `qwen2.5:7b` got 8 of 11 date questions right by itself, up from 0, but Life DB's reading turned four right answers into wrong ones:
+
+| Question | The model | Life DB's reading (V1.4.1) |
+| --- | --- | --- |
+| since August 5 | Aug 5 – today | all of August |
+| between March 3 and March 10 | Mar 3–10 | all of March |
+| the first week of June | Jun 1–7 | all of June |
+| in October and November | Oct 1 – Nov 30 | October only |
+
+A time on its own (yesterday, last weekend, "August 5", a month) still wins over the model.
+
 ## 5. Changes to earlier requirements
 
 - **AI-1:** Settings → AI gains *AI program*, *Port*, *Look for AI programs* and *Access key*.
 - **AI-2 / AI-3:** the statuses and model list name the chosen program (AI-22, AI-23). Downloads are Ollama only.
 - **AI-18 Privacy:** requests go only to the chosen program at `127.0.0.1` on the chosen port, under the same conditions as before.
 - **SEM-1:** the search model comes from the chosen program (AI-24).
+- **AI-9 Routing:** for ranges, several dates or months, and parts of a month, the model's period counts (AI-28); V1.4.1's "the whole month when its name is written out" stays only as the fallback.
 - **SEM-3 Model updates:** a model replaced under the same name is noticed by its **identity**: Ollama's digest, or for llama.cpp the fixed details it reports about the model (design §3.3); details it doesn't report count as unknown, not as a change. As a safety net, a vector of a different length from the index's, while indexing or in a search, also rebuilds the index; until then Search shows word results only. A model updated without reported details may go unnoticed if its vectors keep their length; *Clear search index* fixes that.
 - **NFR-51 Local only:** the Rust guard allows `127.0.0.1` with any port from 1024 to 65535, and still refuses every other host (§7).
 - **DIST-5 / privacy statement:** "The AI companion uses an AI program on this computer (Ollama by default). The companion only connects to that program on this computer. If you choose another program, what it does with your questions is up to it."
@@ -100,6 +113,7 @@ None blocking. **Decided by the user** in review:
 - **LM Studio isn't its own choice** (§2.2). It works through *Other program*.
 - **llama.cpp:** one program for chat and search, with Settings explaining router mode (AI-24). No second port.
 - **The answer field order fix is part of V1.4.2** (AI-27).
+- **The model's dates for ranges are part of V1.4.2** (AI-28).
 
 **Recommended options taken by the spec agent** (the user to confirm in review):
 

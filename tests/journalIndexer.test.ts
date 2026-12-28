@@ -140,14 +140,14 @@ describe('journal indexer (task 77.2)', () => {
       models: [{ name: MODEL, sizeBytes: 1, kind: 'embedding', digest: 'd1' }],
     };
     // What Settings' Check again does: the status query answers.
-    w.queryClient.setQueryData(aiKeys.status, w.platform.aiStatus);
+    w.queryClient.setQueryData(aiKeys.statusFor('ollama', 11434), w.platform.aiStatus);
     await settle();
     expect(w.indexer.getSnapshot()).toEqual({ state: 'indexing', ready: 2, total: 3 });
     await tick(250);
     expect(w.indexer.getSnapshot()).toEqual({ state: 'ready', ready: 3, total: 3 });
     // Once ready, another status answer changes nothing and asks nothing.
     const asked = w.platform.ai.status.mock.calls.length;
-    w.queryClient.setQueryData(aiKeys.status, { ...w.platform.aiStatus });
+    w.queryClient.setQueryData(aiKeys.statusFor('ollama', 11434), { ...w.platform.aiStatus });
     await settle();
     expect(w.platform.ai.status.mock.calls.length).toBe(asked);
   });
