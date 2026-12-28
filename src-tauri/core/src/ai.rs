@@ -883,6 +883,21 @@ mod tests {
     }
 
     #[test]
+    fn route_keeps_the_order_of_the_schemas_keys() {
+        let (client, rx) = mock(vec![reply(
+            "200 OK",
+            vec![br#"{"message":{"content":"{}"},"done":true}"#],
+        )]);
+        // As the frontend sends it: parsed from JSON text, like a command's argument.
+        let text = r#"{"type":"object","properties":{"type":{"enum":["none"]},"habits":{"type":"array","items":{"type":"string"}},"accounts":{"type":"array"}},"required":["type","habits","accounts"]}"#;
+        let schema: Json = serde_json::from_str(text).unwrap();
+        block_on(client.route("m", &question(), &schema)).unwrap();
+        // The text, not parsed JSON: equality there ignores the order.
+        let body = rx.recv().unwrap().1;
+        assert!(body.contains(&format!("\"format\":{text}")), "{body}");
+    }
+
+    #[test]
     fn embed_returns_a_vector_for_each_text() {
         let (client, rx) = mock(vec![reply(
             "200 OK",
