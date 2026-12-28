@@ -33,12 +33,14 @@ function stubIndexer(snapshot: IndexerSnapshot): JournalIndexer {
 interface Options {
   settings?: Record<string, unknown>;
   snapshot?: IndexerSnapshot;
+  clear?: () => Promise<void>;
   more?: (ctx: Ctx) => Promise<unknown>;
 }
 
 async function open({
   settings = {},
   snapshot = { state: 'ready', ready: 3, total: 3 },
+  clear = async () => {},
   more,
 }: Options = {}) {
   const platform = fakePlatform();
@@ -86,7 +88,7 @@ async function open({
       );
       return <App />;
     },
-    { route: '/journal', platform, indexer: stubIndexer(snapshot) },
+    { route: '/journal', platform, indexer: { ...stubIndexer(snapshot), clear } },
   );
   await screen.findByRole('heading', { level: 1 });
   return { ...app, ids };
@@ -123,6 +125,17 @@ describe('Search: Similar in meaning (task 78.1)', () => {
     // The query went to the search model, with its prefix.
     expect(platform.aiEmbeds.at(-1)!.inputs[0]).toMatch(/: overwhelmed$/);
     expect((await axe.run(results())).violations).toEqual([]);
+  });
+
+  it('has an index made by another model built again, once, and shows word results (SEM-3)', async () => {
+    const clear = vi.fn(async () => {});
+    const { platform } = await open({ clear });
+    platform.aiDims = 768;
+    type('overwhelmed');
+    await waitFor(() => expect(clear).toHaveBeenCalled());
+    expect(titles(await findGroup(/^Journal/))).toEqual(['Rough week']);
+    await waitFor(() => expect(group(/Similar in meaning/)).toBeNull());
+    expect(clear).toHaveBeenCalledTimes(1);
   });
 
   it('shows only what the chat model keeps when it answers (SEM-5)', async () => {

@@ -203,15 +203,17 @@ export function createJournalIndexer({
       await paused('search_model_missing', chosen);
       return retryLater();
     }
+    // No digest means unknown, not changed (V1.4.2, SEM-3): then the last known one still stands.
+    const before = prepared?.model === found.model ? prepared.digest : '';
     const m: IndexModel = {
       model: found.model,
-      digest: found.digest,
+      digest: found.digest || before,
       documentPrefix: embedModelInfo(found.model).documentPrefix,
     };
     const sameModel = (a: IndexModel | null) => a?.model === m.model && a.digest === m.digest;
     if (sameModel(running)) return; // already on it
     stopLoop();
-    // A new model, or Ollama updated this one: vectors aren't comparable, so start over (SEM-3).
+    // A new model, or this one was replaced under the same name: vectors aren't comparable, so start over (SEM-3).
     if (!sameModel(prepared)) {
       await prepareIndex(repos, m);
       prepared = m;

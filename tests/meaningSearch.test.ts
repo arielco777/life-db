@@ -42,14 +42,29 @@ async function world() {
     ctx.clock.advance();
     return ctx.repos.journal.create({ entryDate, title, body });
   };
-  const search = (query: string, filters: SearchFilters = {}, settings = ON) =>
+  const result = (query: string, filters: SearchFilters = {}, settings = ON) =>
     meaningSearch(ctx.repos, platform.ai, settings, query, filters, signal);
+  const search = async (...args: Parameters<typeof result>) => (await result(...args)).matches;
   const ids = async (query: string, filters: SearchFilters = {}, settings = ON) =>
     (await search(query, filters, settings)).map((m) => m.entryId);
-  return { ...ctx, platform, signal, indexAll, add, search, ids };
+  return { ...ctx, platform, signal, indexAll, add, result, search, ids };
 }
 
 describe('meaningSearch (task 77.3)', () => {
+  it('says the index is stale when the query’s vector has another length (SEM-3)', async () => {
+    const w = await world();
+    w.platform.aiVectors.set('overwhelmed', [1, 0]);
+    w.platform.aiVectors.set('swamped', at(0.9));
+    await w.add('One', 'swamped');
+    // Nothing indexed isn't stale.
+    expect(await w.result('overwhelmed')).toEqual({ matches: [], stale: false });
+    await w.indexAll();
+    expect(await w.result('overwhelmed')).toMatchObject({ matches: [{}], stale: false });
+    w.platform.aiDims = 768;
+    expect(await w.result('overwhelmed')).toEqual({ matches: [], stale: true });
+    expect(await w.repos.journalChunks.count(MODEL)).toEqual({ ready: 1, total: 1 });
+  });
+
   it('finds an entry that never uses the words, best first, with the query prefix', async () => {
     const w = await world();
     w.platform.aiVectors.set('overwhelmed', [1, 0]);
@@ -235,11 +250,13 @@ describe('the recheck in meaningSearch (task 77.4)', () => {
     const last = await w.add('', 'Quiet, but I could not stop thinking.', '2026-07-04');
     await w.indexAll();
     const controller = new AbortController();
-    const checked = (settings = ON, limitMs?: number) =>
-      meaningSearch(w.repos, w.platform.ai, settings, 'overwhelmed', {}, controller.signal, {
-        recheck: true,
-        ...(limitMs === undefined ? {} : { limitMs }),
-      });
+    const checked = async (settings = ON, limitMs?: number) =>
+      (
+        await meaningSearch(w.repos, w.platform.ai, settings, 'overwhelmed', {}, controller.signal, {
+          recheck: true,
+          ...(limitMs === undefined ? {} : { limitMs }),
+        })
+      ).matches;
     const found = async (...args: Parameters<typeof checked>) =>
       (await checked(...args)).map((m) => [m.entryId, m.checked]);
     const fallback = [
@@ -395,7 +412,7 @@ describe('privacy through indexing, search and ask (NFR-57, SEM-8)', () => {
     const settings = { ...ON, 'ai.journal_access': journalAccess };
 
     await w.indexAll(settings);
-    const found = await meaningSearch(
+    const { matches: found } = await meaningSearch(
       w.repos,
       w.platform.ai,
       settings,
