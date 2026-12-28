@@ -282,6 +282,17 @@ describe('Settings → AI (AI-1…3, AI-8, AI-14)', () => {
     await waitFor(async () => expect((await app.saved())['ai.embed_model']).toBe(MXBAI.name));
   });
 
+  it('names the chosen program when indexing waits for it (V1.4.2, AI-22)', async () => {
+    const { indexer } = await open(withModels(QWEN, MXBAI), {
+      'ai.enabled': true,
+      'ai.embed_model': MXBAI.name,
+      'ai.program': 'llama_cpp',
+      'ai.port': 9931,
+    });
+    indexer.set({ state: 'paused', reason: 'program_not_running', ready: 0, total: 9 });
+    expect(await screen.findByText("Search by meaning: Paused: llama.cpp isn't running")).toBeInTheDocument();
+  });
+
   it('shows how far the index is, and why it is paused (SEM-3)', async () => {
     const { indexer } = await open(withModels(QWEN, MXBAI), {
       'ai.enabled': true,
@@ -297,7 +308,7 @@ describe('Settings → AI (AI-1…3, AI-8, AI-14)', () => {
       ['journal_access_off', 'journal access is off'],
       ['no_search_model', 'no search model is chosen'],
       ['search_model_missing', "the search model isn't in Ollama any more"],
-      ['ollama_not_running', "Ollama isn't running"],
+      ['program_not_running', "Ollama isn't running"],
     ] as const) {
       indexer.set({ state: 'paused', reason, ready: 5, total: 9 });
       expect(screen.getByText(`Search by meaning: Paused: ${text}`)).toBeInTheDocument();
