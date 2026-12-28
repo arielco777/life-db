@@ -362,7 +362,16 @@ export interface Settings {
   'ai.intro_seen': boolean;
   /** SEM-1 (V1.4.1): the chosen search model, '' if none. None is chosen automatically. */
   'ai.embed_model': string;
+  /** AI-20 (V1.4.2): the AI program on this computer. */
+  'ai.program': AiProgram;
+  /** AI-20: the port it listens on at 127.0.0.1, 1024–65535. */
+  'ai.port': number;
+  /** AI-25: an access key for a program started with one; '' for none. Never logged or shown. */
+  'ai.api_key': string;
 }
+
+/** The AI program on this computer (V1.4.2, AI-20). Saved in settings: never rename one. */
+export type AiProgram = 'ollama' | 'llama_cpp' | 'openai';
 
 export const DEFAULT_SETTINGS: Settings = {
   'profile.display_name': '',
@@ -382,6 +391,9 @@ export const DEFAULT_SETTINGS: Settings = {
   'ai.chats_keep_days': 0,
   'ai.intro_seen': false,
   'ai.embed_model': '',
+  'ai.program': 'ollama',
+  'ai.port': 11434,
+  'ai.api_key': '',
 };
 
 // ───────── AI companion (V1.4.0) ─────────

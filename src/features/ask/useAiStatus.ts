@@ -35,7 +35,7 @@ export function useAiStatus(): {
   const enabled = settings['ai.enabled'];
   const chosen = settings['ai.model'];
   const { data, isError, isFetching, refetch } = useQuery({
-    queryKey: aiKeys.status,
+    queryKey: aiKeys.statusFor(settings['ai.program'], settings['ai.port']),
     queryFn: () => platform.ai.status(),
     enabled,
     refetchOnMount: 'always',

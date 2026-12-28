@@ -131,6 +131,8 @@ export function useMeaningSearch(q: string, filters: SearchFilters, shown: Reado
       enabled,
       settings['ai.embed_model'],
       settings['ai.model'],
+      settings['ai.program'],
+      settings['ai.port'],
     ] as const,
     queryFn: async ({ signal }): Promise<MeaningItem[]> => {
       const found = await meaningSearch(repos, ai, settings, q, filters, signal, { recheck: true });

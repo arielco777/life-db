@@ -22,6 +22,9 @@ const validators: { [K in keyof Settings]: (v: unknown) => boolean } = {
   'ai.chats_keep_days': (v) => v === 0 || v === 30 || v === 90 || v === 365,
   'ai.intro_seen': (v) => typeof v === 'boolean',
   'ai.embed_model': (v) => typeof v === 'string' && v.length <= 200,
+  'ai.program': (v) => v === 'ollama' || v === 'llama_cpp' || v === 'openai',
+  'ai.port': (v) => Number.isInteger(v) && (v as number) >= 1024 && (v as number) <= 65535,
+  'ai.api_key': (v) => typeof v === 'string' && v.length <= 500,
 };
 
 /** Whether `value` is allowed for setting `key` (also used by import, IMP-3). */
