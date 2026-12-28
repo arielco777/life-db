@@ -19,10 +19,10 @@ describe('Settings → About (task 10.5)', () => {
     expect(screen.getByText('Data version').nextElementSibling).toHaveTextContent('3');
     expect(screen.getByRole('heading', { name: 'Privacy' })).toBeInTheDocument();
     expect(screen.getByText(/no analytics, no tracking/)).toBeInTheDocument();
-    // DIST-5, as V1.4.0 words it.
+    // DIST-5, as V1.4.2 words it.
     expect(
       screen.getByText(
-        'All data stays on this computer. The app makes no requests except the optional update check and, when you turn on the AI companion, requests to Ollama running on this computer. Nothing is sent anywhere else.',
+        'All data stays on this computer. The app makes no requests except the optional update check and, when you turn on the AI companion, requests to an AI program on this computer (Ollama by default). The companion only connects to that program on this computer. If you choose another program, what it does with your questions is up to it.',
       ),
     ).toBeInTheDocument();
 

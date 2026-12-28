@@ -8,7 +8,14 @@ import { useToast } from '@/ui/Toast';
 const OLLAMA_DOWNLOAD_URL = 'https://ollama.com/download';
 
 /** The status in words, naming the chosen program (AI-2, AI-22). */
-export function statusText(state: AiState, program: AiProgram = 'ollama', port = 11434): string {
+export function statusText(
+  state: AiState,
+  program: AiProgram = 'ollama',
+  port = 11434,
+  /** In Ask, Settings' fields aren't below. */
+  inAsk = false,
+): string {
+  const below = inAsk ? 'in Settings → AI' : 'below';
   const ollama = program === 'ollama';
   // "Other program" reads as "Your AI program" at the start of a sentence.
   const name = program === 'openai' ? 'Your AI program' : PROGRAMS[program].name;
@@ -30,6 +37,14 @@ export function statusText(state: AiState, program: AiProgram = 'ollama', port =
       return ollama
         ? 'Ollama is running but has no chat models yet.'
         : `${name} is running but offers no chat model. Load one, then check again.`;
+    case 'loading':
+      return `${name} is loading a model. Check again in a moment.`;
+    case 'needs_key':
+      return `${name} needs an access key. Add it ${below}.`;
+    case 'choose':
+      return `${name} is running. Choose a model ${below}.`;
+    case 'no_structured':
+      return "This model or program can't give the structured answers Life DB needs. Try another model, or Ollama.";
     case 'model_missing':
       return `${state.model} isn't in ${inName} any more. Choose another model.`;
     case 'ready':
@@ -42,10 +57,12 @@ export function AiStatusNote({
   state,
   checking,
   onCheckAgain,
+  inAsk = false,
 }: {
   state: AiState;
   checking: boolean;
   onCheckAgain: () => void;
+  inAsk?: boolean;
 }) {
   const platform = usePlatform();
   const toast = useToast();
@@ -56,7 +73,7 @@ export function AiStatusNote({
 
   return (
     <div className="stack">
-      <p role="status">{statusText(state, program, settings['ai.port'])}</p>
+      <p role="status">{statusText(state, program, settings['ai.port'], inAsk)}</p>
       {state.kind !== 'off' && (
         <div className="row">
           <button type="button" className="secondary" disabled={checking} onClick={onCheckAgain}>

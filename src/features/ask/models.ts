@@ -51,8 +51,13 @@ export const RECOMMENDED_EMBED_MODELS: readonly RecommendedEmbedModel[] = [
 /** For a search model Life DB doesn't know: no prefixes. */
 const UNKNOWN_EMBED_MODEL = { documentPrefix: '', queryPrefix: '', floor: 0.47, margin: 0.07 };
 
-/** How to use a search model: its prefixes and its cutoff. */
+/**
+ * How to use a search model: its prefixes and its cutoff. Other programs name the recommended
+ * model their own way ("mxbai-embed-large-v1", "mxbai-embed-large-v1-f16.gguf"), so any name
+ * containing it gets its settings (AI-24).
+ */
 export const embedModelInfo = (
   name: string,
 ): Pick<RecommendedEmbedModel, 'documentPrefix' | 'queryPrefix' | 'floor' | 'margin'> =>
-  RECOMMENDED_EMBED_MODELS.find((m) => m.name === name) ?? UNKNOWN_EMBED_MODEL;
+  RECOMMENDED_EMBED_MODELS.find((m) => name.toLowerCase().includes(m.name.split(':')[0]!)) ??
+  UNKNOWN_EMBED_MODEL;

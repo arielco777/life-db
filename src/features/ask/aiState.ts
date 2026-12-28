@@ -1,3 +1,4 @@
+import type { AiProgram } from '@/domain/types';
 import type { AiModel, AiStatus } from '@/platform/PlatformService';
 
 /** The first Ollama version with structured outputs (design §3.1). */
@@ -5,13 +6,23 @@ export const MIN_OLLAMA_VERSION = '0.5.0';
 
 /** The one status the AI tab and Ask show (AI-2), before their own wording. */
 export type AiState =
-  /** The companion is turned off, so Ollama isn't asked. */
+  /** The companion is turned off, so the program isn't asked. */
   | { kind: 'off' }
   | { kind: 'checking' }
+  /** Nothing answers on the port (for Ollama: Ollama isn't running). */
   | { kind: 'no_ollama' }
+  /** Ollama only. */
   | { kind: 'too_old'; version: string }
+  /** It runs, but is still loading a model (AI-22); not a failure. */
+  | { kind: 'loading' }
+  /** It runs, but wants an access key (AI-25). */
+  | { kind: 'needs_key' }
   | { kind: 'no_model' }
+  /** It offers chat models, but Life DB won't pick one by itself (AI-23). */
+  | { kind: 'choose' }
   | { kind: 'model_missing'; model: string }
+  /** The model was checked and can't give structured answers (AI-22). */
+  | { kind: 'no_structured'; model: string }
   | { kind: 'ready'; model: string };
 
 /** Compares major.minor.patch; a pre-release counts as its release (0.5.0-rc1 is 0.5.0). */
@@ -28,14 +39,33 @@ function isOlder(version: string, than: string): boolean {
 /** The models that can answer; Ollama may also have embedding models, which can't. */
 export const chatModels = (status: AiStatus): AiModel[] => status.models.filter((m) => m.kind === 'chat');
 
-/** The status rules (design §3.3). With no model chosen yet, the first chat model is used. */
-export function aiState(status: AiStatus, chosen: string): AiState {
+/**
+ * The model Life DB may choose by itself when none is chosen (AI-23): Ollama's first chat model;
+ * llama.cpp's only one, unless it says it isn't loaded (in router mode its list covers every
+ * cached model); never one of another program's, whose list may name models it hasn't loaded.
+ */
+export function modelToChoose(program: AiProgram, models: AiModel[]): AiModel | null {
+  if (program === 'ollama') return models[0] ?? null;
+  if (program === 'llama_cpp' && models.length === 1 && models[0]!.loaded !== false) return models[0]!;
+  return null;
+}
+
+/**
+ * The status rules (V1.4.0 design §3.3, V1.4.2 AI-22). With no model chosen yet, the one
+ * `modelToChoose` gives is used; without one, the user chooses (`no_model` names no model then,
+ * but the list shows).
+ */
+export function aiState(status: AiStatus, chosen: string, program: AiProgram = 'ollama'): AiState {
   if (!status.running) return { kind: 'no_ollama' };
-  if (isOlder(status.version ?? '', MIN_OLLAMA_VERSION)) return { kind: 'too_old', version: status.version! };
+  if (status.needsKey) return { kind: 'needs_key' };
+  // While it loads, its list may be empty or not answer yet (llama.cpp's 503).
+  if (status.loading) return { kind: 'loading' };
+  if (program === 'ollama' && isOlder(status.version ?? '', MIN_OLLAMA_VERSION))
+    return { kind: 'too_old', version: status.version! };
   const models = chatModels(status);
-  const first = models[0];
-  if (!first) return { kind: 'no_model' };
-  const model = chosen || first.name;
+  if (!models.length) return { kind: 'no_model' };
+  const model = chosen || modelToChoose(program, models)?.name;
+  if (!model) return { kind: 'choose' };
   if (!models.some((m) => m.name === model)) return { kind: 'model_missing', model };
   return { kind: 'ready', model };
 }

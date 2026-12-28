@@ -42,8 +42,9 @@ export function AboutPage() {
         <h2 id="about-privacy">Privacy</h2>
         <p>
           All data stays on this computer. The app makes no requests except the optional update check and,
-          when you turn on the AI companion, requests to Ollama running on this computer. Nothing is sent
-          anywhere else.
+          when you turn on the AI companion, requests to an AI program on this computer (Ollama by default).
+          The companion only connects to that program on this computer. If you choose another program, what it
+          does with your questions is up to it.
         </p>
         <ul className="security-list">
           <li>
